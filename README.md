@@ -5,6 +5,11 @@ Checklisten, Kommentaren, Dateianhängen, Verlauf, Fristen/Kalender und
 Zeichnungen (Excalidraw). Läuft auf normalem PHP-Webhosting (cPanel), ohne
 Node auf dem Server.
 
+## Sicherheit
+
+Login-Bremse, Zwei-Faktor-Authentifizierung (Pflicht für alle Konten), Backups
+und offene Punkte: **[docs/security/PLAN.md](docs/security/PLAN.md)**.
+
 ## Funktionen
 
 - Benutzer mit Login; der erste Benutzer wird Admin

@@ -8,6 +8,9 @@ require __DIR__ . '/inc/jql.php';
 require __DIR__ . '/inc/auth.php';
 require __DIR__ . '/inc/layout.php';
 require __DIR__ . '/inc/notify.php';
+require __DIR__ . '/inc/totp.php';
+require __DIR__ . '/inc/security.php';
+require __DIR__ . '/inc/twofa_flow.php';
 
 db();
 
@@ -35,10 +38,12 @@ if (!users_exist()) {
             $st = db()->prepare('INSERT INTO users (username, display_name, password_hash, color, is_admin, is_active, created_at) VALUES (?, ?, ?, ?, 1, 1, ?)');
             try {
                 $st->execute([$username, $display, password_hash($password, PASSWORD_DEFAULT), palette()[0], date('Y-m-d H:i:s')]);
+                $newUserId = (int)db()->lastInsertId();
                 session_regenerate_id(true);
-                $_SESSION['uid'] = (int)db()->lastInsertId();
-                flash('ok', 'Willkommen! Das Board ist eingerichtet.');
-                redirect('index.php?view=home');
+                $_SESSION['pending_setup_uid'] = $newUserId;
+                $_SESSION['pending_setup_at'] = time();
+                flash('ok', 'Willkommen! Bitte richte zuerst die Zwei-Faktor-Authentifizierung ein.');
+                redirect('index.php?view=2fa_setup');
             } catch (PDOException $e) {
                 $error = 'Der Benutzername ist schon vergeben.';
             }
@@ -105,24 +110,81 @@ if (!current_user()) {
         exit;
     }
 
+    if (isset($_GET['cancel'])) {
+        twofa_clear_pending();
+        redirect('index.php?view=login');
+    }
+
+    if ($view === '2fa') {
+        $pendingUser = twofa_pending('2fa');
+        if (!$pendingUser) {
+            redirect('index.php?view=login');
+        }
+        if ((int)$pendingUser['totp_enabled'] !== 1) {
+            redirect('index.php?view=2fa_setup');
+        }
+        $error = null;
+        if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['form'] ?? '') === '2fa_verify') {
+            csrf_check();
+            $error = twofa_verify_submit($pendingUser, (string)($_POST['code'] ?? ''));
+            if ($error === null) {
+                redirect('index.php?view=home');
+            }
+        }
+        require __DIR__ . '/inc/views/2fa.php';
+        exit;
+    }
+
+    if ($view === '2fa_setup') {
+        $pendingUser = twofa_pending('setup');
+        if (!$pendingUser) {
+            redirect('index.php?view=login');
+        }
+        if ((int)$pendingUser['totp_enabled'] === 1) {
+            twofa_finish($pendingUser);
+            redirect('index.php?view=home');
+        }
+        $setupSecret = (string)($_SESSION['pending_setup_secret'] ?? '');
+        if ($setupSecret === '') {
+            $setupSecret = totp_secret();
+            $_SESSION['pending_setup_secret'] = $setupSecret;
+        }
+        $error = null;
+        if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['form'] ?? '') === '2fa_setup_confirm') {
+            csrf_check();
+            $error = twofa_setup_submit($pendingUser, (string)($_POST['code'] ?? ''), $setupSecret);
+            if ($error === null) {
+                redirect('index.php?view=2fa_recovery');
+            }
+        }
+        require __DIR__ . '/inc/views/2fa_setup.php';
+        exit;
+    }
+
     $error = null;
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['form'] ?? '') === 'login') {
         csrf_check();
         $username = trim((string)($_POST['username'] ?? ''));
         $password = (string)($_POST['password'] ?? '');
-        $st = db()->prepare('SELECT * FROM users WHERE username = ?');
-        $st->execute([$username]);
-        $row = $st->fetch();
-        if ($row && password_verify($password, $row['password_hash'])) {
-            if ((int)$row['is_active'] !== 1) {
-                $error = 'Dein Konto ist noch nicht freigeschaltet. Bitte warte auf die Bestätigung.';
-            } else {
-                session_regenerate_id(true);
-                $_SESSION['uid'] = (int)$row['id'];
-                redirect('index.php?view=home');
-            }
+        $ip = login_client_ip();
+        $throttle = login_throttle_state($username, $ip);
+        if ($throttle['locked']) {
+            $error = 'Zu viele Fehlversuche. Bitte in ' . max(1, (int)$throttle['retry_minutes']) . ' Minuten erneut versuchen.';
         } else {
-            $error = 'Benutzername oder Passwort ist falsch.';
+            $st = db()->prepare('SELECT * FROM users WHERE username = ?');
+            $st->execute([$username]);
+            $row = $st->fetch();
+            if ($row && password_verify($password, $row['password_hash'])) {
+                if ((int)$row['is_active'] !== 1) {
+                    $error = 'Dein Konto ist noch nicht freigeschaltet. Bitte warte auf die Bestätigung.';
+                } else {
+                    login_throttle_record($username, $ip, true);
+                    twofa_begin($row);
+                }
+            } else {
+                login_throttle_record($username, $ip, false);
+                $error = 'Benutzername oder Passwort ist falsch.';
+            }
         }
         usleep(400000);
     }
@@ -203,6 +265,44 @@ if (!empty($_GET['note'])) {
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $form = (string)($_POST['form'] ?? '');
+    if ($form === '2fa_recovery') {
+        csrf_check();
+        $current = (string)($_POST['current_password'] ?? '');
+        if (!password_verify($current, $user['password_hash'])) {
+            flash('error', 'Das aktuelle Passwort ist falsch.');
+        } elseif ((int)$user['totp_enabled'] !== 1) {
+            flash('error', '2FA ist für dieses Konto nicht aktiv.');
+        } else {
+            $codes = totp_recovery_generate();
+            $hashJson = totp_recovery_hash_codes($codes);
+            db()->prepare('UPDATE users SET totp_recovery = ? WHERE id = ?')
+                ->execute([$hashJson, (int)$user['id']]);
+            $_SESSION['new_recovery_codes'] = $codes;
+            flash('ok', 'Neue Wiederherstellungscodes erzeugt. Bitte jetzt speichern.');
+            redirect('index.php?view=2fa_recovery');
+        }
+    }
+    if ($form === '2fa_recovery_done') {
+        csrf_check();
+        unset($_SESSION['new_recovery_codes']);
+        redirect('index.php?view=home');
+    }
+    if ($form === '2fa_reset_user') {
+        if (!is_admin($user)) {
+            flash('error', 'Keine Berechtigung.');
+            redirect('index.php?view=users');
+        }
+        csrf_check();
+        $targetId = (int)($_POST['user_id'] ?? 0);
+        if ($targetId <= 0) {
+            flash('error', 'Benutzer fehlt.');
+            redirect('index.php?view=users');
+        }
+        db()->prepare('UPDATE users SET totp_secret = \'\', totp_enabled = 0, totp_recovery = \'\', totp_last_used = 0 WHERE id = ?')
+            ->execute([$targetId]);
+        flash('ok', '2FA wurde zurückgesetzt. Der Benutzer muss sie beim nächsten Login neu einrichten.');
+        redirect('index.php?view=users');
+    }
     if ($form === 'profile') {
         csrf_check();
         $display = trim((string)($_POST['display_name'] ?? ''));
@@ -393,7 +493,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 if ($view === 'login' || $view === 'setup' || $view === 'register') {
     redirect('index.php');
 }
-if (!in_array($view, ['home', 'board', 'projects', 'calendar', 'poker', 'users', 'profile', 'tags', 'relations', 'notifications', 'search', 'searches', 'settings'], true)) {
+if (!in_array($view, ['home', 'board', 'projects', 'calendar', 'poker', 'users', 'profile', 'tags', 'relations', 'notifications', 'search', 'searches', 'settings', '2fa_recovery'], true)) {
     $view = 'board';
 }
 if ($view === 'users' && !is_admin($user)) {
@@ -1207,7 +1307,7 @@ if ($view === 'search') {
     }
 }
 
-$titles = ['home' => 'Übersicht', 'board' => 'Board', 'projects' => 'Projekte', 'search' => 'Suche', 'searches' => 'Gespeicherte Suchen', 'calendar' => 'Kalender', 'tags' => 'Tags', 'relations' => 'Beziehungen', 'notifications' => 'Benachrichtigungen', 'poker' => 'Poker', 'users' => 'Benutzer', 'profile' => 'Profil', 'settings' => 'Projekt-Einstellungen'];
+$titles = ['home' => 'Übersicht', 'board' => 'Board', 'projects' => 'Projekte', 'search' => 'Suche', 'searches' => 'Gespeicherte Suchen', 'calendar' => 'Kalender', 'tags' => 'Tags', 'relations' => 'Beziehungen', 'notifications' => 'Benachrichtigungen', 'poker' => 'Poker', 'users' => 'Benutzer', 'profile' => 'Profil', 'settings' => 'Projekt-Einstellungen', '2fa_recovery' => 'Wiederherstellungscodes'];
 
 layout_top($titles[$view], $view, $user);
 require __DIR__ . '/inc/views/' . $view . '.php';

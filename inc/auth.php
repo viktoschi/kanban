@@ -37,6 +37,16 @@ function require_login(): array
     if (!$user) {
         redirect('index.php?view=login');
     }
+    if ((int)($user['totp_enabled'] ?? 0) !== 1) {
+        // Bestehende Sitzungen ohne 2FA beenden; beim nächsten Login wird die Einrichtung erzwungen.
+        $_SESSION = [];
+        if (ini_get('session.use_cookies')) {
+            $params = session_get_cookie_params();
+            setcookie(session_name(), '', time() - 42000, $params['path'], $params['domain'], $params['secure'], $params['httponly']);
+        }
+        session_destroy();
+        redirect('index.php?view=login&2fa=required');
+    }
     return $user;
 }
 

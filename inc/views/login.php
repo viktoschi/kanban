@@ -31,6 +31,9 @@
   <?php if (!empty($error)): ?>
     <div class="alert error"><?= h($error) ?></div>
   <?php endif; ?>
+  <?php if (isset($_GET['2fa'])): ?>
+    <div class="alert ok">Bitte melde dich erneut an. Beim Login wird die Zwei-Faktor-Authentifizierung eingerichtet.</div>
+  <?php endif; ?>
   <form method="post" action="index.php?view=login" class="stack">
     <input type="hidden" name="form" value="login">
     <input type="hidden" name="_csrf" value="<?= h(csrf_token()) ?>">

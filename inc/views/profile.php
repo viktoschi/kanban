@@ -55,3 +55,26 @@
     </form>
   </section>
 </div>
+
+<?php
+$recoveryHashes = json_decode((string)($user['totp_recovery'] ?? ''), true);
+$recoveryCount = is_array($recoveryHashes) ? count($recoveryHashes) : 0;
+?>
+<section class="card-panel twofa-profile">
+  <h2>Zwei-Faktor-Authentifizierung</h2>
+  <?php if ((int)($user['totp_enabled'] ?? 0) === 1): ?>
+    <p><strong>2FA ist aktiv.</strong> Beim Login brauchst du zusätzlich den Code aus deiner Authenticator-App.</p>
+    <p class="muted">Wiederherstellungscodes übrig: <strong><?= $recoveryCount ?></strong></p>
+    <form method="post" action="index.php?view=profile" class="twofa-regen">
+      <input type="hidden" name="form" value="2fa_recovery">
+      <input type="hidden" name="_csrf" value="<?= h(csrf_token()) ?>">
+      <label class="field">Aktuelles Passwort
+        <input type="password" name="current_password" required autocomplete="current-password">
+      </label>
+      <button type="submit" class="btn ghost">Neue Wiederherstellungscodes erzeugen</button>
+    </form>
+    <p class="hint">Zum Deaktivieren oder für ein neues Telefon muss ein Admin die 2FA zurücksetzen.</p>
+  <?php else: ?>
+    <p class="muted">2FA ist noch nicht aktiv. Beim nächsten Login wirst du sie einrichten.</p>
+  <?php endif; ?>
+</section>

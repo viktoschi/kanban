@@ -18,6 +18,9 @@ $user = current_user();
 if (!$user) {
     json_out(['ok' => false, 'error' => 'Nicht angemeldet.', 'code' => 'auth'], 401);
 }
+if ((int)($user['totp_enabled'] ?? 0) !== 1) {
+    json_out(['ok' => false, 'error' => 'Zwei-Faktor-Authentifizierung ist nicht eingerichtet.', 'code' => '2fa'], 403);
+}
 
 csrf_check();
 

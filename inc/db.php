@@ -80,8 +80,21 @@ CREATE TABLE IF NOT EXISTS users (
     notify_email INTEGER NOT NULL DEFAULT 1,
     is_admin INTEGER NOT NULL DEFAULT 0,
     is_active INTEGER NOT NULL DEFAULT 1,
+    totp_secret TEXT NOT NULL DEFAULT '',
+    totp_enabled INTEGER NOT NULL DEFAULT 0,
+    totp_recovery TEXT NOT NULL DEFAULT '',
+    totp_last_used INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS login_attempts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT NOT NULL,
+    ip TEXT NOT NULL,
+    attempted_at INTEGER NOT NULL,
+    success INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_login_attempts_user ON login_attempts(username, attempted_at);
+CREATE INDEX IF NOT EXISTS idx_login_attempts_ip ON login_attempts(ip, attempted_at);
 CREATE TABLE IF NOT EXISTS projects (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
@@ -460,6 +473,13 @@ SQL);
         $pdo->exec('UPDATE tickets SET parent_id = NULL WHERE parent_id IS NOT NULL');
         $pdo->exec('DROP INDEX IF EXISTS idx_tickets_parent');
         $pdo->exec('PRAGMA user_version = 11');
+    }
+    if ($schemaVersion < 12) {
+        ensure_column($pdo, 'users', 'totp_secret', "TEXT NOT NULL DEFAULT ''");
+        ensure_column($pdo, 'users', 'totp_enabled', 'INTEGER NOT NULL DEFAULT 0');
+        ensure_column($pdo, 'users', 'totp_recovery', "TEXT NOT NULL DEFAULT ''");
+        ensure_column($pdo, 'users', 'totp_last_used', 'INTEGER NOT NULL DEFAULT 0');
+        $pdo->exec('PRAGMA user_version = 12');
     }
 
     $count = (int)$pdo->query('SELECT COUNT(*) FROM buckets')->fetchColumn();

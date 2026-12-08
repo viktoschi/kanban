@@ -24,6 +24,7 @@ foreach ($users as $u) {
         <th>Nutzer</th>
         <th>Rolle</th>
         <th>Status</th>
+        <th>2FA</th>
         <th>Angelegt</th>
         <th></th>
       </tr>
@@ -46,6 +47,7 @@ foreach ($users as $u) {
           </td>
           <td><?= (int)$u['is_admin'] === 1 ? '<span class="badge">Admin</span>' : 'Mitglied' ?></td>
           <td><?= (int)$u['is_active'] === 1 ? '<span class="badge ok">Aktiv</span>' : '<span class="badge pending">Wartet</span>' ?></td>
+          <td><?= (int)($u['totp_enabled'] ?? 0) === 1 ? '<span class="badge ok">Aktiv</span>' : '<span class="badge pending">Aus</span>' ?></td>
           <td class="muted"><?= h(fmt_date($u['created_at'])) ?></td>
           <td>
             <div class="row-actions">
@@ -53,6 +55,14 @@ foreach ($users as $u) {
                 <button type="button" class="btn small primary" data-action="activate-user" data-id="<?= (int)$u['id'] ?>">Freischalten</button>
               <?php endif; ?>
               <button type="button" class="btn small ghost" data-action="edit-user" data-id="<?= (int)$u['id'] ?>">Bearbeiten</button>
+              <?php if ((int)($u['totp_enabled'] ?? 0) === 1): ?>
+                <form method="post" action="index.php?view=users" class="inline-form" onsubmit="return confirm('2FA für dieses Konto zurücksetzen? Der Benutzer muss sie beim nächsten Login neu einrichten.');">
+                  <input type="hidden" name="form" value="2fa_reset_user">
+                  <input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>">
+                  <input type="hidden" name="_csrf" value="<?= h(csrf_token()) ?>">
+                  <button type="submit" class="btn small ghost">2FA reset</button>
+                </form>
+              <?php endif; ?>
               <?php if ($canDelete): ?>
                 <button type="button" class="btn small ghost danger-text" data-action="delete-user" data-id="<?= (int)$u['id'] ?>" data-name="<?= h($u['display_name']) ?>">Löschen</button>
               <?php endif; ?>
