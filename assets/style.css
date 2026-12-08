@@ -1627,8 +1627,7 @@ html[data-theme="light"] .project-member-badge, html[data-theme="light"] .home-m
 @media (max-width: 760px) {
   .tcal-filter-input { max-width: none; }
   .tcal-suggest { left: 0; right: 0; min-width: 0; }
-  .tcal-bar-label { display: none; }
-  .tcal-bar { padding: 0 2px; }
+  .tcal-bar { padding: 0 3px; }
 }
 .tcal-suggest-item[hidden] { display: none; }
 .tcal-bar[hidden] { display: none; }
@@ -1735,7 +1734,6 @@ html[data-theme="light"] .project-member-badge, html[data-theme="light"] .home-m
   }
 
   .tcal-add { width: 22px; height: 22px; font-size: var(--fs-lg); }
-  .tcal-bar { height: 18px; }
   .tcal-filter-bar { padding: 6px; }
   .tcal-filter-input { min-width: 130px; }
   .tcal-suggest { max-height: 50vh; }
@@ -1780,10 +1778,10 @@ html[data-theme="light"] .project-member-badge, html[data-theme="light"] .home-m
 .tcal-mobile-item[hidden] { display: none; }
 .tcal-event-dot { display: none; }
 @media (max-width: 760px) {
-  .tcal-bars { display: none; }
-  .tcal-week { min-height: 44px !important; }
-  .tcal-event-dot { display: inline-block; width: 6px; height: 6px; margin-left: 3px; border-radius: 50%; background: var(--brand); vertical-align: middle; }
-  .tcal-event-dot[hidden] { display: none; }
+  /* Zeitbalken auch am Handy: schmal, Titel gekürzt */
+  .tcal-bars { display: block; }
+  .tcal-bar { height: 16px; border-left-width: 2px; border-radius: 3px; font-size: 11px; letter-spacing: -.01em; }
+  .tcal-bar-label { display: block; }
 }
 
 @media (min-width: 761px) and (max-width: 1000px) {
