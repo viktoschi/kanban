@@ -3601,7 +3601,8 @@
     $$('[data-report-line]').forEach(function (box) {
       const weeks = JSON.parse(box.dataset.reportLine || '[]');
       if (!weeks.length) return;
-      const W = 720, H = 260, L = 34, R = 74, T = 14, B = 30;
+      const W = Math.max(300, Math.round(box.clientWidth || 720)), H = 260, L = 34, R = 74, T = 14, B = 30;
+      const labelEvery = W < 520 ? 3 : 2;
       const max = niceMax(Math.max.apply(null, weeks.map(function (w) { return Math.max(w.created, w.done); })));
       const x = function (i) { return L + (W - L - R) * (weeks.length === 1 ? 0.5 : i / (weeks.length - 1)); };
       const y = function (v) { return T + (H - T - B) * (1 - v / max); };
@@ -3612,7 +3613,7 @@
         svg.appendChild(el('text', { x: L - 6, y: y(v) + 4, class: 'report-axis', 'text-anchor': 'end' }, String(Math.round(v))));
       }
       weeks.forEach(function (w, i) {
-        if (i % 2 === 0 || i === weeks.length - 1) svg.appendChild(el('text', { x: x(i), y: H - 8, class: 'report-axis', 'text-anchor': 'middle' }, w.label));
+        if (i % labelEvery === 0 || i === weeks.length - 1) svg.appendChild(el('text', { x: x(i), y: H - 8, class: 'report-axis', 'text-anchor': 'middle' }, w.label));
       });
       [['created', 'report-s1', 'Erstellt'], ['done', 'report-s2', 'Erledigt']].forEach(function (s) {
         const d = weeks.map(function (w, i) { return (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(w[s[0]]).toFixed(1); }).join(' ');
@@ -3657,7 +3658,7 @@
       const bins = JSON.parse(box.dataset.reportBars || '{}');
       const keys = Object.keys(bins);
       if (!keys.length) return;
-      const W = 720, H = 220, L = 10, R = 10, T = 22, B = 30;
+      const W = Math.max(300, Math.round(box.clientWidth || 720)), H = 220, L = 10, R = 10, T = 22, B = 30;
       const max = Math.max(1, Math.max.apply(null, keys.map(function (k) { return bins[k]; })));
       const slot = (W - L - R) / keys.length;
       const bw = Math.min(64, slot * 0.6);
@@ -3671,7 +3672,7 @@
         bar.appendChild(el('title', {}, k + ': ' + v));
         svg.appendChild(bar);
         svg.appendChild(el('text', { x: cx, y: H - B - h - 6, class: 'report-label', 'text-anchor': 'middle' }, String(v)));
-        svg.appendChild(el('text', { x: cx, y: H - 8, class: 'report-axis', 'text-anchor': 'middle' }, k));
+        svg.appendChild(el('text', { x: cx, y: H - 8, class: 'report-axis', 'text-anchor': 'middle' }, W < 520 ? k.replace(' Tage', '').replace(' Tag', '').replace('über ', '>') : k));
       });
       box.appendChild(svg);
     });
