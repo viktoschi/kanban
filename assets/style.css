@@ -1780,7 +1780,7 @@ html[data-theme="light"] .project-member-badge, html[data-theme="light"] .home-m
 @media (max-width: 760px) {
   /* Zeitbalken auch am Handy: schmal, Titel gekürzt */
   .tcal-bars { display: block; }
-  .tcal-bar { height: 16px; border-left-width: 2px; border-radius: 3px; font-size: 11px; letter-spacing: -.01em; }
+  .tcal-bar { height: 16px; border-left-width: 2px; border-radius: 3px; font-size: var(--fs-xs); letter-spacing: -.01em; }
   .tcal-bar-label { display: block; }
 }
 
