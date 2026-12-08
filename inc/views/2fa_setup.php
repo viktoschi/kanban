@@ -35,12 +35,35 @@ $setupUri = totp_uri($setupSecret, (string)$pendingUser['username']);
   <div class="twofa-setup">
     <p class="twofa-label">Geheimer Schlüssel</p>
     <code class="twofa-secret" id="twofaSecret"><?= h($setupSecret) ?></code>
+    <div class="twofa-setup-actions">
+      <button type="button" class="btn small ghost" id="copySecret">Secret kopieren</button>
+      <a class="btn small ghost" href="<?= h($setupUri) ?>">In Authenticator-App öffnen</a>
+    </div>
     <p class="hint">Einstellungen: zeitbasiert (TOTP), SHA-1, 6 Stellen, 30 Sekunden.</p>
     <details class="twofa-uri">
       <summary>Link für die App (otpauth://)</summary>
       <code><?= h($setupUri) ?></code>
     </details>
   </div>
+
+  <script>
+  (function () {
+    var btn = document.getElementById('copySecret');
+    if (!btn) return;
+    btn.addEventListener('click', function () {
+      var text = document.getElementById('twofaSecret').innerText;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () { btn.textContent = 'Kopiert'; });
+      } else {
+        var range = document.createRange();
+        range.selectNodeContents(document.getElementById('twofaSecret'));
+        var sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+    });
+  })();
+  </script>
 
   <?php if (!empty($error)): ?>
     <div class="alert error"><?= h($error) ?></div>

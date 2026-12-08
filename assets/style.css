@@ -2384,3 +2384,5 @@ html[data-theme="light"] .type-icon.type-story { color: #17803a; }
   .twofa-codes { grid-template-columns: 1fr 1fr; }
   .twofa-secret { font-size: 14px; }
 }
+.twofa-setup-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.twofa-setup-actions .btn { margin: 0; }
