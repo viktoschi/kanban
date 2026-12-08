@@ -209,10 +209,15 @@ function search_build_filters(array $filters, array $context): array
     $q = trim((string)($filters['q'] ?? ''));
     if ($q !== '') {
         $like = jql_like($q);
-        $where[] = "(t.title LIKE ? ESCAPE '\\' OR t.description LIKE ? ESCAPE '\\' OR t.summary LIKE ? ESCAPE '\\')";
+        $ftsQuery = fts_query($q);
+        $where[] = "(t.title LIKE ? ESCAPE '\\' OR t.description LIKE ? ESCAPE '\\' OR t.summary LIKE ? ESCAPE '\\'"
+            . ($ftsQuery !== null ? ' OR t.id IN (SELECT rowid FROM tickets_fts WHERE tickets_fts MATCH ?)' : '') . ')';
         $params[] = $like;
         $params[] = $like;
         $params[] = $like;
+        if ($ftsQuery !== null) {
+            $params[] = $ftsQuery;
+        }
     }
 
     $assignee = (string)($filters['assignee'] ?? '');
@@ -687,6 +692,14 @@ final class JqlParser
             foreach ($columns as $column) {
                 $parts[] = $column . " LIKE ? ESCAPE '\\'";
                 $this->params[] = $like;
+            }
+            // Feld „text“: zusätzlich Volltext über Beschreibungen, Kommentare und Checklisten
+            if (!isset($spec['column'])) {
+                $ftsQuery = fts_query($value);
+                if ($ftsQuery !== null) {
+                    $parts[] = 't.id IN (SELECT rowid FROM tickets_fts WHERE tickets_fts MATCH ?)';
+                    $this->params[] = $ftsQuery;
+                }
             }
             return '(' . implode(' OR ', $parts) . ')';
         }

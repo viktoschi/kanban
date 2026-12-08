@@ -2482,3 +2482,6 @@ html[data-theme="light"] { --series-1: #257de0; --series-2: #f47230; }
 /* ---------- Live-Aktualisierung (08.12.2026) ---------- */
 .tk-live-note { display: flex; align-items: center; gap: 10px; margin: 0; padding: 10px 16px; background: var(--accent-soft); border-bottom: 1px solid var(--line); color: var(--ink); font-size: var(--fs-sm); }
 .tk-live-note span { flex: 1; }
+
+/* ---------- Suchtreffer hervorheben (08.12.2026) ---------- */
+mark { background: color-mix(in srgb, var(--warn) 38%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; }

@@ -497,6 +497,84 @@ SQL);
         ensure_column($pdo, 'users', 'totp_last_used', 'INTEGER NOT NULL DEFAULT 0');
         $pdo->exec('PRAGMA user_version = 12');
     }
+    if ($schemaVersion < 13) {
+        // Volltextsuche: ein Eintrag je Aufgabe (rowid = tickets.id), Umlaute werden ignoriert („uber“ findet „über“)
+        $pdo->exec("CREATE VIRTUAL TABLE IF NOT EXISTS tickets_fts USING fts5(title, body, extra, tokenize = 'unicode61 remove_diacritics 1')");
+        $pdo->exec("CREATE TRIGGER IF NOT EXISTS fts_tickets_ai AFTER INSERT ON tickets BEGIN
+            DELETE FROM tickets_fts WHERE rowid = NEW.id;
+            INSERT INTO tickets_fts (rowid, title, body, extra)
+            SELECT t.id, t.title, COALESCE(t.description, '') || ' ' || COALESCE(t.summary, ''),
+                COALESCE((SELECT group_concat(c.text, ' ') FROM comments c WHERE c.ticket_id = t.id), '') || ' ' ||
+                COALESCE((SELECT group_concat(ci.text, ' ') FROM checklist_items ci WHERE ci.ticket_id = t.id), '')
+            FROM tickets t WHERE t.id = NEW.id;
+        END");
+        $pdo->exec("CREATE TRIGGER IF NOT EXISTS fts_tickets_au AFTER UPDATE OF title, description, summary ON tickets BEGIN
+            DELETE FROM tickets_fts WHERE rowid = NEW.id;
+            INSERT INTO tickets_fts (rowid, title, body, extra)
+            SELECT t.id, t.title, COALESCE(t.description, '') || ' ' || COALESCE(t.summary, ''),
+                COALESCE((SELECT group_concat(c.text, ' ') FROM comments c WHERE c.ticket_id = t.id), '') || ' ' ||
+                COALESCE((SELECT group_concat(ci.text, ' ') FROM checklist_items ci WHERE ci.ticket_id = t.id), '')
+            FROM tickets t WHERE t.id = NEW.id;
+        END");
+        $pdo->exec("CREATE TRIGGER IF NOT EXISTS fts_tickets_ad AFTER DELETE ON tickets BEGIN
+            DELETE FROM tickets_fts WHERE rowid = OLD.id;
+        END");
+        $pdo->exec("CREATE TRIGGER IF NOT EXISTS fts_c_ai AFTER INSERT ON comments BEGIN
+            DELETE FROM tickets_fts WHERE rowid = NEW.ticket_id;
+            INSERT INTO tickets_fts (rowid, title, body, extra)
+            SELECT t.id, t.title, COALESCE(t.description, '') || ' ' || COALESCE(t.summary, ''),
+                COALESCE((SELECT group_concat(c.text, ' ') FROM comments c WHERE c.ticket_id = t.id), '') || ' ' ||
+                COALESCE((SELECT group_concat(ci.text, ' ') FROM checklist_items ci WHERE ci.ticket_id = t.id), '')
+            FROM tickets t WHERE t.id = NEW.ticket_id;
+        END");
+        $pdo->exec("CREATE TRIGGER IF NOT EXISTS fts_c_au AFTER UPDATE OF text ON comments BEGIN
+            DELETE FROM tickets_fts WHERE rowid = NEW.ticket_id;
+            INSERT INTO tickets_fts (rowid, title, body, extra)
+            SELECT t.id, t.title, COALESCE(t.description, '') || ' ' || COALESCE(t.summary, ''),
+                COALESCE((SELECT group_concat(c.text, ' ') FROM comments c WHERE c.ticket_id = t.id), '') || ' ' ||
+                COALESCE((SELECT group_concat(ci.text, ' ') FROM checklist_items ci WHERE ci.ticket_id = t.id), '')
+            FROM tickets t WHERE t.id = NEW.ticket_id;
+        END");
+        $pdo->exec("CREATE TRIGGER IF NOT EXISTS fts_c_ad AFTER DELETE ON comments BEGIN
+            DELETE FROM tickets_fts WHERE rowid = OLD.ticket_id;
+            INSERT INTO tickets_fts (rowid, title, body, extra)
+            SELECT t.id, t.title, COALESCE(t.description, '') || ' ' || COALESCE(t.summary, ''),
+                COALESCE((SELECT group_concat(c.text, ' ') FROM comments c WHERE c.ticket_id = t.id), '') || ' ' ||
+                COALESCE((SELECT group_concat(ci.text, ' ') FROM checklist_items ci WHERE ci.ticket_id = t.id), '')
+            FROM tickets t WHERE t.id = OLD.ticket_id;
+        END");
+        $pdo->exec("CREATE TRIGGER IF NOT EXISTS fts_cl_ai AFTER INSERT ON checklist_items BEGIN
+            DELETE FROM tickets_fts WHERE rowid = NEW.ticket_id;
+            INSERT INTO tickets_fts (rowid, title, body, extra)
+            SELECT t.id, t.title, COALESCE(t.description, '') || ' ' || COALESCE(t.summary, ''),
+                COALESCE((SELECT group_concat(c.text, ' ') FROM comments c WHERE c.ticket_id = t.id), '') || ' ' ||
+                COALESCE((SELECT group_concat(ci.text, ' ') FROM checklist_items ci WHERE ci.ticket_id = t.id), '')
+            FROM tickets t WHERE t.id = NEW.ticket_id;
+        END");
+        $pdo->exec("CREATE TRIGGER IF NOT EXISTS fts_cl_au AFTER UPDATE OF text ON checklist_items BEGIN
+            DELETE FROM tickets_fts WHERE rowid = NEW.ticket_id;
+            INSERT INTO tickets_fts (rowid, title, body, extra)
+            SELECT t.id, t.title, COALESCE(t.description, '') || ' ' || COALESCE(t.summary, ''),
+                COALESCE((SELECT group_concat(c.text, ' ') FROM comments c WHERE c.ticket_id = t.id), '') || ' ' ||
+                COALESCE((SELECT group_concat(ci.text, ' ') FROM checklist_items ci WHERE ci.ticket_id = t.id), '')
+            FROM tickets t WHERE t.id = NEW.ticket_id;
+        END");
+        $pdo->exec("CREATE TRIGGER IF NOT EXISTS fts_cl_ad AFTER DELETE ON checklist_items BEGIN
+            DELETE FROM tickets_fts WHERE rowid = OLD.ticket_id;
+            INSERT INTO tickets_fts (rowid, title, body, extra)
+            SELECT t.id, t.title, COALESCE(t.description, '') || ' ' || COALESCE(t.summary, ''),
+                COALESCE((SELECT group_concat(c.text, ' ') FROM comments c WHERE c.ticket_id = t.id), '') || ' ' ||
+                COALESCE((SELECT group_concat(ci.text, ' ') FROM checklist_items ci WHERE ci.ticket_id = t.id), '')
+            FROM tickets t WHERE t.id = OLD.ticket_id;
+        END");
+        $pdo->exec('DELETE FROM tickets_fts');
+        $pdo->exec("INSERT INTO tickets_fts (rowid, title, body, extra)
+            SELECT t.id, t.title, COALESCE(t.description, '') || ' ' || COALESCE(t.summary, ''),
+                COALESCE((SELECT group_concat(c.text, ' ') FROM comments c WHERE c.ticket_id = t.id), '') || ' ' ||
+                COALESCE((SELECT group_concat(ci.text, ' ') FROM checklist_items ci WHERE ci.ticket_id = t.id), '')
+            FROM tickets t");
+        $pdo->exec('PRAGMA user_version = 13');
+    }
 
     $count = (int)$pdo->query('SELECT COUNT(*) FROM buckets')->fetchColumn();
     if ($count === 0) {

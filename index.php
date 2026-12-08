@@ -714,10 +714,15 @@ if ($view === 'board') {
     $params[] = current_project_id();
     $where[] = 't.archived_at IS NULL';
     if ($q !== '') {
-        $where[] = '(t.title LIKE ? OR t.description LIKE ? OR t.summary LIKE ?)';
+        $ftsQuery = fts_query($q);
+        $where[] = '(t.title LIKE ? OR t.description LIKE ? OR t.summary LIKE ?'
+            . ($ftsQuery !== null ? ' OR t.id IN (SELECT rowid FROM tickets_fts WHERE tickets_fts MATCH ?)' : '') . ')';
         $params[] = '%' . $q . '%';
         $params[] = '%' . $q . '%';
         $params[] = '%' . $q . '%';
+        if ($ftsQuery !== null) {
+            $params[] = $ftsQuery;
+        }
     }
     if ($mine) {
         $where[] = 't.assignee_id = ?';

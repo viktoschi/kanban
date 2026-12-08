@@ -77,6 +77,20 @@ function issue_type_label(array $ticket): string
     return $types[(string)($ticket['issue_type'] ?? 'task')] ?? 'Aufgabe';
 }
 
+/**
+ * Suchbegriffe in eine FTS5-Abfrage übersetzen: jedes Wort als Wortanfang, alle Wörter müssen vorkommen.
+ * Gibt null zurück, wenn nichts Suchbares übrig bleibt.
+ */
+function fts_query(string $text): ?string
+{
+    $words = preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($text), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+    $terms = [];
+    foreach (array_slice($words, 0, 8) as $word) {
+        $terms[] = '"' . str_replace('"', '""', $word) . '"*';
+    }
+    return $terms ? implode(' ', $terms) : null;
+}
+
 function priority_meta(string $priority): array
 {
     $map = [

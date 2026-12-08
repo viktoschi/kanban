@@ -3933,6 +3933,46 @@
   }
   buildColumnJump();
 
+  /* ---------------- Suchbegriffe hervorheben ---------------- */
+  function highlightTerms(root) {
+    const params = new URLSearchParams(window.location.search);
+    const raw = (params.get('q') || '').trim();
+    if (!raw) return;
+    const fold = function (s) { return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); };
+    const terms = raw.split(/[^\p{L}\p{N}]+/u).filter(function (w) { return w.length >= 2; }).map(fold);
+    if (!terms.length) return;
+    $$('.card h3, .card-desc, .search-title, .search-excerpt', root || document).forEach(function (el) {
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      const nodes = [];
+      while (walker.nextNode()) nodes.push(walker.currentNode);
+      nodes.forEach(function (node) {
+        const text = node.nodeValue;
+        const folded = fold(text);
+        const ranges = [];
+        terms.forEach(function (term) {
+          let from = 0;
+          let at;
+          while ((at = folded.indexOf(term, from)) !== -1) { ranges.push([at, at + term.length]); from = at + term.length; }
+        });
+        if (!ranges.length || folded.length !== text.length) return;
+        ranges.sort(function (a, b) { return a[0] - b[0]; });
+        const frag = document.createDocumentFragment();
+        let pos = 0;
+        ranges.forEach(function (r) {
+          if (r[0] < pos) return;
+          frag.appendChild(document.createTextNode(text.slice(pos, r[0])));
+          const mark = document.createElement('mark');
+          mark.textContent = text.slice(r[0], r[1]);
+          frag.appendChild(mark);
+          pos = r[1];
+        });
+        frag.appendChild(document.createTextNode(text.slice(pos)));
+        node.parentNode.replaceChild(frag, node);
+      });
+    });
+  }
+  highlightTerms();
+
   /* ---------------- Live-Aktualisierung ---------------- */
   (function initLive() {
     if (!boot.me) return;
@@ -3984,6 +4024,7 @@
         window.scrollTo(0, scrollY);
         buildColumnJump();
         alignLanes();
+        highlightTerms(board);
         const note = doc.querySelector('.search-note');
         const oldNote = document.querySelector('.search-note');
         if (note && oldNote) oldNote.textContent = note.textContent;
