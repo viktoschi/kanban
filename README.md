@@ -1,0 +1,195 @@
+# Kanban
+
+Ein schlankes Kanban-Board für ein Team: Buckets mit Farben, Aufgaben mit
+Checklisten, Kommentaren, Dateianhängen, Verlauf, Fristen/Kalender und
+Zeichnungen (Excalidraw). Läuft auf normalem PHP-Webhosting (cPanel), ohne
+Node auf dem Server.
+
+## Funktionen
+
+- Benutzer mit Login; der erste Benutzer wird Admin
+- Ein Board, alle Benutzer arbeiten gemeinsam daran
+- **Projekte** mit eigenen Boards, Labels, Board-Filtern und gespeicherten Suchen;
+  Projektwechsel in der Seitenleiste, Anlegen und Verwalten unter „Projekte“
+- Buckets (Spalten) mit Name und Farbe, anlegen/umbenennen/löschen
+- Aufgaben: Titel, Kurzbeschreibung, Priorität, Zuweisung, Fälligkeitsdatum,
+  Zusammenfassung mit **Markdown** (Überschriften, Listen, Tabellen, Code, Links),
+  Vorschau im Dialog, Bearbeiten per Knopf, `@username` für Erwähnungen
+- **Board-Filter** global für alle Benutzer: eigene Filter mit Name und **JQL** anlegen,
+  bearbeiten und löschen; Standardfilter „Meine Aufgaben“ und „Offene Aufgaben“;
+  mehrere Filter lassen sich kombinieren; der JQL-Editor vervollständigt Felder,
+  Operatoren und Werte beim Tippen
+- **Suche** mit Standardfiltern (Bearbeiter, Status, Priorität, Label, Epic, Frist, Typ)
+  und erweitertem JQL-Modus mit **Autovervollständigung** (Felder, Operatoren, Werte,
+  Funktionen wie `currentUser()` und `today()`); Treffertabelle mit **sortierbaren Spalten** (Klick auf den
+  Spaltenkopf, auf-/absteigend), **frei wählbaren Spalten** (pro Benutzer gemerkt) und
+  **CSV-Export**; neue Felder der Aufgabe erscheinen automatisch in der Spaltenauswahl,
+  dazu Score, Checkliste, Kommentare, Dateien und Verknüpfungen; Treffer lassen sich
+  auswählen und **gesammelt bearbeiten** (Status, Bearbeiter, Priorität, Frist, Epic, Labels)
+  oder löschen
+- **Gespeicherte Suchen** global für alle Benutzer: Name, JQL, Ersteller und Datum,
+  anlegen auf der Suchseite, öffnen und löschen unter „Gespeicherte Suchen“
+- **Aufgabentypen** Aufgabe und Story (grünes Lesezeichen auf der Karte), Epic wird beim Anlegen als Typ gewählt;
+  Teilschritte laufen über die Checkliste; JQL: `type = story`, `type IN (task, story)`
+- **Aufgabenfenster** schlicht: Beobachten, Link und ⋯-Menü (Poker, Löschen) im Kopf; Kurzbeschreibung und
+  Beschreibung speichern ohne Extra-Knopf; Checkliste mit Enter; Kommentare, Anhänge, Verknüpfungen und Verlauf als Reiter;
+  rechts eine Eigenschaftsliste (Status, Bearbeiter, Priorität, Typ, Epic, Start, Fällig, Labels)
+- **Epics** als eigener Kartentyp (Kronen-Symbol): Aufgaben bündeln, Status,
+  Bearbeiter und Fristen der Aufgaben direkt im Epic sehen und bearbeiten
+- **Labels** auf allen Karten (auch Epics): farbige Kategorien, Filter auf dem Board
+- **Tag-Cloud** im Menü „Tags“ mit Häufigkeit; Klick filtert das Board nach Label
+- **WIP-Limits** pro Spalte: einstellbar im Bucket-Dialog (0 = unbegrenzt),
+  zählen nur Aufgaben, Epics nicht; weiche Warnung beim Überschreiten
+- **Abhängigkeiten** zwischen Aufgaben („wartet auf“), Ketten-Anzeige auf der Karte
+  (orange bei offenen Blockern) und Netzplan im Menü „Beziehungen“
+- Aufgaben per ID verlinkbar: `index.php?view=board&ticket=42` oder `ticket.php?id=42`
+- Beim Öffnen einer Aufgabe steht der Aufgaben-Link in der Adresszeile, Zurück schließt sie wieder
+- Drag & Drop zwischen Buckets; am Handy Karte lange drücken und ziehen (am Rand halten wechselt die Spalte, Ablegen auf einem Spalten-Knopf der Spaltenleiste schiebt ans Ende)
+- Einheitliche Schriftstufen über CSS-Variablen `--fs-xs` bis `--fs-2xl` am Anfang von `assets/style.css`
+- Checklisten mit Fortschrittsbalken, auf der Karte je zwei Klicks zum Abhaken
+  und Absetzen (Häkchen am Text) und beim Aufgaben-Anlegen erfassbar; in der Aufgabe
+  steht, wer wann abgehakt hat, Abhaken geht dort mit einem, Lösen mit zwei Klicks
+- Kommentare mit Avatar und `@benutzername`-Erwähnungen; beim Tippen von `@`
+  erscheint eine Namensliste mit den passenden Benutzernamen
+- E-Mail-Benachrichtigungen für Erwähnungen, Kommentare und beobachtete Aufgaben,
+  mit direktem Link zur Aufgabe
+- **Briefkasten** (Glocke in der Leiste) mit ungelesen-Zähler: Erwähnungen,
+  Kommentare und Änderungen an beobachteten Aufgaben gesammelt an einem Ort
+- Dateianhänge an der Aufgabe (Bilder, PDFs, beliebige Dateien bis 5 MB)
+- Verlauf pro Aufgabe: wer hat was geändert (Titel, Status, Zuweisung, Checkliste, Kommentare, Dateien)
+- Kalender-Abo (ICS) für Google/Apple/Outlook, Link im Profil
+- Kalender-Monatsansicht, überfällige und nächste Fristen
+- Zeichnungen mit Excalidraw direkt an der Aufgabe (Vorschau auf der Karte + Vollbild-Editor)
+- Poker: gewichtete Priorisierung (Weighted Scoring) nach Nutzen, Kritikalität und Risiko
+- Sieben Farbschemata: Nacht (neutral), Loden (grün), Fuchs (warm), Bordeaux (Weinrot), Mitternacht (Nachtblau), Kohle (reines Schwarz für OLED-Handys), Hell
+- Handy-Layout: Navigation unten mit „Mehr“-Menü, Spaltenleiste zum Springen im Board, im Aufgabenfenster stehen Status, Bearbeiter und Fristen oben
+- Kompaktes Layout, Suche und Filter „Meine Aufgaben“
+
+## Voraussetzungen
+
+- PHP 7.4 oder neuer (getestet mit PHP 7.4.34)
+- PHP-Erweiterungen: PDO SQLite, mbstring
+- Schreibrechte für den Datenordner
+
+## Installation (cPanel / FTP)
+
+1. Alle Dateien nach `public_html/kanban` hochladen.
+2. Datenordner **außerhalb** von `public_html` anlegen:
+   `/home/<cpanel-user>/kanban-data` (z. B. per FTP oder File Manager).
+   Der Ordner wird automatisch erkannt, wenn er unter dem Home-Verzeichnis
+   neben `public_html` liegt. Alternativ Umgebungsvariable `KANBAN_DATA`
+   setzen oder den Ordner `data/` im App-Verzeichnis beschreibbar machen.
+3. `https://example.com/kanban/` aufrufen und das Admin-Konto anlegen.
+4. Weitere Benutzer legt der Admin unter „Benutzer“ an.
+
+## Konten
+
+- Beim ersten Aufruf wird ein Admin-Konto angelegt.
+- Weitere Nutzer beantragen selbst ein Konto über „Konto beantragen“ auf der Login-Seite.
+- Der Admin schaltet neue Konten unter „Benutzer“ frei; erst danach ist der Login möglich.
+- E-Mail-Adresse und Benachrichtigungen stellt jeder im Profil ein.
+
+## Benachrichtigungen
+
+E-Mails gehen an die im Profil hinterlegte Adresse, wenn:
+
+- der Benutzer mit `@benutzername` in einem Kommentar oder einer Beschreibung erwähnt wird,
+- eine Aufgabe kommentiert wird, die er beobachtet (Kommentieren beobachtet automatisch),
+- eine beobachtete Aufgabe bearbeitet wird,
+- eine Aufgabe ihm zugewiesen wird.
+
+Versand über den lokalen Mailserver per SMTP (`SMTP_HOST`/`SMTP_PORT` in
+`inc/config.php`, Absender `MAIL_FROM`). Der `mail()`-Weg erwies sich auf dem
+Hoster als unzuverlässig. Mit „Testmail senden“ im Profil lässt sich der
+Versand prüfen.
+
+## Dateien
+
+Anhänge landen außerhalb des Webroots unter `kanban-data/files/<ticket-id>/`
+und werden nur über `file.php?id=…` nach dem Login ausgeliefert. Bilder und
+PDFs öffnen im Browser, alles andere wird als Download angeboten. Maximal
+5 MB pro Datei. Löschen dürfen die hochladende Person und Admins.
+
+## Verlauf
+
+Jede Änderung an einer Aufgabe wird in `ticket_events` protokolliert und in der
+Aufgabe unter „Verlauf“ angezeigt: Titel, Beschreibung, Priorität, Zuweisung,
+Fälligkeit, Bucket, Checklistenpunkte, Kommentare, Dateien, Bewertungen und
+neu angelegte Zeichnungen.
+
+## Kalender-Abo (ICS)
+
+Im Profil lässt sich ein persönlicher Link erzeugen:
+
+```
+https://example.com/kanban/calendar.php?token=<32 Hexzeichen>
+```
+
+Der Feed enthält alle Aufgaben mit Fälligkeitsdatum als ganztägige Termine.
+Der Link funktioniert ohne Anmeldung – deshalb geheim halten. „Neu erzeugen“
+macht alte Links ungültig.
+
+## Poker / Weighted Scoring
+
+Unter „Poker“ bewertet jeder Nutzer jede Karte mit 1–5 in:
+
+- **Impact** (geschäftliche Wirkung: Umsatz, Kunden, Außenwirkung, Zeit),
+- **Nutzen** (wie viel es fachlich/für die Arbeit bringt),
+- **Kritikalität** (wie wichtig/dringend),
+- **Risiko** (wie riskant in der Umsetzung; hohes Risiko senkt den Score).
+
+Der angezeigte Score (0–100) ist der Team-Durchschnitt mit den Gewichten
+Impact 30 %, Nutzen 25 %, Kritikalität 30 %, Risiko 15 %.
+
+Zu jeder Karte zeigt das Poker-Board, wie viele Nutzer abgestimmt haben und wie
+viele sich enthalten haben. Mit **Enthalten** kann sich jeder pro Karte der
+Stimme enthalten; Enthaltungen zählen nicht in den Durchschnitt. Ein erneuter
+Klick auf **Enthalten ✓** hebt die Enthaltung wieder auf.
+
+## Zeichnungen
+
+Der Editor ist **Excalidraw** (MIT-Lizenz, kostenlos, ohne Wasserzeichen).
+Er liegt fertig gebaut unter `assets/tldraw/` (der Ordnername ist historisch).
+Auf dem Server wird kein Node benötigt. Nur wenn der Editor geändert werden soll:
+
+```
+cd frontend
+npm install
+npm run build
+```
+
+Die Zeichnung öffnet sich als eigene Seite (`draw.php?ticket=…`), „Fertig“
+speichert und führt zurück zur Aufgabe. Die Vorschau auf der Karte entsteht
+beim Speichern als PNG.
+
+Bibliotheken: Im Editor „Bibliothek“ → „Durchsuchen“. Auf
+libraries.excalidraw.com mit „Add to Excalidraw“ hinzufügen – die Bibliothek
+landet im offenen Zeichenfenster. Alternativ die `.excalidrawlib`-Datei
+herunterladen und über „Laden“ öffnen.
+
+## Backup
+
+Die komplette Datenbank ist eine Datei:
+
+```
+/home/<cpanel-user>/kanban-data/kanban.sqlite
+```
+
+Dazu kommen die Anhänge unter `kanban-data/files/`. Beides zusammen sichern.
+Datei kopieren = Backup. Für ein laufendes System zusätzlich die
+`-wal`- und `-shm`-Dateien mitnehmen oder das Board kurz schließen.
+
+## Sicherheit
+
+- Passwörter mit `password_hash()` (bcrypt)
+- CSRF-Schutz für alle schreibenden Aktionen
+- Prepared Statements
+- Datenbank außerhalb des Webroots; `data/` und `inc/` zusätzlich per
+  `.htaccess` gesperrt
+- Sessions: HttpOnly, SameSite=Lax, Secure bei HTTPS
+
+## Hinweis PHP-Version
+
+Auf example.com läuft derzeit PHP 7.4 (Ende des Supports). Das Board läuft
+damit, für Sicherheitsupdates empfiehlt sich in cPanel unter
+„MultiPHP Manager“ ein Wechsel auf PHP 8.2 oder 8.3.

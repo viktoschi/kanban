@@ -1,0 +1,4360 @@
+'use strict';
+
+(function () {
+  const bootEl = document.getElementById('boot');
+  if (!bootEl) return;
+
+  const boot = JSON.parse(bootEl.textContent);
+  const me = boot.me;
+  const csrf = boot.csrf;
+  const palette = ['#6264a7', '#0f6cbd', '#107c10', '#d13438', '#ca5010', '#8764b8', '#038387', '#e3008c', '#605e5c', '#c19c00'];
+
+  const ICON = {
+    dots: '<svg class="icon" viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>',
+    attach: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m20 11.5-8.2 8.2a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/></svg>',
+    x: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+    trash: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M7 7l1 13h8l1-13"/></svg>',
+    check: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 12 5 5L20 6"/></svg>',
+    comment: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-8 8H7l-4 3v-7a8 8 0 0 1 8-8h2a8 8 0 0 1 8 4Z"/></svg>',
+    clock: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg>',
+    plus: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>',
+    pen: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l4-1 11-11a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/><path d="M13.5 6.5l3 3"/></svg>',
+    moon: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A8.5 8.5 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>',
+    sun: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+    eye: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>',
+    link: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1.2 1.2"/><path d="M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1.2-1.2"/></svg>',
+    crown: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 8 4.5 4L12 5l4.5 7L21 8l-1.8 10H4.8L3 8Z"/></svg>'
+  };
+
+  const $ = function (selector, root) { return (root || document).querySelector(selector); };
+  const $$ = function (selector, root) { return Array.prototype.slice.call((root || document).querySelectorAll(selector)); };
+
+  function esc(value) {
+    return String(value === null || value === undefined ? '' : value).replace(/[&<>"']/g, function (ch) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+    });
+  }
+
+  function base64Url(value) {
+    const bytes = new TextEncoder().encode(String(value));
+    let binary = '';
+    for (let i = 0; i < bytes.length; i++) {
+      binary += String.fromCharCode(bytes[i]);
+    }
+    return window.btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function ticketNumber(id) {
+    const numbers = boot.ticketNumbers || {};
+    const number = numbers[id];
+    return number ? Number(number) : Number(id);
+  }
+
+  function rememberTicketKey(id, key) {
+    const match = String(key || '').match(/-(\d+)$/);
+    if (!match) return;
+    if (!boot.ticketNumbers) boot.ticketNumbers = {};
+    boot.ticketNumbers[Number(id)] = Number(match[1]);
+  }
+
+  function ticketKey(id) {
+    const code = boot.projectCode || '';
+    const number = ticketNumber(id);
+    return code ? code + '-' + number : '#' + number;
+  }
+
+  function ticketShortPathForKey(key) {
+    if (!key) return 'index.php?view=board';
+    return (boot.basePath || '') + '/' + encodeURIComponent(key);
+  }
+
+  function ticketShortPath(id) {
+    if (!boot.projectCode) return 'index.php?view=board&ticket=' + Number(id);
+    return ticketShortPathForKey(ticketKey(id));
+  }
+
+  /* ---------- JQL-Autovervollständigung ---------- */
+
+  const JQL_FIELDS = [
+    ['text', 'text', 'Titel, Beschreibung, Zusammenfassung'],
+    ['title', 'text', 'Nur Titel'],
+    ['summary', 'text', 'Nur Zusammenfassung'],
+    ['description', 'text', 'Nur Kurzbeschreibung'],
+    ['status', 'bucket', 'Status / Bucket'],
+    ['assignee', 'user', 'Bearbeiter'],
+    ['priority', 'priority', 'Priorität'],
+    ['label', 'label', 'Label'],
+    ['epic', 'epic', 'Epic'],
+    ['type', 'type', 'Typ: task, story, epic'],
+    ['due', 'date', 'Fälligkeit'],
+    ['created', 'date', 'Erstellt am'],
+    ['updated', 'date', 'Geändert am'],
+    ['id', 'int', 'Aufgaben-Nummer']
+  ];
+
+  const JQL_FIELD_KIND = {
+    text: 'text', title: 'text', summary: 'text', description: 'text',
+    status: 'bucket', bucket: 'bucket',
+    assignee: 'user', priority: 'priority',
+    label: 'label', labels: 'label',
+    epic: 'epic', type: 'type', issuetype: 'type',
+    due: 'date', duedate: 'date', created: 'date', updated: 'date',
+    id: 'int', key: 'int'
+  };
+
+  const JQL_OPERATORS = {
+    text: ['~', '!~', '=', '!=', '<', '<=', '>', '>=', 'IN', 'NOT IN', 'IS EMPTY', 'IS NOT EMPTY'],
+    bucket: ['=', '!=', 'IN', 'NOT IN'],
+    user: ['=', '!=', '~', '!~', 'IN', 'NOT IN', 'IS EMPTY'],
+    priority: ['=', '!=', 'IN', 'NOT IN'],
+    label: ['=', '!=', '~', '!~', 'IN', 'NOT IN', 'IS EMPTY'],
+    epic: ['=', '!=', '~', '!~', 'IN', 'NOT IN', 'IS EMPTY'],
+    type: ['=', '!=', 'IN', 'NOT IN'],
+    date: ['=', '!=', '<', '<=', '>', '>=', 'IN', 'NOT IN'],
+    int: ['=', '!=', '<', '<=', '>', '>=', 'IN', 'NOT IN']
+  };
+
+  const JQL_PRIORITIES = [
+    ['urgent', 'Dringend'],
+    ['high', 'Hoch'],
+    ['normal', 'Normal'],
+    ['low', 'Niedrig']
+  ];
+
+  function jqlQuote(value) {
+    return '"' + String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+  }
+
+  function jqlTokenize(text) {
+    const tokens = [];
+    const re = /\s*("(?:\\.|[^"\\])*"?|'(?:\\.|[^'\\])*'?|!=|!~|<=|>=|=|~|<|>|[(),]|[^\s(),=!~<>]+)/g;
+    let match;
+    while ((match = re.exec(text)) !== null) {
+      const raw = match[1];
+      const start = match.index + match[0].indexOf(raw);
+      let type = 'word';
+      if (raw.charAt(0) === '"' || raw.charAt(0) === "'") type = 'string';
+      else if (/^(?:!=|!~|<=|>=|=|~|<|>)$/.test(raw)) type = 'op';
+      else if (/^[(),]$/.test(raw)) type = 'punct';
+      tokens.push({ type: type, value: raw, start: start, end: start + raw.length });
+    }
+    return tokens;
+  }
+
+  function jqlAnalyze(tokens) {
+    let state = 'field';
+    let field = '';
+    let orderField = '';
+    const stack = [];
+
+    for (let i = 0; i < tokens.length; i++) {
+      const token = tokens[i];
+      const value = String(token.value).toLowerCase();
+      const next = tokens[i + 1];
+
+      if (state === 'field') {
+        if (token.type === 'punct' && token.value === '(') { stack.push({ type: 'expr' }); continue; }
+        if (token.type !== 'word') continue;
+        if (value === 'not') continue;
+        if (value === 'order') { state = 'orderBy'; continue; }
+        field = value;
+        state = 'operator';
+        continue;
+      }
+
+      if (state === 'operator') {
+        if (token.type === 'word' && value === 'is') { state = 'is'; continue; }
+        if (token.type === 'word' && value === 'not') { state = 'notIn'; continue; }
+        if (token.type === 'word' && value === 'in') { state = 'inParen'; continue; }
+        if (token.type === 'op') { state = 'value'; continue; }
+        continue;
+      }
+
+      if (state === 'value') {
+        if (token.type === 'string') { state = 'after'; continue; }
+        if (token.type === 'word') {
+          if (next && next.type === 'punct' && next.value === '(') {
+            stack.push({ type: 'func', ret: 'after' });
+            state = 'func';
+            i++;
+            continue;
+          }
+          state = 'after';
+        }
+        continue;
+      }
+
+      if (state === 'func') {
+        if (token.type === 'punct' && token.value === '(') { stack.push({ type: 'func', ret: 'after' }); continue; }
+        if (token.type === 'punct' && token.value === ')') {
+          const top = stack.pop();
+          if (top && top.type === 'func') state = top.ret;
+        }
+        continue;
+      }
+
+      if (state === 'after') {
+        if (token.type === 'word' && (value === 'and' || value === 'or')) { state = 'field'; field = ''; continue; }
+        if (token.type === 'word' && value === 'order') { state = 'orderBy'; continue; }
+        if (token.type === 'punct' && token.value === ')') {
+          const top = stack.pop();
+          if (top && top.type === 'expr') state = 'after';
+        }
+        continue;
+      }
+
+      if (state === 'is') {
+        if (token.type === 'word' && value === 'not') { state = 'isNot'; continue; }
+        if (token.type === 'word' && value === 'empty') { state = 'after'; continue; }
+        continue;
+      }
+
+      if (state === 'isNot') {
+        if (token.type === 'word' && value === 'empty') { state = 'after'; }
+        continue;
+      }
+
+      if (state === 'notIn') {
+        if (token.type === 'word' && value === 'in') { state = 'inParen'; }
+        continue;
+      }
+
+      if (state === 'inParen') {
+        if (token.type === 'punct' && token.value === '(') { stack.push({ type: 'in' }); state = 'listValue'; }
+        continue;
+      }
+
+      if (state === 'listValue') {
+        if (token.type === 'punct' && token.value === ')') { stack.pop(); state = 'after'; continue; }
+        if (token.type === 'string') { state = 'listAfter'; continue; }
+        if (token.type === 'word') {
+          if (next && next.type === 'punct' && next.value === '(') {
+            stack.push({ type: 'func', ret: 'listAfter' });
+            state = 'func';
+            i++;
+            continue;
+          }
+          state = 'listAfter';
+        }
+        continue;
+      }
+
+      if (state === 'listAfter') {
+        if (token.type === 'punct' && token.value === ',') { state = 'listValue'; continue; }
+        if (token.type === 'punct' && token.value === ')') { stack.pop(); state = 'after'; }
+        continue;
+      }
+
+      if (state === 'orderBy') {
+        if (token.type === 'word' && value === 'by') { state = 'orderField'; }
+        continue;
+      }
+
+      if (state === 'orderField') {
+        if (token.type === 'word') { orderField = value; state = 'orderDir'; }
+        continue;
+      }
+
+      if (state === 'orderDir') {
+        if (token.type === 'word' && (value === 'asc' || value === 'desc')) { state = 'orderDone'; continue; }
+        if (token.type === 'punct' && token.value === ',') { state = 'orderField'; }
+        continue;
+      }
+
+      if (state === 'orderDone') {
+        if (token.type === 'punct' && token.value === ',') { state = 'orderField'; }
+      }
+    }
+
+    return { state: state, field: field, orderField: orderField };
+  }
+
+  function jqlSuggestion(insert, match, kind, hint, after, chain) {
+    return {
+      insert: insert,
+      match: match === undefined ? insert : match,
+      kind: kind,
+      hint: hint || '',
+      after: after === undefined ? ' ' : after,
+      chain: chain === undefined ? true : !!chain
+    };
+  }
+
+  function jqlValueItem(insert, match, kind, hint) {
+    return jqlSuggestion(insert, match, kind, hint, ' ', false);
+  }
+
+  function jqlValuesFor(field) {
+    const kind = JQL_FIELD_KIND[field] || '';
+    const items = [];
+
+    if (kind === 'bucket') {
+      boot.buckets.forEach(function (bucket) {
+        items.push(jqlValueItem(jqlQuote(bucket.name), bucket.name, 'Wert', 'Status'));
+      });
+    } else if (kind === 'user') {
+      items.push(jqlValueItem('currentUser()', 'currentUser()', 'Funktion', 'Angemeldeter Benutzer'));
+      boot.users.forEach(function (user) {
+        items.push(jqlValueItem(jqlQuote(user.display_name), user.display_name, 'Wert', 'Bearbeiter'));
+      });
+      items.push(jqlValueItem('none', 'none', 'Wert', 'Niemand'));
+    } else if (kind === 'priority') {
+      JQL_PRIORITIES.forEach(function (priority) {
+        items.push(jqlValueItem(priority[0], priority[0], 'Wert', priority[1]));
+      });
+    } else if (kind === 'label') {
+      boot.labels.forEach(function (label) {
+        items.push(jqlValueItem(jqlQuote(label.name), label.name, 'Wert', 'Label'));
+      });
+      items.push(jqlValueItem('EMPTY', 'EMPTY', 'Wert', 'Ohne Label'));
+    } else if (kind === 'epic') {
+      boot.epics.forEach(function (epic) {
+        items.push(jqlValueItem(jqlQuote(epic.title), epic.title, 'Wert', 'Epic'));
+      });
+      items.push(jqlValueItem('none', 'none', 'Wert', 'Kein Epic'));
+    } else if (kind === 'type') {
+      items.push(jqlValueItem('task', 'task', 'Wert', 'Aufgabe'));
+      items.push(jqlValueItem('story', 'story', 'Wert', 'Story'));
+      items.push(jqlValueItem('epic', 'epic', 'Wert', 'Epic'));
+    } else if (kind === 'date') {
+      const today = new Date();
+      const pad = function (n) { return String(n).padStart(2, '0'); };
+      const iso = today.getFullYear() + '-' + pad(today.getMonth() + 1) + '-' + pad(today.getDate());
+      [
+        ['today()', 'Heute'],
+        ['yesterday()', 'Gestern'],
+        ['tomorrow()', 'Morgen'],
+        ['now()', 'Jetzt'],
+        ['startOfWeek()', 'Wochenanfang'],
+        ['endOfWeek()', 'Wochenende'],
+        [iso, 'Heutiges Datum'],
+        ['+7d', 'In 7 Tagen'],
+        ['+30d', 'In 30 Tagen'],
+        ['-7d', 'Vor 7 Tagen'],
+        ['-30d', 'Vor 30 Tagen'],
+        ['+1m', 'In einem Monat'],
+        ['-1m', 'Vor einem Monat']
+      ].forEach(function (entry) {
+        items.push(jqlValueItem(entry[0], entry[0], 'Wert', entry[1]));
+      });
+    }
+
+    return items;
+  }
+
+  function jqlOperatorsFor(field) {
+    const kind = JQL_FIELD_KIND[field] || '';
+    const ops = (JQL_OPERATORS[kind] || []).slice();
+    if (field === 'due' && ops.indexOf('IS EMPTY') === -1) {
+      ops.push('IS EMPTY', 'IS NOT EMPTY');
+    }
+    return ops;
+  }
+
+  function jqlSortFieldItems() {
+    const fields = (boot.jqlSortFields && boot.jqlSortFields.length)
+      ? boot.jqlSortFields
+      : JQL_FIELDS
+        .filter(function (entry) { return ['text', 'summary', 'description'].indexOf(entry[0]) === -1; })
+        .map(function (entry) { return { value: entry[0], label: entry[2] }; });
+    return fields.map(function (entry) {
+      return jqlSuggestion(entry.value, entry.value, 'Sortierfeld', entry.label);
+    });
+  }
+
+  function jqlSuggestionsFor(state, field) {
+    if (state === 'field') {
+      const items = JQL_FIELDS.map(function (entry) {
+        return jqlSuggestion(entry[0], entry[0], 'Feld', entry[2]);
+      });
+      items.push(jqlSuggestion('NOT', 'NOT', 'Schlüsselwort', 'Ausdruck negieren'));
+      items.push(jqlSuggestion('ORDER BY', 'ORDER BY', 'Schlüsselwort', 'Sortierung'));
+      return items;
+    }
+    if (state === 'operator') {
+      return jqlOperatorsFor(field).map(function (op) {
+        return jqlSuggestion(op, op, 'Operator', '', undefined, !/^IS\b/.test(op));
+      });
+    }
+    if (state === 'value') {
+      return jqlValuesFor(field);
+    }
+    if (state === 'after') {
+      return [
+        jqlSuggestion('AND', 'AND', 'Schlüsselwort', 'Weitere Bedingung'),
+        jqlSuggestion('OR', 'OR', 'Schlüsselwort', 'Alternative'),
+        jqlSuggestion('ORDER BY', 'ORDER BY', 'Schlüsselwort', 'Sortierung')
+      ];
+    }
+    if (state === 'is') {
+      return [
+        jqlSuggestion('EMPTY', 'EMPTY', 'Wert', 'Ist leer', undefined, false),
+        jqlSuggestion('NOT EMPTY', 'NOT EMPTY', 'Wert', 'Ist nicht leer', undefined, false)
+      ];
+    }
+    if (state === 'isNot') {
+      return [jqlSuggestion('EMPTY', 'EMPTY', 'Wert', 'Ist leer', undefined, false)];
+    }
+    if (state === 'notIn') {
+      return [jqlSuggestion('IN', 'IN', 'Operator', 'Liste')];
+    }
+    if (state === 'inParen') {
+      return [jqlSuggestion('(', '(', 'Zeichen', 'Liste öffnen', '')];
+    }
+    if (state === 'listValue') {
+      return jqlValuesFor(field).concat([jqlSuggestion(')', ')', 'Zeichen', 'Liste schließen', undefined, false)]);
+    }
+    if (state === 'listAfter') {
+      return [
+        jqlSuggestion(',', ',', 'Zeichen', 'Weiterer Wert'),
+        jqlSuggestion(')', ')', 'Zeichen', 'Liste schließen', undefined, false)
+      ];
+    }
+    if (state === 'orderBy') {
+      return [jqlSuggestion('BY', 'BY', 'Schlüsselwort', 'Sortierfeld folgt')];
+    }
+    if (state === 'orderField') {
+      return jqlSortFieldItems();
+    }
+    if (state === 'orderDir') {
+      return [
+        jqlSuggestion('ASC', 'ASC', 'Richtung', 'Aufsteigend', undefined, false),
+        jqlSuggestion('DESC', 'DESC', 'Richtung', 'Absteigend', undefined, false),
+        jqlSuggestion(',', ',', 'Zeichen', 'Weiteres Sortierfeld')
+      ];
+    }
+    if (state === 'orderDone') {
+      return [jqlSuggestion(',', ',', 'Zeichen', 'Weiteres Sortierfeld')];
+    }
+    return [];
+  }
+
+  function jqlValueComplete(field, raw) {
+    const kind = JQL_FIELD_KIND[field] || '';
+    const value = String(raw).toLowerCase();
+    if (kind === 'text') return true;
+    if (kind === 'int') return /^-?\d+$/.test(value);
+    if (kind === 'date') {
+      return /^(today|yesterday|tomorrow|now|startofweek|endofweek)$/.test(value)
+        || /^[+-]\d+[dwm]$/.test(value)
+        || /^\d{4}-\d{2}-\d{2}([ t]\d{2}:\d{2}(:\d{2})?)?$/.test(value);
+    }
+    if (kind === 'priority') {
+      return ['low', 'normal', 'high', 'urgent', 'niedrig', 'mittel', 'hoch', 'dringend', 'kritisch'].indexOf(value) !== -1;
+    }
+    if (kind === 'type') return ['task', 'aufgabe', 'story', 'epic', 'ticket'].indexOf(value) !== -1;
+    if (kind === 'user') {
+      return ['none', 'niemand', 'nobody', 'empty'].indexOf(value) !== -1
+        || boot.users.some(function (user) {
+          return String(user.display_name).toLowerCase() === value || String(user.username).toLowerCase() === value;
+        });
+    }
+    if (kind === 'bucket') {
+      return /^\d+$/.test(value) || boot.buckets.some(function (bucket) { return String(bucket.name).toLowerCase() === value; });
+    }
+    if (kind === 'label') {
+      return value === 'empty' || /^\d+$/.test(value) || boot.labels.some(function (label) { return String(label.name).toLowerCase() === value; });
+    }
+    if (kind === 'epic') {
+      return ['none', 'empty'].indexOf(value) !== -1 || /^\d+$/.test(value) || boot.epics.some(function (epic) { return String(epic.title).toLowerCase() === value; });
+    }
+    return false;
+  }
+
+  function jqlTokenComplete(token, analysis) {
+    if (token.type === 'punct' || token.type === 'op') return true;
+    if (token.type === 'string') {
+      return token.value.length >= 2 && token.value.charAt(0) === token.value.charAt(token.value.length - 1);
+    }
+    const value = String(token.value).toLowerCase();
+    if (analysis.state === 'field') {
+      return Object.prototype.hasOwnProperty.call(JQL_FIELD_KIND, value) || value === 'not' || value === 'order';
+    }
+    if (analysis.state === 'operator') {
+      return value === 'in' || value === 'is' || value === 'not';
+    }
+    if (analysis.state === 'value' || analysis.state === 'listValue') {
+      return jqlValueComplete(analysis.field, token.value);
+    }
+    if (analysis.state === 'is') return value === 'empty' || value === 'not';
+    if (analysis.state === 'isNot') return value === 'empty';
+    if (analysis.state === 'notIn') return value === 'in';
+    if (analysis.state === 'orderBy') return value === 'by';
+    if (analysis.state === 'orderField') {
+      return jqlSortFieldItems().some(function (item) { return String(item.match).toLowerCase() === value; });
+    }
+    if (analysis.state === 'orderDir') return value === 'asc' || value === 'desc';
+    return false;
+  }
+
+  function attachJqlAutocomplete(textarea) {
+    if (!textarea || textarea.dataset.jqlAc === '1') return;
+    textarea.dataset.jqlAc = '1';
+
+    const host = textarea.closest('dialog') || document.body;
+    const list = document.createElement('div');
+    list.className = 'jql-ac';
+    list.setAttribute('role', 'listbox');
+    list.hidden = true;
+    host.appendChild(list);
+
+    let suggestions = [];
+    let activeIndex = 0;
+    let replaceStart = 0;
+    let replaceEnd = 0;
+
+    function hide() {
+      list.hidden = true;
+      list.innerHTML = '';
+      suggestions = [];
+      activeIndex = 0;
+    }
+
+    function position() {
+      if (list.hidden) return;
+      const rect = textarea.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) {
+        hide();
+        return;
+      }
+      const width = Math.min(Math.max(rect.width, 280), Math.max(window.innerWidth - 24, 280));
+      list.style.width = width + 'px';
+
+      const hostRect = host === document.body ? null : host.getBoundingClientRect();
+      const spaceBelow = hostRect
+        ? hostRect.bottom - rect.bottom - 64
+        : window.innerHeight - rect.bottom;
+      const spaceAbove = hostRect
+        ? rect.top - hostRect.top - 8
+        : rect.top - 8;
+      const desired = Math.min(list.scrollHeight || 240, 240);
+      const openUp = desired > spaceBelow && spaceAbove > spaceBelow;
+      const available = Math.max(96, openUp ? spaceAbove : spaceBelow);
+      list.style.maxHeight = Math.min(240, available) + 'px';
+      const listHeight = Math.min(list.offsetHeight || desired, 240);
+
+      let left;
+      let top;
+      if (hostRect) {
+        left = rect.left - hostRect.left;
+        top = openUp ? rect.top - hostRect.top - listHeight - 4 : rect.bottom - hostRect.top + 4;
+      } else {
+        left = rect.left + window.scrollX;
+        top = (openUp ? rect.top - listHeight - 4 : rect.bottom + 4) + window.scrollY;
+      }
+      list.style.left = Math.max(0, left) + 'px';
+      list.style.top = Math.max(0, top) + 'px';
+    }
+
+    function setActive(index) {
+      if (!suggestions.length) return;
+      activeIndex = (index + suggestions.length) % suggestions.length;
+      Array.prototype.forEach.call(list.children, function (item, itemIndex) {
+        item.classList.toggle('active', itemIndex === activeIndex);
+      });
+      const active = list.children[activeIndex];
+      if (active) {
+        const top = active.offsetTop;
+        const bottom = top + active.offsetHeight;
+        if (top < list.scrollTop) list.scrollTop = top;
+        else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
+      }
+    }
+
+    function render() {
+      list.innerHTML = '';
+      suggestions.forEach(function (item, index) {
+        const row = document.createElement('div');
+        row.className = 'jql-ac-item' + (index === activeIndex ? ' active' : '');
+        row.setAttribute('role', 'option');
+        row.innerHTML = '<span class="jql-ac-main">' + esc(item.insert) + '</span>'
+          + (item.hint ? '<span class="jql-ac-hint">' + esc(item.hint) + '</span>' : '')
+          + '<span class="jql-ac-kind">' + esc(item.kind) + '</span>';
+        row.addEventListener('mousedown', function (event) { event.preventDefault(); });
+        row.addEventListener('click', function () { accept(index); });
+        list.appendChild(row);
+      });
+      list.hidden = false;
+      list.scrollTop = 0;
+      position();
+    }
+
+    function prepare() {
+      const caret = textarea.selectionStart;
+      const text = textarea.value;
+      const prefix = text.slice(0, caret);
+      const tokens = jqlTokenize(prefix);
+
+      let currentIndex = -1;
+      for (let i = 0; i < tokens.length; i++) {
+        if (caret >= tokens[i].start && caret <= tokens[i].end) {
+          currentIndex = i;
+          break;
+        }
+      }
+
+      let current = currentIndex >= 0 ? tokens[currentIndex] : null;
+      let contextTokens = currentIndex >= 0
+        ? tokens.slice(0, currentIndex)
+        : tokens.filter(function (token) { return token.end <= caret; });
+      let start = current ? current.start : caret;
+      let end = current ? current.end : caret;
+      let typed = '';
+
+      if (current) {
+        if (current.type === 'string') {
+          let contentEnd = caret - current.start;
+          const closed = current.value.length >= 2 && current.value.charAt(0) === current.value.charAt(current.value.length - 1);
+          if (closed && caret >= current.end) contentEnd = current.value.length - 1;
+          typed = current.value.slice(1, Math.max(1, contentEnd));
+        } else {
+          typed = current.value.slice(0, Math.max(0, caret - current.start));
+        }
+      }
+
+      let analysis = jqlAnalyze(contextTokens);
+
+      if (current && currentIndex === tokens.length - 1 && current.end <= caret && jqlTokenComplete(current, analysis)) {
+        contextTokens = tokens.slice(0, currentIndex + 1);
+        analysis = jqlAnalyze(contextTokens);
+        current = null;
+        start = caret;
+        end = caret;
+        typed = '';
+      }
+
+      const needle = typed.toLowerCase().replace(/^["']/, '');
+      const items = jqlSuggestionsFor(analysis.state, analysis.field).filter(function (item) {
+        const hay = String(item.match || item.insert).toLowerCase();
+        return needle === '' || hay.indexOf(needle) === 0;
+      });
+
+      return { items: items, start: start, end: end, state: analysis.state };
+    }
+
+    function update(force) {
+      const prepared = prepare();
+      const quietStates = ['after', 'listAfter', 'orderDone'];
+      if (force !== true && quietStates.indexOf(prepared.state) !== -1) {
+        hide();
+        return;
+      }
+      suggestions = prepared.items.slice(0, 14);
+      replaceStart = prepared.start;
+      replaceEnd = prepared.end;
+      activeIndex = 0;
+      if (!suggestions.length) {
+        hide();
+        return;
+      }
+      render();
+    }
+
+    function accept(index) {
+      const item = suggestions[index];
+      if (!item) return;
+      const insert = item.insert + item.after;
+      const chain = item.chain;
+      textarea.setRangeText(insert, replaceStart, replaceEnd, 'end');
+      hide();
+      if (chain) update();
+    }
+
+    textarea.addEventListener('keydown', function (event) {
+      if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        if (list.hidden) update(true);
+        else setActive(activeIndex + 1);
+      } else if (event.key === 'ArrowUp') {
+        if (!list.hidden) {
+          event.preventDefault();
+          setActive(activeIndex - 1);
+        }
+      } else if (event.key === 'Enter' || event.key === 'Tab') {
+        if (!list.hidden && suggestions.length) {
+          event.preventDefault();
+          accept(activeIndex);
+        }
+      } else if (event.key === 'Escape') {
+        if (!list.hidden) {
+          event.preventDefault();
+          hide();
+        }
+      } else if (event.key === ' ' && (event.ctrlKey || event.metaKey)) {
+        event.preventDefault();
+        update(true);
+      }
+    });
+
+    textarea.addEventListener('input', update);
+    textarea.addEventListener('click', update);
+    textarea.addEventListener('focus', function () {
+      window.setTimeout(update, 0);
+    });
+    textarea.addEventListener('blur', function () {
+      window.setTimeout(hide, 150);
+    });
+
+    document.addEventListener('pointerdown', function (event) {
+      if (!list.hidden && event.target !== textarea && !list.contains(event.target)) {
+        hide();
+      }
+    }, true);
+
+    if (host !== document.body) {
+      host.addEventListener('close', hide);
+    }
+
+    document.addEventListener('scroll', function () {
+      if (!list.hidden) position();
+    }, true);
+    window.addEventListener('resize', function () {
+      if (!list.hidden) position();
+    });
+  }
+
+  function initials(name) {
+    const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+    const out = parts.slice(0, 2).map(function (part) { return part.charAt(0); }).join('');
+    return (out || '?').toUpperCase();
+  }
+
+  function fmtDateTime(value) {
+    if (!value) return '';
+    const date = new Date(String(value).replace(' ', 'T'));
+    if (isNaN(date.getTime())) return String(value);
+    const pad = function (n) { return String(n).padStart(2, '0'); };
+    return pad(date.getDate()) + '.' + pad(date.getMonth() + 1) + '.' + date.getFullYear() + ', ' + pad(date.getHours()) + ':' + pad(date.getMinutes());
+  }
+
+  function scoreClassText(score) {
+    if (score === null || score === undefined) return '';
+    if (score >= 70) return 'score-high';
+    if (score >= 40) return 'score-mid';
+    return 'score-low';
+  }
+
+  function fmtRating(value) {
+    if (value === null || value === undefined) return '–';
+    return String(value).replace('.', ',');
+  }
+
+  async function api(action, data) {
+    const res = await fetch('api.php?action=' + encodeURIComponent(action), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+      body: JSON.stringify(data || {})
+    });
+    let out = null;
+    try { out = await res.json(); } catch (e) { out = null; }
+    if (!res.ok || !out || !out.ok) {
+      const err = new Error((out && out.error) || 'Der Server hat nicht geantwortet.');
+      err.code = out && out.code;
+      err.data = out;
+      throw err;
+    }
+    return out;
+  }
+
+  function toast(text, type) {
+    const box = $('#toasts');
+    if (!box) return;
+    const el = document.createElement('div');
+    el.className = 'toast ' + (type || 'ok');
+    el.textContent = text;
+    box.appendChild(el);
+    window.setTimeout(function () {
+      el.classList.add('hide');
+      window.setTimeout(function () { el.remove(); }, 260);
+    }, 3600);
+  }
+
+  function askConfirm(title, text, label) {
+    return new Promise(function (resolve) {
+      const dialog = $('#confirmDialog');
+      if (!dialog) { resolve(window.confirm(text)); return; }
+      $('#confirmTitle').textContent = title;
+      $('#confirmText').textContent = text;
+      const yes = $('#confirmYes');
+      yes.textContent = label || 'Löschen';
+      dialog.returnValue = '';
+      const onClose = function () {
+        dialog.removeEventListener('close', onClose);
+        resolve(dialog.returnValue === 'yes');
+      };
+      dialog.addEventListener('close', onClose);
+      dialog.showModal();
+      window.setTimeout(function () { yes.focus(); }, 30);
+    });
+  }
+
+  function closeMenus() {
+    $$('.col-menu').forEach(function (menu) { menu.hidden = true; });
+  }
+
+  function renderSwatches(container, colorInput) {
+    container.innerHTML = palette.map(function (color) {
+      const selected = color.toLowerCase() === String(colorInput.value).toLowerCase() ? ' selected' : '';
+      return '<button type="button" class="swatch' + selected + '" data-color="' + color + '" style="--c:' + color + '"></button>';
+    }).join('');
+    container.onclick = function (event) {
+      const btn = event.target.closest('[data-color]');
+      if (!btn) return;
+      colorInput.value = btn.dataset.color;
+      $$('.swatch', container).forEach(function (swatch) { swatch.classList.toggle('selected', swatch === btn); });
+    };
+    colorInput.oninput = function () {
+      $$('.swatch', container).forEach(function (swatch) {
+        swatch.classList.toggle('selected', swatch.dataset.color.toLowerCase() === String(colorInput.value).toLowerCase());
+      });
+    };
+  }
+
+  /* ---------------- Ticket-Dialog ---------------- */
+
+  let dirtyTicket = false;
+  let ticketTab = 'comments';
+  let currentTicketId = null;
+  let sketchFromCard = false;
+  let sketchAllowClose = false;
+
+  function checklistHTML(item) {
+    let meta = '';
+    if (item.done) {
+      meta = item.done_by_name
+        ? '✓ von ' + esc(item.done_by_name) + (item.done_at_label ? ' · ' + esc(item.done_at_label) : '')
+        : '✓ erledigt';
+    }
+    return '<li class="cl-item' + (item.done ? ' done' : '') + '" data-id="' + item.id + '">' +
+      '<div class="cl-main">' +
+        '<label><input type="checkbox"' + (item.done ? ' checked' : '') + '><span class="cl-text">' + esc(item.text) + '</span></label>' +
+        '<span class="cl-done-meta"' + (meta ? '' : ' hidden') + '>' + meta + '</span>' +
+      '</div>' +
+      '<button type="button" class="icon-btn" data-cl-delete title="Entfernen">' + ICON.x + '</button>' +
+      '</li>';
+  }
+
+  function commentHTML(comment) {
+    const canDelete = me && (comment.user_id === me.id || me.is_admin || me.project_admin);
+    const name = comment.display_name || 'Gelöschter Nutzer';
+    return '<div class="comment" data-id="' + comment.id + '">' +
+      '<span class="avatar sm" style="--c:' + esc(comment.color || '#8a8886') + '">' + esc(initials(name)) + '</span>' +
+      '<div class="comment-body">' +
+        '<div class="comment-head"><strong>' + esc(name) + '</strong><time>' + esc(comment.ago || '') + '</time></div>' +
+        '<p>' + esc(comment.text).replace(/\n/g, '<br>') + '</p>' +
+      '</div>' +
+      (canDelete ? '<button type="button" class="icon-btn" data-comment-delete title="Kommentar löschen">' + ICON.x + '</button>' : '') +
+      '</div>';
+  }
+
+  function refreshChecklist() {
+    const items = $$('#checklist .cl-item');
+    const done = items.filter(function (li) { return $('input', li).checked; }).length;
+    const text = $('#clProgressText');
+    const bar = $('#clProgressBar');
+    if (text) text.textContent = done + '/' + items.length;
+    if (bar) {
+      bar.style.width = (items.length ? Math.round(done / items.length * 100) : 0) + '%';
+      if (bar.parentNode) bar.parentNode.hidden = !items.length;
+    }
+  }
+
+  function pushTicketUrl(id) {
+    try {
+      if (!window.history || !window.history.pushState) return;
+      const path = ticketShortPath(id);
+      if (window.location.pathname === path) return;
+      window.history.pushState({ kanbanTicket: id }, '', path);
+    } catch (e) { /* ignore */ }
+  }
+
+  function clearTicketUrl() {
+    try {
+      const base = (boot.basePath || '') + '/';
+      const url = new URL(window.location.href);
+      if (window.location.pathname === base && !url.searchParams.has('ticket')) return;
+      url.searchParams.delete('ticket');
+      const query = url.searchParams.toString();
+      window.history.replaceState(null, '', base + (query ? '?' + query : ''));
+    } catch (e) { /* ignore */ }
+  }
+
+  async function openTicket(id, options) {
+    const dialog = $('#ticketDialog');
+    if (!dialog || dialog.open) return;
+    try {
+      const data = await api('ticket.get', { id: Number(id) });
+      if (data.ticket) rememberTicketKey(data.ticket.id, data.ticket.key);
+      renderTicket(data);
+      dirtyTicket = false;
+      dialog.showModal();
+      if (!(options && options.fromHistory)) {
+        pushTicketUrl(Number(id));
+      }
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  }
+
+  function epicChildRowHTML(child) {
+    const assignee = child.assignee_name
+      ? '<span class="epic-assignee"><span class="avatar sm" style="--c:' + esc(child.assignee_color || '#8a8886') + '">' + esc(initials(child.assignee_name)) + '</span>' + esc(child.assignee_name) + '</span>'
+      : '<span class="muted">—</span>';
+    return '<tr data-epic-child="' + child.id + '">' +
+      '<td class="epic-id">' + esc(child.key || ticketKey(child.id)) + '</td>' +
+      '<td><a class="epic-child-link" href="' + esc(ticketShortPathForKey(child.key || ticketKey(child.id))) + '">' + esc(child.title) + '</a></td>' +
+      '<td><span class="status-pill" style="--c:' + esc(child.bucket_color) + '">' + esc(child.bucket_name) + '</span></td>' +
+      '<td>' + assignee + '</td>' +
+      '<td><input type="date" class="epic-due" data-child-due="' + child.id + '" value="' + esc(child.due_date || '') + '"></td>' +
+      '</tr>';
+  }
+
+  function epicPanelHTML(ticket, children, buckets) {
+    const done = children.filter(function (child) { return Number(child.is_done) === 1; }).length;
+    const percent = children.length ? Math.round(done / children.length * 100) : 0;
+    const bucketOptions = buckets.map(function (bucket) {
+      return '<option value="' + bucket.id + '">' + esc(bucket.name) + '</option>';
+    }).join('');
+    const rows = children.length
+      ? '<div class="table-wrap"><table class="table epic-table"><thead><tr><th>ID</th><th>Aufgabe</th><th>Status</th><th>Bearbeiter</th><th>Frist</th></tr></thead><tbody>' + children.map(epicChildRowHTML).join('') + '</tbody></table></div>'
+      : '<p class="muted">Noch keine Aufgaben in diesem Epic.</p>';
+    return '<section class="panel epic-panel">' +
+      '<header class="panel-head"><h3>' + ICON.crown + ' Aufgaben im Epic</h3><span id="epicStats">' + done + '/' + children.length + ' erledigt</span></header>' +
+      '<div class="progress epic-panel-progress" title="' + done + '/' + children.length + ' erledigt"><span style="width:' + percent + '%"></span></div>' +
+      '<div id="epicChildren">' + rows + '</div>' +
+      '<form id="epicAddForm" class="inline-add epic-add-form">' +
+        '<input name="title" maxlength="200" placeholder="Neue Aufgabe im Epic …" required>' +
+        '<select name="bucket_id" title="Status">' + bucketOptions + '</select>' +
+        '<button type="submit" class="btn small">Anlegen</button>' +
+      '</form>' +
+      '<div class="inline-add epic-existing">' +
+        '<select id="epicExisting"><option value="">Vorhandene Aufgabe hinzufügen …</option></select>' +
+        '<button type="button" class="btn small" id="epicAddExisting">Hinzufügen</button>' +
+      '</div>' +
+      '</section>';
+  }
+
+  function dependencyRowHTML(dep) {
+    return '<li class="dep-row">' +
+      '<a class="dep-link" href="' + esc(ticketShortPathForKey(dep.key || ticketKey(dep.ticket_id))) + '">' + esc(dep.key || ticketKey(dep.ticket_id)) + ' ' + esc(dep.title) + '</a>' +
+      '<span class="status-pill" style="--c:' + esc(dep.bucket_color) + '">' + esc(dep.bucket_name) + '</span>' +
+      '<button type="button" class="icon-btn" data-dep-remove="' + dep.id + '" title="Verknüpfung entfernen">' + ICON.x + '</button>' +
+      '</li>';
+  }
+
+  function dependenciesPaneHTML(ticket, deps, allTickets) {
+    const waiting = deps.depends_on || [];
+    const blocks = deps.blocks || [];
+    const options = allTickets.filter(function (other) {
+      return other.id !== ticket.id && !other.is_epic;
+    }).map(function (other) {
+      return '<option value="' + other.id + '">' + esc(other.key || ticketKey(other.id)) + ' ' + esc(other.title) + ' (' + esc(other.bucket_name) + ')</option>';
+    }).join('');
+    return '<div class="deps-grid">' +
+        '<div class="dep-col"><h4 title="Diese Aufgabe ist blockiert, bis diese Aufgaben erledigt sind.">Wartet auf</h4><ul class="dep-list">' + (waiting.length ? waiting.map(dependencyRowHTML).join('') : '<li class="muted">Nichts – kann starten.</li>') + '</ul></div>' +
+        '<div class="dep-col"><h4 title="Diese Aufgaben warten auf diese hier.">Wird gebraucht von</h4><ul class="dep-list">' + (blocks.length ? blocks.map(dependencyRowHTML).join('') : '<li class="muted">Noch von niemandem.</li>') + '</ul></div>' +
+      '</div>' +
+      (options
+        ? '<form id="depAddForm" class="inline-add dep-add-form">' +
+            '<select name="depends_on_id" aria-label="Aufgabe, auf die gewartet wird"><option value="">Wartet auf … (Aufgabe wählen)</option>' + options + '</select>' +
+            '<button type="submit" class="btn small">Verknüpfen</button>' +
+          '</form>'
+        : '');
+  }
+
+  function ticketLabelPickerHTML(allLabels, ticketLabels) {
+    if (!allLabels.length) {
+      return '<span class="muted">Noch keine Labels – im Menü „Tags“ anlegen.</span>';
+    }
+    return allLabels.map(function (label) {
+      const selected = ticketLabels.some(function (current) { return current.id === label.id; });
+      return '<button type="button" class="label-toggle' + (selected ? ' selected' : '') + '" data-label-toggle="' + label.id + '" style="--c:' + esc(label.color) + '">' + esc(label.name) + '</button>';
+    }).join('');
+  }
+
+  async function reloadTicket(id) {
+    const dialog = $('#ticketDialog');
+    if (!dialog) return;
+    const data = await api('ticket.get', { id: Number(id) });
+    renderTicket(data);
+    dirtyTicket = false;
+    if (!dialog.open) dialog.showModal();
+  }
+
+  function renderTicket(data) {
+    const t = data.ticket;
+    currentTicketId = t.id;
+    const users = data.users;
+    const buckets = data.buckets;
+    const checklist = data.checklist;
+    const comments = data.comments;
+    const done = checklist.filter(function (i) { return i.done; }).length;
+    const percent = checklist.length ? Math.round(done / checklist.length * 100) : 0;
+    const bucketName = (buckets.find(function (b) { return b.id === t.bucket_id; }) || {}).name || '';
+    const isEpic = Number(t.is_epic) === 1;
+    const issueType = t.issue_type || 'task';
+    const typeLabel = t.type_label || (isEpic ? 'Epic' : 'Aufgabe');
+    const ticketLabelList = data.labels || [];
+    const allLabels = data.all_labels || [];
+    const children = data.children || [];
+    const deps = data.dependencies || { depends_on: [], blocks: [] };
+    const epics = data.epics || [];
+    const allTickets = data.all_tickets || [];
+    const hasDescription = String(t.description || '').trim() !== '';
+    const hasSummary = String(t.summary || '').trim() !== '';
+    const summaryHtml = t.summary_html || '';
+
+    const bucketOptions = buckets.map(function (b) {
+      return '<option value="' + b.id + '"' + (b.id === t.bucket_id ? ' selected' : '') + '>' + esc(b.name) + '</option>';
+    }).join('');
+    const userOptions = '<option value="">Niemand</option>' + users.map(function (u) {
+      return '<option value="' + u.id + '"' + (u.id === t.assignee_id ? ' selected' : '') + '>' + esc(u.display_name) + (u.is_active ? '' : ' (inaktiv)') + '</option>';
+    }).join('');
+    const prioOptions = [['low', 'Niedrig'], ['normal', 'Normal'], ['high', 'Hoch'], ['urgent', 'Dringend']].map(function (pair) {
+      return '<option value="' + pair[0] + '"' + (t.priority === pair[0] ? ' selected' : '') + '>' + pair[1] + '</option>';
+    }).join('');
+
+    const rating = t.rating || { count: 0, impact: null, value: null, criticality: null, risk: null, score: null };
+    const ratingScore = (rating.score === null || rating.score === undefined) ? '–' : String(rating.score);
+    const ratingAverages = rating.count
+      ? 'Impact ' + fmtRating(rating.impact) + ' · Nutzen ' + fmtRating(rating.value) + ' · Krit. ' + fmtRating(rating.criticality) + ' · Risiko ' + fmtRating(rating.risk)
+      : 'Noch keine Bewertung';
+
+    const typeOptions = [['task', 'Aufgabe'], ['story', 'Story']].map(function (pair) {
+      return '<option value="' + pair[0] + '"' + (issueType === pair[0] ? ' selected' : '') + '>' + pair[1] + '</option>';
+    }).join('');
+    const epicOptions = '<option value="">Kein Epic</option>' + epics.map(function (epic) {
+      return '<option value="' + epic.id + '"' + (t.epic_id === epic.id ? ' selected' : '') + '>' + esc(epic.title) + '</option>';
+    }).join('');
+    const currentBucket = buckets.find(function (b) { return b.id === t.bucket_id; }) || {};
+    const noun = isEpic ? 'Epic' : typeLabel;
+    const depCount = (deps.depends_on || []).length + (deps.blocks || []).length;
+    const tabBtn = function (key, label, countId, count) {
+      return '<button type="button" class="tk-tab' + (ticketTab === key ? ' active' : '') + '" data-tk-tab="' + key + '" role="tab">' +
+        label + '<span class="tk-tab-count" id="' + countId + '">' + count + '</span></button>';
+    };
+    const prop = function (label, control, extraClass) {
+      return '<div class="tk-prop' + (extraClass ? ' ' + extraClass : '') + '"><span class="tk-prop-label">' + label + '</span><div class="tk-prop-value">' + control + '</div></div>';
+    };
+
+    $('#ticketBody').innerHTML =
+      '<header class="dlg-head tk-head">' +
+        '<div class="dlg-crumb">' + (isEpic
+          ? '<span class="crumb-epic">' + ICON.crown + ' Epic ' + esc(t.key || ticketKey(t.id)) + '</span>'
+          : esc(typeLabel) + ' ' + esc(t.key || ticketKey(t.id))) + '</div>' +
+        '<div class="tk-head-actions">' +
+          '<button type="button" class="icon-btn tk-watch' + (t.watching ? ' active' : '') + '" id="watchTicket" data-watching="' + (t.watching ? '1' : '0') + '" title="' + (t.watching ? 'Beobachtet – Klick beendet die Benachrichtigungen' : 'Beobachten – per E-Mail benachrichtigen') + '">' + ICON.eye + '<span class="sr-only">' + (t.watching ? 'Beobachtet' : 'Beobachten') + '</span></button>' +
+          '<button type="button" class="icon-btn" id="copyTicketLink" title="Link kopieren">' + ICON.link + '</button>' +
+          '<div class="tk-more-wrap">' +
+            '<button type="button" class="icon-btn" id="ticketMore" title="Weitere Aktionen" aria-haspopup="true" aria-expanded="false">' + ICON.dots + '</button>' +
+            '<div class="tk-more-menu" id="ticketMoreMenu" hidden>' +
+              '<a href="index.php?view=poker">Im Poker bewerten</a>' +
+              '<button type="button" class="danger-text" id="deleteTicket">' + ICON.trash + (isEpic ? 'Epic löschen' : noun + ' löschen') + '</button>' +
+            '</div>' +
+          '</div>' +
+          '<button type="button" class="icon-btn" data-close title="Schließen">' + ICON.x + '</button>' +
+        '</div>' +
+      '</header>' +
+      '<div class="ticket-grid">' +
+        '<div class="ticket-main">' +
+          '<input id="tTitle" class="ticket-title" maxlength="200" value="' + esc(t.title) + '" aria-label="Titel">' +
+          '<input id="tDesc" class="tk-short" maxlength="1000" value="' + esc(t.description) + '" placeholder="Kurzbeschreibung für die Karte …" aria-label="Kurzbeschreibung" title="Steht auf der Karte im Board. Speichert sich beim Verlassen des Felds.">' +
+          '<section class="tk-block">' +
+            '<h3 class="tk-block-title">Beschreibung</h3>' +
+            '<div class="desc-preview md tk-editable' + (hasSummary ? '' : ' is-empty') + '" id="summaryPreview" tabindex="0" role="button" title="Zum Bearbeiten klicken">' +
+              (hasSummary ? summaryHtml : 'Beschreibung hinzufügen …') +
+            '</div>' +
+            '<div class="desc-editor" id="summaryEditor" hidden>' +
+              '<textarea id="tSummary" rows="7" placeholder="Ausführliche Beschreibung … Markdown: **fett**, Listen, Tabellen, Links · @name erwähnt">' + esc(t.summary) + '</textarea>' +
+              '<div class="desc-actions"><span class="hint">Markdown · @name erwähnt</span>' +
+                '<button type="button" class="btn small ghost" id="cancelSummary">Abbrechen</button>' +
+                '<button type="button" class="btn small primary" id="saveSummary">Speichern</button></div>' +
+            '</div>' +
+          '</section>' +
+          (isEpic ? epicPanelHTML(t, children, buckets) : '') +
+          '<section class="tk-block tk-checklist">' +
+            '<div class="tk-block-head"><h3 class="tk-block-title">Checkliste</h3><span class="tk-block-count" id="clProgressText">' + done + '/' + checklist.length + '</span></div>' +
+            '<div class="progress"' + (checklist.length ? '' : ' hidden') + '><span id="clProgressBar" style="width:' + percent + '%"></span></div>' +
+            '<ul class="checklist" id="checklist">' + checklist.map(checklistHTML).join('') + '</ul>' +
+            '<form id="clForm" class="tk-add">' +
+              '<span class="tk-add-icon">' + ICON.plus + '</span>' +
+              '<input name="text" maxlength="300" placeholder="Punkt hinzufügen und Enter drücken" required enterkeyhint="done">' +
+              '<button type="submit" class="sr-only">Hinzufügen</button>' +
+            '</form>' +
+          '</section>' +
+          '<section class="tk-block tk-sketches">' +
+            '<div class="tk-block-head"><h3 class="tk-block-title">Zeichnungen</h3><span class="tk-block-count" id="sketchCount">0</span>' +
+              '<button type="button" class="btn small ghost tk-block-action" id="newSketch">' + ICON.plus + ' Zeichnung</button></div>' +
+            '<div class="sketches" id="sketches"><p class="muted">Lädt …</p></div>' +
+          '</section>' +
+          '<nav class="tk-tabs" role="tablist">' +
+            tabBtn('comments', 'Kommentare', 'commentCount', comments.length) +
+            tabBtn('files', 'Dateien', 'attachCount', (data.files || []).length) +
+            tabBtn('links', 'Verknüpfungen', 'depCount', depCount) +
+            tabBtn('history', 'Verlauf', 'eventCount', (data.events || []).length) +
+          '</nav>' +
+          '<div class="tk-pane" data-tk-pane="comments"' + (ticketTab === 'comments' ? '' : ' hidden') + '>' +
+            '<div class="comments" id="comments">' + (comments.length ? comments.map(commentHTML).join('') : '<p class="muted">Noch keine Kommentare.</p>') + '</div>' +
+            '<form id="commentForm" class="comment-add">' +
+              '<textarea name="text" rows="2" maxlength="5000" placeholder="Kommentar schreiben … (@name erwähnt)" required></textarea>' +
+              '<button type="submit" class="btn primary small">Senden</button>' +
+            '</form>' +
+          '</div>' +
+          '<div class="tk-pane" data-tk-pane="files"' + (ticketTab === 'files' ? '' : ' hidden') + '>' +
+            '<div class="tk-pane-actions">' +
+              '<label class="btn small ghost file-add">' + ICON.attach + ' Datei anhängen<input type="file" id="fileInput" hidden></label>' +
+              '<span id="fileStatus" class="muted"></span>' +
+            '</div>' +
+            '<ul class="files" id="files"></ul>' +
+            '<span id="fileCount" hidden>' + ((data.files || []).length) + '</span>' +
+          '</div>' +
+          '<div class="tk-pane deps-panel" data-tk-pane="links"' + (ticketTab === 'links' ? '' : ' hidden') + '>' +
+            dependenciesPaneHTML(t, deps, allTickets) +
+          '</div>' +
+          '<div class="tk-pane" data-tk-pane="history"' + (ticketTab === 'history' ? '' : ' hidden') + '>' +
+            '<ul class="events" id="events"></ul>' +
+          '</div>' +
+        '</div>' +
+        '<aside class="ticket-side">' +
+          '<div class="tk-props">' +
+            prop('Status', '<select id="tBucket" class="tk-select tk-status" style="--c:' + esc(currentBucket.color || '#8a8886') + '">' + bucketOptions + '</select>') +
+            prop('Bearbeiter', '<select id="tAssignee" class="tk-select">' + userOptions + '</select>') +
+            prop('Priorität', '<select id="tPriority" class="tk-select">' + prioOptions + '</select>') +
+            (!isEpic ? prop('Typ', '<select id="tType" class="tk-select">' + typeOptions + '</select>') : '') +
+            (!isEpic ? prop('Epic', '<select id="tEpic" class="tk-select">' + epicOptions + '</select>') : '') +
+            prop('Start', '<input type="date" id="tStart" class="tk-select" value="' + (t.start_date || '') + '">') +
+            prop('Fällig', '<input type="date" id="tDue" class="tk-select" value="' + (t.due_date || '') + '">') +
+            prop('Labels',
+              '<div class="tk-labels" id="ticketLabelsWrap">' +
+                '<div class="label-picker" id="ticketLabels">' + ticketLabelPickerHTML(allLabels, ticketLabelList) + '</div>' +
+                (allLabels.length ? '<button type="button" class="tk-labels-toggle" id="labelsToggle" title="Labels auswählen">' + ICON.plus + '<span>Label</span></button>' : '') +
+              '</div>', 'tk-prop-labels') +
+          '</div>' +
+          '<div class="tk-meta">' +
+            '<div class="tk-score"><span class="score-badge ' + scoreClassText(rating.score) + '">' + ratingScore + '</span>' +
+              '<span>Score' + (rating.count ? ' · ' + rating.count + ' Bewertung' + (rating.count === 1 ? '' : 'en') : '') + '</span></div>' +
+            (rating.count ? '<div class="rating-avgs">' + esc(ratingAverages) + '</div>' : '') +
+            '<div class="ticket-meta">Erstellt von ' + esc(t.creator_name || '—') + ' am ' + esc(fmtDateTime(t.created_at)) + '</div>' +
+          '</div>' +
+        '</aside>' +
+      '</div>';
+
+    const save = async function (fields) {
+      dirtyTicket = true;
+      const payload = Object.assign({ id: t.id }, fields);
+      try {
+        const result = await api('ticket.update', payload);
+        return result;
+      } catch (err) {
+        toast(err.message, 'error');
+        return false;
+      }
+    };
+
+    const titleInput = $('#tTitle');
+    titleInput.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        titleInput.blur();
+      }
+    });
+    titleInput.addEventListener('blur', function () {
+      const value = titleInput.value.trim();
+      if (value && value !== t.title) {
+        t.title = value;
+        save({ title: value });
+      }
+    });
+
+    // Kurzbeschreibung: speichert beim Verlassen oder mit Enter
+    const shortInput = $('#tDesc');
+    shortInput.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        shortInput.blur();
+      }
+    });
+    shortInput.addEventListener('blur', async function () {
+      const value = shortInput.value.trim();
+      if (value === String(t.description || '').trim()) return;
+      const result = await save({ description: value });
+      if (!result) return;
+      t.description = value;
+      toast('Kurzbeschreibung gespeichert');
+    });
+
+    // Beschreibung: Klick auf den Text öffnet den Editor
+    const summaryPreview = $('#summaryPreview');
+    const summaryEditor = $('#summaryEditor');
+    const openSummaryEditor = function (event) {
+      if (event && event.target.closest('a')) return; // Links in der Beschreibung normal öffnen
+      summaryEditor.hidden = false;
+      summaryPreview.hidden = true;
+      const area = $('#tSummary');
+      if (area) {
+        area.focus();
+        area.setSelectionRange(area.value.length, area.value.length);
+      }
+    };
+    summaryPreview.addEventListener('click', openSummaryEditor);
+    summaryPreview.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        openSummaryEditor();
+      }
+    });
+    $('#cancelSummary').addEventListener('click', function () {
+      const area = $('#tSummary');
+      if (area) area.value = t.summary || '';
+      summaryEditor.hidden = true;
+      summaryPreview.hidden = false;
+    });
+
+    $('#saveSummary').addEventListener('click', async function () {
+      const area = $('#tSummary');
+      const value = area ? area.value : '';
+      const result = await save({ summary: value });
+      if (!result) return;
+      t.summary = value;
+      const hasText = String(value).trim() !== '';
+      summaryPreview.innerHTML = hasText ? (result.summary_html || '') : 'Beschreibung hinzufügen …';
+      summaryPreview.classList.toggle('is-empty', !hasText);
+      summaryPreview.hidden = false;
+      summaryEditor.hidden = true;
+      toast('Beschreibung gespeichert');
+    });
+
+    // Reiter
+    $$('[data-tk-tab]').forEach(function (tab) {
+      tab.addEventListener('click', function () {
+        ticketTab = tab.dataset.tkTab;
+        $$('[data-tk-tab]').forEach(function (other) { other.classList.toggle('active', other === tab); });
+        $$('[data-tk-pane]').forEach(function (pane) { pane.hidden = pane.dataset.tkPane !== ticketTab; });
+      });
+    });
+
+    // ⋯-Menü im Kopf
+    const moreBtn = $('#ticketMore');
+    const moreMenu = $('#ticketMoreMenu');
+    if (moreBtn && moreMenu) {
+      moreBtn.addEventListener('click', function (event) {
+        event.stopPropagation();
+        moreMenu.hidden = !moreMenu.hidden;
+        moreBtn.setAttribute('aria-expanded', moreMenu.hidden ? 'false' : 'true');
+      });
+      $('#ticketBody').addEventListener('click', function (event) {
+        if (!moreMenu.hidden && !event.target.closest('.tk-more-wrap')) {
+          moreMenu.hidden = true;
+          moreBtn.setAttribute('aria-expanded', 'false');
+        }
+      });
+    }
+
+    // Labels: nur gewählte zeigen, „+ Label“ klappt die Auswahl auf
+    const labelsToggle = $('#labelsToggle');
+    if (labelsToggle) {
+      labelsToggle.addEventListener('click', function () {
+        const wrap = $('#ticketLabelsWrap');
+        const open = !wrap.classList.contains('open');
+        wrap.classList.toggle('open', open);
+        labelsToggle.querySelector('span').textContent = open ? 'Fertig' : 'Label';
+      });
+    }
+
+    // Statusfarbe am Auswahlfeld nachführen
+    const statusSelect = $('#tBucket');
+    statusSelect.addEventListener('change', function () {
+      const chosen = buckets.find(function (b) { return b.id === Number(statusSelect.value); });
+      if (chosen) statusSelect.style.setProperty('--c', chosen.color || '#8a8886');
+    });
+
+    $('#tBucket').addEventListener('change', async function (event) {
+      const targetId = Number(event.target.value);
+      const targetBucket = buckets.find(function (b) { return b.id === targetId; });
+      if (!isEpic && targetBucket && Number(targetBucket.wip_limit) > 0 && targetId !== Number(t.bucket_id)) {
+        const afterCount = Number(targetBucket.task_count || 0) + 1;
+        if (afterCount > Number(targetBucket.wip_limit)) {
+          const proceed = await askConfirm(
+            'WIP-Limit überschreiten?',
+            'In „' + targetBucket.name + '“ sind dann ' + afterCount + ' von ' + targetBucket.wip_limit + ' Aufgaben. Trotzdem verschieben?',
+            'Trotzdem verschieben'
+          );
+          if (!proceed) {
+            event.target.value = String(t.bucket_id);
+            return;
+          }
+        }
+      }
+      t.bucket_id = targetId;
+      save({ bucket_id: targetId });
+    });
+    $('#tAssignee').addEventListener('change', function (event) {
+      save({ assignee_id: event.target.value ? Number(event.target.value) : null });
+    });
+    $('#tStart').addEventListener('change', function (event) { save({ start_date: event.target.value || null }); });
+    $('#tDue').addEventListener('change', function (event) { save({ due_date: event.target.value || null }); });
+    $('#tPriority').addEventListener('change', function (event) { save({ priority: event.target.value }); });
+    const typeSelect = $('#tType');
+    if (typeSelect) {
+      typeSelect.addEventListener('change', async function () {
+        const result = await save({ issue_type: typeSelect.value });
+        if (result) toast('Typ geändert.');
+      });
+    }
+
+    const epicSelect = $('#tEpic');
+    if (epicSelect) {
+      epicSelect.addEventListener('change', async function () {
+        try {
+          const result = await api('epic.assign', {
+            ticket_id: t.id,
+            epic_id: epicSelect.value ? Number(epicSelect.value) : null
+          });
+          t.epic_id = result.epic_id;
+          dirtyTicket = true;
+          toast(result.epic_id ? 'Epic zugeordnet.' : 'Epic-Zuordnung entfernt.');
+        } catch (err) {
+          toast(err.message, 'error');
+          await reloadTicket(t.id);
+        }
+      });
+    }
+
+    const ticketLabelsBox = $('#ticketLabels');
+    if (ticketLabelsBox) {
+      ticketLabelsBox.addEventListener('click', async function (event) {
+        const btn = event.target.closest('[data-label-toggle]');
+        if (!btn) return;
+        const wasSelected = btn.classList.contains('selected');
+        btn.classList.toggle('selected');
+        const ids = $$('.label-toggle.selected', ticketLabelsBox).map(function (el) {
+          return Number(el.dataset.labelToggle);
+        });
+        try {
+          await api('ticket.labels.set', { ticket_id: t.id, label_ids: ids });
+          dirtyTicket = true;
+        } catch (err) {
+          btn.classList.toggle('selected', wasSelected);
+          toast(err.message, 'error');
+        }
+      });
+    }
+
+    if (isEpic) {
+      const addForm = $('#epicAddForm');
+      if (addForm) {
+        addForm.addEventListener('submit', async function (event) {
+          event.preventDefault();
+          const title = addForm.elements.title.value.trim();
+          if (!title) return;
+          const button = addForm.querySelector('button[type=submit]');
+          button.disabled = true;
+          try {
+            const created = await api('ticket.create', {
+              bucket_id: Number(addForm.elements.bucket_id.value),
+              title: title,
+              epic_id: t.id
+            });
+            rememberTicketKey(created.id, created.key);
+            await reloadTicket(t.id);
+          } catch (err) {
+            button.disabled = false;
+            toast(err.message, 'error');
+          }
+        });
+      }
+
+      const existingSelect = $('#epicExisting');
+      if (existingSelect) {
+        const candidates = allTickets.filter(function (other) {
+          return other.id !== t.id && !other.is_epic && other.epic_id !== t.id;
+        });
+        existingSelect.innerHTML = '<option value="">Vorhandene Aufgabe hinzufügen …</option>' + candidates.map(function (other) {
+          return '<option value="' + other.id + '">' + esc(other.key || ticketKey(other.id)) + ' ' + esc(other.title) + ' (' + esc(other.bucket_name) + ')</option>';
+        }).join('');
+      }
+
+      const addExisting = $('#epicAddExisting');
+      if (addExisting) {
+        addExisting.addEventListener('click', async function () {
+          const select = $('#epicExisting');
+          if (!select || !select.value) return;
+          addExisting.disabled = true;
+          try {
+            await api('epic.assign', { ticket_id: Number(select.value), epic_id: t.id });
+            await reloadTicket(t.id);
+          } catch (err) {
+            addExisting.disabled = false;
+            toast(err.message, 'error');
+          }
+        });
+      }
+
+      const childrenBox = $('#epicChildren');
+      if (childrenBox) {
+        childrenBox.addEventListener('change', async function (event) {
+          const input = event.target.closest('[data-child-due]');
+          if (!input) return;
+          try {
+            await api('ticket.update', { id: Number(input.dataset.childDue), due_date: input.value || null });
+            toast('Frist gespeichert');
+          } catch (err) {
+            toast(err.message, 'error');
+          }
+        });
+      }
+    }
+
+    const depForm = $('#depAddForm');
+    if (depForm) {
+      depForm.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        const select = depForm.elements.depends_on_id;
+        if (!select.value) return;
+        const button = depForm.querySelector('button[type=submit]');
+        button.disabled = true;
+        try {
+          await api('dependency.add', { ticket_id: t.id, depends_on_id: Number(select.value) });
+          await reloadTicket(t.id);
+        } catch (err) {
+          button.disabled = false;
+          toast(err.message, 'error');
+        }
+      });
+    }
+
+    const depBox = document.querySelector('.deps-panel');
+    if (depBox) {
+      depBox.addEventListener('click', async function (event) {
+        const btn = event.target.closest('[data-dep-remove]');
+        if (!btn) return;
+        btn.disabled = true;
+        try {
+          await api('dependency.remove', { id: Number(btn.dataset.depRemove) });
+          await reloadTicket(t.id);
+        } catch (err) {
+          btn.disabled = false;
+          toast(err.message, 'error');
+        }
+      });
+    }
+
+    function setWatchState(watching) {
+      const button = $('#watchTicket');
+      if (!button) return;
+      button.dataset.watching = watching ? '1' : '0';
+      button.classList.toggle('active', !!watching);
+      button.title = watching ? 'Beobachtet – Klick beendet die Benachrichtigungen' : 'Beobachten – per E-Mail benachrichtigen';
+      const label = button.querySelector('span');
+      if (label) label.textContent = watching ? 'Beobachtet' : 'Beobachten';
+    }
+
+    const watchButton = $('#watchTicket');
+    if (watchButton) {
+      watchButton.addEventListener('click', async function () {
+        const next = watchButton.dataset.watching !== '1';
+        watchButton.disabled = true;
+        try {
+          const result = await api('ticket.watch', { id: t.id, watch: next });
+          setWatchState(result.watching);
+          toast(result.watching ? 'Du beobachtest diese Aufgabe.' : 'Beobachtung beendet.');
+        } catch (err) {
+          toast(err.message, 'error');
+        } finally {
+          watchButton.disabled = false;
+        }
+      });
+    }
+
+    const copyLink = $('#copyTicketLink');
+    if (copyLink) {
+      copyLink.addEventListener('click', async function () {
+        const url = window.location.origin + ticketShortPathForKey(t.key || ticketKey(t.id));
+        try {
+          await navigator.clipboard.writeText(url);
+          toast('Aufgaben-Link kopiert');
+        } catch (err) {
+          window.prompt('Aufgaben-Link', url);
+        }
+      });
+    }
+
+    const checklistEl = $('#checklist');
+    checklistEl.addEventListener('change', async function (event) {
+      const checkbox = event.target.closest('input[type=checkbox]');
+      if (!checkbox) return;
+      const item = checkbox.closest('.cl-item');
+      if (!item) return;
+      const wasDone = item.classList.contains('done');
+
+      if (wasDone) {
+        // Lösen nur mit dem zweiten Klick
+        if (item.dataset.confirm !== '1') {
+          checkbox.checked = true;
+          item.dataset.confirm = '1';
+          item.classList.add('confirm');
+          toast('Zum Lösen noch einmal klicken.');
+          if (item._confirmTimer) window.clearTimeout(item._confirmTimer);
+          item._confirmTimer = window.setTimeout(function () {
+            delete item.dataset.confirm;
+            item.classList.remove('confirm');
+          }, 3000);
+          return;
+        }
+        delete item.dataset.confirm;
+        item.classList.remove('confirm');
+        checkbox.disabled = true;
+        dirtyTicket = true;
+        try {
+          await api('checklist.toggle', { id: Number(item.dataset.id), done: 0 });
+          item.classList.remove('done');
+          const meta = item.querySelector('.cl-done-meta');
+          if (meta) {
+            meta.hidden = true;
+            meta.textContent = '';
+          }
+          refreshChecklist();
+        } catch (err) {
+          checkbox.checked = true;
+          toast(err.message, 'error');
+        } finally {
+          checkbox.disabled = false;
+        }
+        return;
+      }
+
+      checkbox.disabled = true;
+      dirtyTicket = true;
+      try {
+        const result = await api('checklist.toggle', { id: Number(item.dataset.id), done: 1 });
+        item.classList.add('done');
+        const info = result.item || {};
+        const meta = item.querySelector('.cl-done-meta');
+        if (meta) {
+          let text = '✓ von ' + (info.done_by_name || '—');
+          if (info.done_at_label) text += ' · ' + info.done_at_label;
+          meta.textContent = text;
+          meta.hidden = false;
+        }
+        refreshChecklist();
+      } catch (err) {
+        checkbox.checked = false;
+        toast(err.message, 'error');
+      } finally {
+        checkbox.disabled = false;
+      }
+    });
+    checklistEl.addEventListener('click', async function (event) {
+      const btn = event.target.closest('[data-cl-delete]');
+      if (!btn) return;
+      const item = btn.closest('.cl-item');
+      dirtyTicket = true;
+      try {
+        await api('checklist.delete', { id: Number(item.dataset.id) });
+        item.remove();
+        refreshChecklist();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+
+    $('#clForm').addEventListener('submit', async function (event) {
+      event.preventDefault();
+      const input = event.target.elements.text;
+      const value = input.value.trim();
+      if (!value) return;
+      dirtyTicket = true;
+      try {
+        const result = await api('checklist.add', { ticket_id: t.id, text: value });
+        checklistEl.insertAdjacentHTML('beforeend', checklistHTML(result.item));
+        input.value = '';
+        refreshChecklist();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+
+    const commentsEl = $('#comments');
+    commentsEl.addEventListener('click', async function (event) {
+      const btn = event.target.closest('[data-comment-delete]');
+      if (!btn) return;
+      const node = btn.closest('.comment');
+      if (!(await askConfirm('Kommentar löschen?', 'Der Kommentar wird dauerhaft entfernt.'))) return;
+      try {
+        await api('comment.delete', { id: Number(node.dataset.id) });
+        dirtyTicket = true;
+        node.remove();
+        const commentCount = $('#commentCount');
+        if (commentCount) commentCount.textContent = String(commentsEl.querySelectorAll('.comment').length);
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+
+    $('#commentForm').addEventListener('submit', async function (event) {
+      event.preventDefault();
+      const area = event.target.elements.text;
+      const value = area.value.trim();
+      if (!value) return;
+      dirtyTicket = true;
+      try {
+        const result = await api('comment.add', { ticket_id: t.id, text: value });
+        const empty = commentsEl.querySelector('p.muted');
+        if (empty) empty.remove();
+        commentsEl.insertAdjacentHTML('beforeend', commentHTML(result.comment));
+        area.value = '';
+        const commentCount = $('#commentCount');
+        if (commentCount) commentCount.textContent = String(commentsEl.querySelectorAll('.comment').length);
+        setWatchState(true);
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+
+    $('#deleteTicket').addEventListener('click', async function () {
+      const question = isEpic ? 'Epic löschen?' : 'Aufgabe löschen?';
+      const text = isEpic
+        ? 'Das Epic wird entfernt. Die Aufgaben bleiben erhalten und verlieren nur die Epic-Zuordnung.'
+        : 'Die Aufgabe mit Checkliste und Kommentaren wird entfernt.';
+      if (!(await askConfirm(question, text, isEpic ? 'Epic löschen' : 'Aufgabe löschen'))) return;
+      try {
+        await api('ticket.delete', { id: t.id });
+        dirtyTicket = false;
+        $('#ticketDialog').close();
+        clearTicketUrl();
+        window.location.reload();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+
+    const newSketch = $('#newSketch');
+    if (newSketch) {
+      newSketch.addEventListener('click', function () { openSketchEditor(t.id, null); });
+    }
+    loadSketches(t.id);
+    renderFilesList(data.files || []);
+    renderEventsList(data.events || []);
+    bindFileUpload(t.id);
+  }
+
+  /* ---------------- Zeichnungen ---------------- */
+
+  function updateAttachCount() {
+    const total = $('#attachCount');
+    if (!total) return;
+    total.textContent = String(Number(($('#fileCount') || {}).textContent || 0));
+  }
+
+  function renderSketches(sketches) {
+    const box = $('#sketches');
+    const count = $('#sketchCount');
+    if (!box) return;
+    if (count) count.textContent = String(sketches.length);
+    updateAttachCount();
+    if (!sketches.length) {
+      box.innerHTML = '<p class="muted tk-empty">Noch keine Zeichnung – mit „+ Zeichnung“ öffnet sich Excalidraw.</p>';
+      return;
+    }
+    box.innerHTML = sketches.map(function (sketch) {
+      const thumb = sketch.thumb
+        ? '<img src="' + sketch.thumb + '" alt="">'
+        : '<span class="sketch-empty">' + ICON.pen + '</span>';
+      return '<button type="button" class="sketch-card" data-sketch="' + sketch.id + '">' +
+        '<span class="sketch-thumb">' + thumb + '</span>' +
+        '<span class="sketch-name">' + esc(sketch.name) + '</span>' +
+        '<span class="sketch-time">' + esc(sketch.updated_ago) + '</span>' +
+        '</button>';
+    }).join('');
+  }
+
+  async function loadSketches(ticketId) {
+    const box = $('#sketches');
+    if (!box) return;
+    try {
+      const result = await api('sketch.list', { ticket_id: ticketId });
+      renderSketches(result.sketches);
+    } catch (err) {
+      box.innerHTML = '<p class="muted">Zeichnungen konnten nicht geladen werden.</p>';
+    }
+  }
+
+  /* ---------------- Dateien ---------------- */
+
+  function fmtSize(bytes) {
+    bytes = Number(bytes) || 0;
+    if (bytes >= 1048576) return (bytes / 1048576).toFixed(1).replace('.', ',') + ' MB';
+    if (bytes >= 1024) return Math.round(bytes / 1024) + ' KB';
+    return bytes + ' B';
+  }
+
+  function fileItemHTML(file) {
+    const canDelete = boot.me && (file.user_id === boot.me.id || boot.me.is_admin || boot.me.project_admin);
+    const ext = (file.name.split('.').pop() || '?').slice(0, 4).toUpperCase();
+    const thumb = file.is_image
+      ? '<img src="' + esc(file.url) + '" alt="" loading="lazy">'
+      : '<span class="file-icon">' + esc(ext) + '</span>';
+    return '<li class="file-item" data-file-row="' + file.id + '">' +
+      '<a class="file-main" href="' + esc(file.url) + '" target="_blank" rel="noopener">' +
+        '<span class="file-thumb">' + thumb + '</span>' +
+        '<span class="file-info"><span class="file-name">' + esc(file.name) + '</span>' +
+        '<span class="file-meta">' + esc(fmtSize(file.size)) + ' · ' + esc(file.display_name || '—') + ' · ' + esc(file.ago) + '</span></span>' +
+      '</a>' +
+      (canDelete ? '<button type="button" class="icon-btn" data-file-delete="' + file.id + '" title="Datei löschen">' + ICON.x + '</button>' : '') +
+      '</li>';
+  }
+
+  function renderFilesList(files) {
+    const box = $('#files');
+    const count = $('#fileCount');
+    if (count) count.textContent = String(files.length);
+    updateAttachCount();
+    if (!box) return;
+    box.innerHTML = files.length ? files.map(fileItemHTML).join('') : '<li class="muted">Noch keine Dateien.</li>';
+    box.hidden = false;
+  }
+
+  function eventItemHTML(event) {
+    return '<li class="event-item">' +
+      '<span class="event-dot" style="--c:' + esc(event.color || '#8a8886') + '"></span>' +
+      '<span class="event-text">' + esc(event.text) + '</span>' +
+      '<span class="event-meta">' + esc(event.display_name || '—') + ' · ' + esc(event.ago) + '</span>' +
+      '</li>';
+  }
+
+  function renderEventsList(events) {
+    const box = $('#events');
+    const count = $('#eventCount');
+    if (count) count.textContent = String(events.length);
+    if (!box) return;
+    box.innerHTML = events.length ? events.map(eventItemHTML).join('') : '<li class="muted">Noch keine Änderungen.</li>';
+  }
+
+  function bindFileUpload(ticketId) {
+    const input = $('#fileInput');
+    if (!input) return;
+    input.addEventListener('change', async function () {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      if (file.size > 5 * 1024 * 1024) {
+        toast('Die Datei ist zu groß (max. 5 MB).', 'error');
+        input.value = '';
+        return;
+      }
+      const status = $('#fileStatus');
+      if (status) status.textContent = 'Lädt …';
+      const form = new FormData();
+      form.append('ticket_id', String(ticketId));
+      form.append('file', file);
+      try {
+        const response = await fetch('api.php?action=file.upload', {
+          method: 'POST',
+          headers: { 'X-CSRF-Token': csrf },
+          body: form
+        });
+        const result = await response.json();
+        if (!response.ok || !result.ok) throw new Error(result.error || 'Upload fehlgeschlagen');
+        const box = $('#files');
+        if (box) {
+          const empty = box.querySelector('.muted');
+          if (empty) empty.remove();
+          box.insertAdjacentHTML('afterbegin', fileItemHTML(result.file));
+        }
+        const count = $('#fileCount');
+        if (count) count.textContent = String(Number(count.textContent || 0) + 1);
+        updateAttachCount();
+        toast('Datei angehängt');
+      } catch (err) {
+        toast(err.message, 'error');
+      } finally {
+        if (status) status.textContent = '';
+        input.value = '';
+      }
+    });
+  }
+
+  function openSketchEditor(ticketId, sketchId, fromCard) {
+    const url = 'draw.php?ticket=' + encodeURIComponent(ticketId) + (sketchId ? '&sketch=' + encodeURIComponent(sketchId) : '');
+    window.location.href = url;
+  }
+
+  /* ---------------- Neues Ticket ---------------- */
+
+  function updateCreateType() {
+    const form = $('#createTicketForm');
+    if (!form) return;
+    const fields = form.elements;
+    const isEpic = !!(fields.issue_type && fields.issue_type.value === 'epic');
+    if (fields.epic_id) {
+      fields.epic_id.disabled = isEpic;
+      if (isEpic) fields.epic_id.value = '';
+      const epicField = fields.epic_id.closest('.create-epic-field');
+      if (epicField) epicField.hidden = isEpic;
+    }
+    const heading = $('#createTitle');
+    if (heading) heading.textContent = isEpic ? 'Neues Epic' : 'Neue Aufgabe';
+    const submit = form.querySelector('button[type=submit]');
+    if (submit) submit.textContent = isEpic ? 'Epic anlegen' : 'Aufgabe anlegen';
+    if (fields.title) fields.title.placeholder = isEpic ? 'Worum geht es im Epic?' : 'Worum geht es?';
+  }
+
+  function openCreateTicket(preset) {
+    preset = preset || {};
+    const form = $('#createTicketForm');
+    if (!form) return;
+    form.reset();
+    const fields = form.elements;
+
+    fields.bucket_id.innerHTML = boot.buckets.map(function (b) {
+      return '<option value="' + b.id + '">' + esc(b.name) + '</option>';
+    }).join('');
+    if (preset.bucket_id) {
+      fields.bucket_id.value = String(preset.bucket_id);
+    } else if (boot.buckets.length) {
+      fields.bucket_id.value = String(boot.buckets[0].id);
+    }
+
+    fields.assignee_id.innerHTML = '<option value="">Niemand</option>' + boot.users.map(function (u) {
+      return '<option value="' + u.id + '">' + esc(u.display_name) + (u.is_active ? '' : ' (inaktiv)') + '</option>';
+    }).join('');
+    fields.due_date.value = preset.due_date || '';
+
+    if (fields.epic_id) {
+      fields.epic_id.innerHTML = '<option value="">Kein Epic</option>' + (boot.epics || []).map(function (epic) {
+        return '<option value="' + epic.id + '">' + esc(epic.title) + '</option>';
+      }).join('');
+      if (preset.epic_id) fields.epic_id.value = String(preset.epic_id);
+    }
+    if (fields.issue_type) fields.issue_type.value = preset.is_epic ? 'epic' : (preset.issue_type || 'task');
+    const moreBox = $('#createMore');
+    if (moreBox) moreBox.open = !!preset.epic_id;
+
+    const labelBox = $('#createLabels');
+    if (labelBox) {
+      const labels = boot.labels || [];
+      labelBox.innerHTML = labels.length
+        ? labels.map(function (label) {
+          return '<button type="button" class="label-toggle" data-create-label="' + label.id + '" style="--c:' + esc(label.color) + '">' + esc(label.name) + '</button>';
+        }).join('')
+        : '<span class="muted">Noch keine Labels – im Menü „Tags“ anlegen.</span>';
+    }
+
+    updateCreateType();
+    $('#createTicketDialog').showModal();
+    window.setTimeout(function () { fields.title.focus(); }, 30);
+  }
+
+  const createForm = $('#createTicketForm');
+  if (createForm) {
+    if (createForm.elements.issue_type) {
+      createForm.elements.issue_type.addEventListener('change', updateCreateType);
+    }
+
+    const createLabels = $('#createLabels');
+    if (createLabels) {
+      createLabels.addEventListener('click', function (event) {
+        const btn = event.target.closest('[data-create-label]');
+        if (!btn) return;
+        btn.classList.toggle('selected');
+      });
+    }
+
+    createForm.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      const fields = createForm.elements;
+      const isEpic = fields.issue_type.value === 'epic';
+      const data = {
+        bucket_id: Number(fields.bucket_id.value),
+        title: fields.title.value.trim(),
+        description: fields.description.value,
+        summary: fields.summary.value,
+        priority: fields.priority.value,
+        assignee_id: fields.assignee_id.value ? Number(fields.assignee_id.value) : null,
+        start_date: fields.start_date.value || null,
+        due_date: fields.due_date.value || null,
+        is_epic: isEpic ? 1 : 0,
+        issue_type: isEpic ? 'task' : fields.issue_type.value,
+        epic_id: isEpic || !fields.epic_id.value ? null : Number(fields.epic_id.value)
+      };
+      if (!data.title) return;
+
+      const checklistLines = fields.checklist.value
+        .split(/\r?\n/)
+        .map(function (line) { return line.trim(); })
+        .filter(Boolean)
+        .slice(0, 30);
+
+      const labelIds = $$('#createLabels .label-toggle.selected').map(function (btn) {
+        return Number(btn.dataset.createLabel);
+      });
+
+      const submit = createForm.querySelector('button[type=submit]');
+      if (submit) submit.disabled = true;
+      try {
+        const created = await api('ticket.create', data);
+        if (labelIds.length) {
+          try {
+            await api('ticket.labels.set', { ticket_id: created.id, label_ids: labelIds });
+          } catch (labelError) {
+            toast(labelError.message, 'error');
+          }
+        }
+        for (let i = 0; i < checklistLines.length; i++) {
+          try {
+            await api('checklist.add', { ticket_id: created.id, text: checklistLines[i].slice(0, 300) });
+          } catch (itemError) {
+            toast(itemError.message, 'error');
+            break;
+          }
+        }
+        window.location.reload();
+      } catch (err) {
+        toast(err.message, 'error');
+        if (submit) submit.disabled = false;
+      }
+    });
+  }
+
+  /* ---------------- Buckets ---------------- */
+
+  let bucketEditId = null;
+
+  function openBucketDialog(bucket) {
+    bucketEditId = bucket ? Number(bucket.id) : null;
+    const form = $('#bucketForm');
+    if (!form) return;
+    form.reset();
+    const fields = form.elements;
+    $('#bucketTitle').textContent = bucket ? 'Spalte bearbeiten' : 'Neue Spalte';
+    fields.name.value = bucket ? bucket.name : '';
+    fields.color.value = bucket ? bucket.color : palette[0];
+    if (fields.is_done) fields.is_done.checked = bucket ? !!Number(bucket.is_done) : false;
+    if (fields.wip_limit) fields.wip_limit.value = bucket ? String(Number(bucket.wip_limit) || 0) : '0';
+    const wipBox = $('#bucketWip');
+    if (wipBox) wipBox.open = !!(bucket && Number(bucket.wip_limit) > 0);
+
+    const suggestionSelect = fields.wip_suggest;
+    const suggestionHint = $('#wipSuggestHint');
+    const activeUsers = (boot.users || []).filter(function (user) { return user.is_active; }).length;
+    const bucketAssignees = bucket ? Number(bucket.assignee_count || 0) : 0;
+
+    function updateWipSuggestion() {
+      if (!suggestionHint) return;
+      const mode = suggestionSelect ? suggestionSelect.value : '';
+      if (mode === 'active') {
+        const value = Math.max(1, activeUsers * 2);
+        if (fields.wip_limit) fields.wip_limit.value = String(value);
+        suggestionHint.textContent = activeUsers + ' aktive Nutzer × 2 = ' + value + '. Epics zählen nicht mit.';
+      } else if (mode === 'assignees') {
+        if (bucketAssignees <= 0) {
+          suggestionHint.textContent = 'In dieser Spalte hat noch niemand Aufgaben.';
+          return;
+        }
+        const value = Math.max(1, bucketAssignees * 2);
+        if (fields.wip_limit) fields.wip_limit.value = String(value);
+        suggestionHint.textContent = bucketAssignees + ' Bearbeiter × 2 = ' + value + '. Epics zählen nicht mit.';
+      } else {
+        suggestionHint.textContent = 'Epics zählen nicht mit.';
+      }
+    }
+
+    if (suggestionSelect) {
+      suggestionSelect.value = '';
+      suggestionSelect.onchange = updateWipSuggestion;
+    }
+    if (fields.wip_limit) {
+      fields.wip_limit.oninput = function () {
+        if (suggestionSelect) suggestionSelect.value = '';
+        if (suggestionHint) suggestionHint.textContent = 'Epics zählen nicht mit.';
+      };
+    }
+    updateWipSuggestion();
+    renderSwatches($('#bucketSwatches'), fields.color);
+    $('#bucketDialog').showModal();
+    window.setTimeout(function () { fields.name.focus(); }, 30);
+  }
+
+  const bucketForm = $('#bucketForm');
+  if (bucketForm) {
+    bucketForm.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      const fields = bucketForm.elements;
+      const data = {
+        name: fields.name.value.trim(),
+        color: fields.color.value,
+        is_done: fields.is_done && fields.is_done.checked ? 1 : 0,
+        wip_limit: Number(fields.wip_limit ? fields.wip_limit.value : 0) || 0
+      };
+      if (!data.name) return;
+      try {
+        if (bucketEditId) {
+          await api('bucket.update', Object.assign({ id: bucketEditId }, data));
+        } else {
+          await api('bucket.create', data);
+        }
+        window.location.reload();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+  }
+
+  let moveBucketId = null;
+
+  function openMoveDialog(id, count) {
+    moveBucketId = id;
+    const form = $('#moveForm');
+    if (!form) return;
+    const others = boot.buckets.filter(function (b) { return b.id !== id; });
+    form.elements.target.innerHTML = others.map(function (b) {
+      return '<option value="' + b.id + '">' + esc(b.name) + '</option>';
+    }).join('');
+    $('#moveCount').textContent = String(count);
+    $('#moveDialog').showModal();
+  }
+
+  const moveForm = $('#moveForm');
+  if (moveForm) {
+    moveForm.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      try {
+        await api('bucket.delete', { id: moveBucketId, move_to: Number(moveForm.elements.target.value) });
+        window.location.reload();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+  }
+
+  async function deleteBucket(id) {
+    if (!(await askConfirm('Bucket löschen?', 'Falls noch Aufgaben darin liegen, fragt das System nach einem Ziel-Bucket.', 'Löschen'))) return;
+    try {
+      await api('bucket.delete', { id: id });
+      window.location.reload();
+    } catch (err) {
+      if (err.code === 'tickets_exist') {
+        openMoveDialog(id, (err.data && err.data.count) || 0);
+        return;
+      }
+      toast(err.message, 'error');
+    }
+  }
+
+  /* ---------------- Nutzer ---------------- */
+
+  async function openUserDialog(id) {
+    const form = $('#userForm');
+    if (!form) return;
+    form.reset();
+    const fields = form.elements;
+    fields.id.value = id || '';
+    $('#userDialogTitle').textContent = id ? 'Konto bearbeiten' : 'Neues Konto';
+    $('#pwHint').textContent = id ? 'leer lassen = unverändert' : 'mindestens 8 Zeichen';
+    fields.password.required = !id;
+
+    let user = { display_name: '', username: '', email: '', color: palette[0], is_admin: 0, is_active: 1, notify_email: 1 };
+    if (id) {
+      try {
+        const result = await api('user.get', { id: id });
+        user = result.user;
+      } catch (err) {
+        toast(err.message, 'error');
+        return;
+      }
+    }
+
+    fields.display_name.value = user.display_name;
+    fields.username.value = user.username;
+    fields.email.value = user.email || '';
+    fields.color.value = user.color;
+    fields.role.value = user.is_admin ? 'admin' : 'member';
+    fields.is_active.checked = !!user.is_active;
+    fields.notify_email.checked = user.notify_email === undefined ? true : !!user.notify_email;
+    renderSwatches($('#userSwatches'), fields.color);
+    $('#userDialog').showModal();
+    window.setTimeout(function () { fields.display_name.focus(); }, 30);
+  }
+
+  const userForm = $('#userForm');
+  if (userForm) {
+    userForm.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      const fields = userForm.elements;
+      const id = fields.id.value ? Number(fields.id.value) : null;
+      const data = {
+        display_name: fields.display_name.value.trim(),
+        username: fields.username.value.trim(),
+        email: fields.email.value.trim(),
+        color: fields.color.value,
+        is_admin: fields.role.value === 'admin',
+        is_active: fields.is_active.checked,
+        notify_email: fields.notify_email.checked
+      };
+      if (fields.password.value) data.password = fields.password.value;
+      try {
+        if (id) {
+          await api('user.update', Object.assign({ id: id }, data));
+        } else {
+          await api('user.create', data);
+        }
+        window.location.reload();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+  }
+
+  /* ---------------- Drag & Drop ---------------- */
+
+  let dragCard = null;
+  let justDragged = false;
+
+  function clearDropStyles() {
+    $$('.drop-target').forEach(function (el) { el.classList.remove('drop-target'); });
+    $$('.drop-before').forEach(function (el) { el.classList.remove('drop-before'); });
+  }
+
+  function countColumnTasks(list) {
+    return list ? list.querySelectorAll('.card:not(.card-epic)').length : 0;
+  }
+
+  function updateColumnWip(column) {
+    if (!column) return;
+    const limit = Number(column.dataset.wipLimit || 0);
+    if (!limit) return;
+    const list = column.querySelector('.cards');
+    const badge = column.querySelector('.wip-badge');
+    if (!list || !badge) return;
+    const tasks = countColumnTasks(list);
+    badge.textContent = tasks + '/' + limit;
+    badge.classList.toggle('full', tasks === limit);
+    badge.classList.toggle('over', tasks > limit);
+    badge.title = 'WIP-Limit: ' + limit + ' Aufgaben · ' + tasks + ' in dieser Spalte';
+  }
+
+  document.addEventListener('dragstart', function (event) {
+    const card = event.target.closest('.card');
+    if (!card) return;
+    if (event.target.closest('input, textarea, select, button, label, form')) return;
+    dragCard = card;
+    card.classList.add('dragging');
+    try {
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', card.dataset.id);
+    } catch (e) { /* ignore */ }
+  });
+
+  document.addEventListener('dragend', function () {
+    if (dragCard) dragCard.classList.remove('dragging');
+    dragCard = null;
+    justDragged = true;
+    window.setTimeout(function () { justDragged = false; }, 150);
+    clearDropStyles();
+  });
+
+  document.addEventListener('dragover', function (event) {
+    if (!dragCard) return;
+    const list = event.target.closest('.cards');
+    if (!list) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    $$('.cards.drop-target').forEach(function (el, i) {
+      if (el !== list) el.classList.remove('drop-target');
+    });
+    list.classList.add('drop-target');
+    $$('.card.drop-before').forEach(function (el) { el.classList.remove('drop-before'); });
+    const over = event.target.closest('.card');
+    if (over && over !== dragCard) over.classList.add('drop-before');
+  });
+
+  /* Gemeinsam für Maus und Finger: Karte in eine Liste verschieben */
+  async function moveCardTo(card, list, beforeId) {
+    const bucketId = Number(list.dataset.cards);
+    const column = list.closest('.column');
+    const wipLimit = Number(column ? column.dataset.wipLimit : 0);
+    const isTask = !card.classList.contains('card-epic');
+    const sourceBucket = Number(card.dataset.bucket);
+
+    if (isTask && wipLimit > 0 && bucketId !== sourceBucket) {
+      const targetTasks = countColumnTasks(list) + 1;
+      if (targetTasks > wipLimit) {
+        const bucketName = column && column.querySelector('.column-head h2')
+          ? column.querySelector('.column-head h2').textContent
+          : 'diese Spalte';
+        const proceed = await askConfirm(
+          'WIP-Limit überschreiten?',
+          'In „' + bucketName + '“ sind dann ' + targetTasks + ' von ' + wipLimit + ' Aufgaben. Trotzdem verschieben?',
+          'Trotzdem verschieben'
+        );
+        if (!proceed) {
+          clearDropStyles();
+          return false;
+        }
+      }
+    }
+
+    if (beforeId !== null) {
+      const target = list.querySelector('.card[data-id="' + beforeId + '"]');
+      if (target) list.insertBefore(card, target);
+      else list.appendChild(card);
+    } else {
+      list.appendChild(card);
+    }
+    card.dataset.bucket = String(bucketId);
+    list.querySelectorAll('.empty-col').forEach(function (el) { el.remove(); });
+    clearDropStyles();
+
+    $$('.cards').forEach(function (el) {
+      const col = el.closest('.column');
+      if (!col) return;
+      const count = el.querySelectorAll('.card').length;
+      const badge = col.querySelector('.column-head .count');
+      if (badge) badge.textContent = String(count);
+      if (count === 0 && !el.querySelector('.empty-col')) {
+        el.insertAdjacentHTML('beforeend', '<p class="empty-col">Keine Aufgaben</p>');
+      }
+      updateColumnWip(col);
+      const pill = document.querySelector('.column-jump-pill[data-bucket="' + el.dataset.cards + '"] .column-jump-count');
+      if (pill) pill.textContent = String(count);
+    });
+
+    try {
+      await api('ticket.move', { id: Number(card.dataset.id), bucket_id: bucketId, before_id: beforeId });
+    } catch (err) {
+      toast(err.message, 'error');
+      window.setTimeout(function () { window.location.reload(); }, 400);
+      return false;
+    }
+    return true;
+  }
+
+  document.addEventListener('drop', async function (event) {
+    if (!dragCard) return;
+    const list = event.target.closest('.cards');
+    if (!list) return;
+    event.preventDefault();
+    const card = dragCard;
+    const over = event.target.closest('.card');
+    const beforeId = over && over !== card ? Number(over.dataset.id) : null;
+    await moveCardTo(card, list, beforeId);
+  });
+
+  /* ---------------- Verschieben per Finger (Handy/Tablet) ----------------
+     Karte lange drücken (0,35 s), dann ziehen. Am linken/rechten Rand kurz
+     halten wechselt die Spalte, oben/unten scrollt die Seite. Loslassen über
+     einer Karte setzt davor bzw. dahinter ein, über einem Spalten-Knopf der
+     Spaltenleiste ans Ende dieser Spalte. */
+
+  (function initTouchDrag() {
+    const board = $('#board');
+    if (!board || !('ontouchstart' in window)) return;
+
+    const HOLD_MS = 350;
+    const MOVE_TOLERANCE = 9;
+    let pending = null;   // { card, x, y, timer }
+    let drag = null;      // { card, ghost, offX, offY, x, y, target, edgeTimer, raf, moved }
+
+    function cancelPending() {
+      if (pending) window.clearTimeout(pending.timer);
+      pending = null;
+    }
+
+    function columnsList() { return $$('.column', board); }
+
+    function currentColumnIndex() {
+      const cols = columnsList();
+      const pad = parseFloat(getComputedStyle(board).paddingLeft) || 0;
+      let best = 0;
+      let bestDist = Infinity;
+      cols.forEach(function (col, i) {
+        const dist = Math.abs(col.offsetLeft - board.offsetLeft - pad - board.scrollLeft);
+        if (dist < bestDist) { bestDist = dist; best = i; }
+      });
+      return best;
+    }
+
+    function scrollToColumn(index) {
+      const cols = columnsList();
+      if (index < 0 || index >= cols.length) return;
+      const pad = parseFloat(getComputedStyle(board).paddingLeft) || 0;
+      board.scrollTo({ left: cols[index].offsetLeft - board.offsetLeft - pad, behavior: 'smooth' });
+    }
+
+    function startDrag(card, x, y) {
+      const rect = card.getBoundingClientRect();
+      const ghost = card.cloneNode(true);
+      ghost.classList.add('touch-ghost');
+      ghost.removeAttribute('id');
+      ghost.style.width = rect.width + 'px';
+      ghost.style.left = rect.left + 'px';
+      ghost.style.top = rect.top + 'px';
+      document.body.appendChild(ghost);
+      card.classList.add('dragging');
+      document.body.classList.add('touch-dragging');
+      if (navigator.vibrate) { try { navigator.vibrate(15); } catch (e) { /* ignore */ } }
+      drag = {
+        card: card, ghost: ghost,
+        offX: x - rect.left, offY: y - rect.top,
+        x: x, y: y, startX: x, startY: y,
+        target: null, edge: 0, edgeSince: 0, raf: 0, moved: false
+      };
+      dragCard = card;
+      drag.raf = window.requestAnimationFrame(autoScroll);
+    }
+
+    function findTarget(x, y) {
+      const el = document.elementFromPoint(x, y);
+      if (!el) return null;
+      const pill = el.closest('.column-jump-pill');
+      if (pill && pill.dataset.bucket) {
+        const list = board.querySelector('.cards[data-cards="' + pill.dataset.bucket + '"]');
+        return list ? { list: list, beforeEl: null, pill: pill } : null;
+      }
+      const list = el.closest('.cards') || (el.closest('.column') ? el.closest('.column').querySelector('.cards') : null);
+      if (!list || !board.contains(list)) return null;
+      let beforeEl = null;
+      const over = el.closest('.card');
+      if (over && over !== drag.card && list.contains(over)) {
+        const r = over.getBoundingClientRect();
+        beforeEl = y < r.top + r.height / 2 ? over : over.nextElementSibling;
+        while (beforeEl && (!beforeEl.classList.contains('card') || beforeEl === drag.card)) {
+          beforeEl = beforeEl.nextElementSibling;
+        }
+      } else if (!over) {
+        // Unter der letzten Karte oder im leeren Bereich: ans Ende
+        const cards = $$('.card', list).filter(function (c) { return c !== drag.card; });
+        for (let i = 0; i < cards.length; i++) {
+          const r = cards[i].getBoundingClientRect();
+          if (y < r.top + r.height / 2) { beforeEl = cards[i]; break; }
+        }
+      }
+      return { list: list, beforeEl: beforeEl, pill: null };
+    }
+
+    function showTarget(target) {
+      clearDropStyles();
+      $$('.column-jump-pill.drop-target').forEach(function (p) { p.classList.remove('drop-target'); });
+      if (!target) return;
+      target.list.classList.add('drop-target');
+      if (target.pill) target.pill.classList.add('drop-target');
+      if (target.beforeEl) target.beforeEl.classList.add('drop-before');
+    }
+
+    function autoScroll(now) {
+      if (!drag) return;
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const edgeZone = 34;
+      // Seitlich: kurz am Rand halten = nächste/vorige Spalte
+      const edge = drag.x < edgeZone ? -1 : (drag.x > w - edgeZone ? 1 : 0);
+      if (edge !== drag.edge) { drag.edge = edge; drag.edgeSince = now; }
+      if (edge !== 0 && now - drag.edgeSince > 450) {
+        scrollToColumn(currentColumnIndex() + edge);
+        drag.edgeSince = now + 450; // nächster Wechsel frühestens nach 900 ms
+      }
+      // Oben/unten: Seite scrollen (unter der Kopfzeile, über der Navigation)
+      const top = (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--mobile-head')) || 52) + 60;
+      const bottom = h - 90;
+      if (drag.y < top) window.scrollBy(0, -Math.min(14, (top - drag.y) / 3 + 2));
+      else if (drag.y > bottom) window.scrollBy(0, Math.min(14, (drag.y - bottom) / 3 + 2));
+      drag.target = findTarget(drag.x, drag.y);
+      showTarget(drag.target);
+      drag.raf = window.requestAnimationFrame(autoScroll);
+    }
+
+    function endDrag(drop) {
+      if (!drag) return;
+      const d = drag;
+      drag = null;
+      window.cancelAnimationFrame(d.raf);
+      d.ghost.remove();
+      d.card.classList.remove('dragging');
+      document.body.classList.remove('touch-dragging');
+      dragCard = null;
+      justDragged = true;
+      window.setTimeout(function () { justDragged = false; }, 350);
+      const target = drop && d.moved ? findTargetFor(d) : null;
+      clearDropStyles();
+      $$('.column-jump-pill.drop-target').forEach(function (p) { p.classList.remove('drop-target'); });
+      if (!target) return;
+      const beforeId = target.beforeEl ? Number(target.beforeEl.dataset.id) : null;
+      const sameSpot = target.list === d.card.parentNode &&
+        ((beforeId === null && !nextCard(d.card)) || (target.beforeEl && target.beforeEl === nextCard(d.card)));
+      if (sameSpot) return;
+      moveCardTo(d.card, target.list, beforeId).then(function (ok) {
+        if (ok && target.pill) toast('Verschoben nach „' + (target.pill.querySelector('.column-jump-name') || target.pill).textContent + '“');
+      });
+    }
+
+    function nextCard(card) {
+      let n = card.nextElementSibling;
+      while (n && !n.classList.contains('card')) n = n.nextElementSibling;
+      return n;
+    }
+
+    function findTargetFor(d) {
+      drag = d; // findTarget braucht die Karte
+      const t = findTarget(d.x, d.y);
+      drag = null;
+      return t;
+    }
+
+    board.addEventListener('touchstart', function (event) {
+      if (event.touches.length !== 1 || drag) return;
+      const card = event.target.closest('.card');
+      if (!card || !board.contains(card)) return;
+      if (event.target.closest('input, textarea, select, button, a, form, [data-check-add]')) return;
+      const t = event.touches[0];
+      cancelPending();
+      pending = {
+        card: card, x: t.clientX, y: t.clientY,
+        timer: window.setTimeout(function () {
+          if (!pending) return;
+          const p = pending;
+          pending = null;
+          startDrag(p.card, p.x, p.y);
+        }, HOLD_MS)
+      };
+    }, { passive: true });
+
+    document.addEventListener('touchmove', function (event) {
+      const t = event.touches[0];
+      if (!t) return;
+      if (pending) {
+        if (Math.abs(t.clientX - pending.x) > MOVE_TOLERANCE || Math.abs(t.clientY - pending.y) > MOVE_TOLERANCE) {
+          cancelPending(); // normales Scrollen/Wischen
+        }
+        return;
+      }
+      if (!drag) return;
+      event.preventDefault();
+      drag.x = t.clientX;
+      drag.y = t.clientY;
+      if (Math.abs(drag.x - drag.startX) > 6 || Math.abs(drag.y - drag.startY) > 6) drag.moved = true;
+      drag.ghost.style.left = (drag.x - drag.offX) + 'px';
+      drag.ghost.style.top = (drag.y - drag.offY) + 'px';
+    }, { passive: false });
+
+    document.addEventListener('touchend', function (event) {
+      if (pending) { cancelPending(); return; }
+      if (drag) { event.preventDefault(); endDrag(true); }
+    }, { passive: false });
+
+    document.addEventListener('touchcancel', function () {
+      cancelPending();
+      endDrag(false);
+    });
+
+    // Langes Drücken soll kein Kontextmenü öffnen, solange gezogen wird
+    board.addEventListener('contextmenu', function (event) {
+      if (drag || pending) event.preventDefault();
+    });
+  })();
+
+  /* ---------------- Checklisten auf Karten ---------------- */
+
+  function cardCheckHTML(item) {
+    return '<li class="card-check' + (item.done ? ' done' : '') + '">' +
+      '<label><input type="checkbox" data-check-id="' + item.id + '"' + (item.done ? ' checked' : '') + '>' +
+      '<span class="card-check-text">' + esc(item.text) + '</span><span class="card-check-tick" aria-hidden="true">✓</span></label></li>';
+  }
+
+  document.addEventListener('submit', async function (event) {
+    const form = event.target.closest('[data-check-form]');
+    if (!form) return;
+    event.preventDefault();
+
+    const card = form.closest('.card');
+    if (!card) return;
+    const input = form.elements.text;
+    const text = input.value.trim();
+    if (!text) return;
+    const button = form.querySelector('button');
+    button.disabled = true;
+
+    try {
+      const result = await api('checklist.add', { ticket_id: Number(card.dataset.id), text: text });
+      let list = card.querySelector('.card-checklist');
+      if (!list) {
+        list = document.createElement('ul');
+        list.className = 'card-checklist';
+        const addWrap = card.querySelector('.card-check-add');
+        if (addWrap) card.insertBefore(list, addWrap);
+        else card.appendChild(list);
+      }
+      if (!card.querySelector('[data-cl-bar]')) {
+        const bar = document.createElement('div');
+        bar.className = 'card-progress';
+        bar.setAttribute('data-cl-bar', '');
+        bar.innerHTML = '<span style="width:0%"></span>';
+        card.insertBefore(bar, list);
+      }
+      list.insertAdjacentHTML('beforeend', cardCheckHTML(result.item));
+
+      const total = Number(card.dataset.clTotal || 0) + 1;
+      card.dataset.clTotal = String(total);
+      let meta = card.querySelector('[data-cl-meta]');
+      if (!meta) {
+        const row = card.querySelector('.card-meta');
+        if (row) {
+          meta = document.createElement('span');
+          meta.className = 'meta';
+          meta.setAttribute('data-cl-meta', '');
+          meta.title = 'Checkliste';
+          meta.innerHTML = ICON.check + '<span>' + (card.dataset.clDone || '0') + '/' + total + '</span>';
+          const spacer = row.querySelector('.spacer');
+          if (spacer) row.insertBefore(meta, spacer);
+          else row.appendChild(meta);
+        }
+      } else {
+        const span = meta.querySelector('span');
+        if (span) span.textContent = (card.dataset.clDone || '0') + '/' + total;
+      }
+
+      const label = card.querySelector('[data-check-add] span');
+      if (label) label.textContent = 'Punkt';
+      updateCardProgress(card);
+      input.value = '';
+      input.focus();
+    } catch (err) {
+      toast(err.message, 'error');
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  document.addEventListener('change', async function (event) {
+    const checkbox = event.target.closest('[data-check-id]');
+    if (!checkbox) return;
+    const item = checkbox.closest('.card-check');
+    const card = checkbox.closest('.card');
+    if (!item || !card) return;
+
+    const wasDone = item.classList.contains('done');
+    const total = Number(card.dataset.clTotal || 0);
+    let done = Number(card.dataset.clDone || 0);
+
+    // Auf der Karte braucht jede Änderung zwei Klicks.
+    if (item.dataset.confirm !== '1') {
+      checkbox.checked = wasDone;
+      item.dataset.confirm = '1';
+      item.classList.add('confirm');
+      toast(wasDone ? 'Zum Lösen noch einmal klicken.' : 'Zum Abhaken noch einmal klicken.');
+      if (item._confirmTimer) window.clearTimeout(item._confirmTimer);
+      item._confirmTimer = window.setTimeout(function () {
+        delete item.dataset.confirm;
+        item.classList.remove('confirm');
+      }, 3000);
+      return;
+    }
+
+    delete item.dataset.confirm;
+    item.classList.remove('confirm');
+    const targetDone = wasDone ? 0 : 1;
+    checkbox.disabled = true;
+    try {
+      await api('checklist.toggle', { id: Number(checkbox.dataset.checkId), done: targetDone });
+      item.classList.toggle('done', targetDone === 1);
+      done += targetDone === 1 ? 1 : -1;
+      if (done < 0) done = 0;
+      if (done > total) done = total;
+      card.dataset.clDone = String(done);
+      updateCardProgress(card);
+    } catch (err) {
+      checkbox.checked = wasDone;
+      toast(err.message, 'error');
+    } finally {
+      checkbox.disabled = false;
+    }
+  });
+
+  function updateCardProgress(card) {
+    const total = Number(card.dataset.clTotal || 0);
+    const done = Number(card.dataset.clDone || 0);
+    const meta = card.querySelector('[data-cl-meta] span');
+    if (meta) meta.textContent = done + '/' + total;
+    const bar = card.querySelector('[data-cl-bar] span');
+    if (bar) bar.style.width = (total ? Math.round(done / total * 100) : 0) + '%';
+  }
+
+  /* ---------------- Poker-Bewertung ---------------- */
+
+  function updateRatingRow(ticketId, data, state) {
+    const row = document.querySelector('[data-rating-row="' + ticketId + '"]');
+    if (!row) return;
+    const score = row.querySelector('[data-score]');
+    if (score) {
+      score.textContent = data.score === null ? '–' : String(data.score);
+      score.className = 'score-badge ' + scoreClassText(data.score);
+    }
+    const meter = row.querySelector('[data-score-meter] span');
+    if (meter) meter.style.width = (data.score === null ? 0 : Number(data.score)) + '%';
+    const fields = [['impact', '[data-avg-impact]'], ['value', '[data-avg-value]'], ['criticality', '[data-avg-criticality]'], ['risk', '[data-avg-risk]']];
+    fields.forEach(function (pair) {
+      const cell = row.querySelector(pair[1]);
+      if (cell) cell.textContent = fmtRating(data[pair[0]]);
+    });
+    const count = row.querySelector('.rating-count');
+    if (count) count.textContent = data.count + '×';
+    const voteCount = row.querySelector('[data-vote-count]');
+    if (voteCount) voteCount.textContent = String(data.count === undefined ? 0 : data.count);
+    const abstainCount = row.querySelector('[data-abstain-count]');
+    if (abstainCount) abstainCount.textContent = String(data.abstain_count === undefined ? 0 : data.abstain_count);
+    const abstainButton = row.querySelector('[data-rating-abstain]');
+    if (abstainButton) {
+      const isAbstained = Number(data.abstained) === 1;
+      abstainButton.classList.toggle('active', isAbstained);
+      abstainButton.textContent = isAbstained ? 'Enthalten ✓' : 'Enthalten';
+      abstainButton.title = isAbstained ? 'Enthaltung aufheben' : 'Für diese Aufgabe enthalten';
+    }
+    const nextState = state || (Number(data.abstained) === 1 ? 'abstained' : 'open');
+    row.classList.remove('is-open', 'is-voted', 'is-abstained');
+    row.classList.add('is-' + nextState);
+    row.dataset.voted = nextState === 'voted' ? '1' : '0';
+    row.dataset.abstained = nextState === 'abstained' ? '1' : '0';
+    const stateBadge = row.querySelector('[data-rating-state]');
+    if (stateBadge) {
+      stateBadge.className = 'rating-state ' + nextState;
+      stateBadge.textContent = nextState === 'abstained' ? 'Enthaltung' : (nextState === 'voted' ? 'Abgestimmt' : 'Offen');
+    }
+  }
+
+  document.addEventListener('submit', async function (event) {
+    const form = event.target.closest('[data-rating-form]');
+    if (!form) return;
+    event.preventDefault();
+    const ticketId = Number(form.dataset.ratingForm);
+    const button = form.querySelector('button');
+    button.disabled = true;
+    try {
+      const result = await api('rating.save', {
+        ticket_id: ticketId,
+        value: Number(form.elements.value.value),
+        impact: Number(form.elements.impact.value),
+        criticality: Number(form.elements.criticality.value),
+        risk: Number(form.elements.risk.value)
+      });
+      updateRatingRow(ticketId, result, 'voted');
+      toast('Bewertung gespeichert');
+    } catch (err) {
+      toast(err.message, 'error');
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  document.addEventListener('click', async function (event) {
+    const button = event.target.closest('[data-rating-abstain]');
+    if (!button) return;
+    event.preventDefault();
+    const ticketId = Number(button.dataset.ratingAbstain);
+    const row = button.closest('[data-rating-row]');
+    const isAbstained = row && row.dataset.abstained === '1';
+    button.disabled = true;
+    try {
+      const result = isAbstained
+        ? await api('rating.clear', { ticket_id: ticketId })
+        : await api('rating.save', { ticket_id: ticketId, abstain: true });
+      updateRatingRow(ticketId, result, isAbstained ? 'open' : 'abstained');
+      toast(isAbstained ? 'Enthaltung aufgehoben' : 'Enthaltung gespeichert');
+    } catch (err) {
+      toast(err.message, 'error');
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  /* ---------------- Globale Klicks ---------------- */
+
+  document.addEventListener('click', async function (event) {
+    const fileDelete = event.target.closest('[data-file-delete]');
+    if (fileDelete) {
+      event.preventDefault();
+      const fileId = Number(fileDelete.dataset.fileDelete);
+      if (!(await askConfirm('Datei löschen?', 'Die Datei wird dauerhaft entfernt.', 'Datei löschen'))) return;
+      try {
+        await api('file.delete', { id: fileId });
+        const row = fileDelete.closest('.file-item');
+        if (row) row.remove();
+        const count = $('#fileCount');
+        if (count) count.textContent = String(Math.max(0, Number(count.textContent || 0) - 1));
+        updateAttachCount();
+        toast('Datei gelöscht');
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+      return;
+    }
+
+    const closeBtn = event.target.closest('[data-close]');
+    if (closeBtn) {
+      const dialog = closeBtn.closest('dialog');
+      if (dialog) dialog.close();
+      return;
+    }
+
+    const epicOpen = event.target.closest('[data-epic-open]');
+    if (epicOpen) {
+      event.preventDefault();
+      openTicket(Number(epicOpen.dataset.epicOpen));
+      return;
+    }
+
+    const labelRename = event.target.closest('[data-label-rename]');
+    if (labelRename) {
+      const id = Number(labelRename.dataset.labelRename);
+      const current = labelRename.dataset.name || '';
+      const currentColor = labelRename.dataset.color || '#6264a7';
+      const name = window.prompt('Label umbenennen', current);
+      if (!name || name.trim() === '') return;
+      const color = window.prompt('Farbe (Hex, z. B. #6264a7)', currentColor);
+      const payload = { id: id, name: name.trim() };
+      if (color && /^#[0-9a-fA-F]{6}$/.test(color.trim())) {
+        payload.color = color.trim();
+      }
+      try {
+        await api('label.update', payload);
+        window.location.reload();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+      return;
+    }
+
+    const labelDelete = event.target.closest('[data-label-delete]');
+    if (labelDelete) {
+      const id = Number(labelDelete.dataset.labelDelete);
+      if (!(await askConfirm('Label löschen?', 'Das Label wird von allen Aufgaben entfernt.', 'Label löschen'))) return;
+      try {
+        await api('label.delete', { id: id });
+        window.location.reload();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+      return;
+    }
+
+    const actionEl = event.target.closest('[data-action]');
+    if (actionEl) {
+      const action = actionEl.dataset.action;
+
+      if (action === 'bucket-menu') {
+        const column = actionEl.closest('.column');
+        const menu = column ? column.querySelector('.col-menu') : null;
+        const wasOpen = menu ? !menu.hidden : false;
+        closeMenus();
+        if (menu) menu.hidden = wasOpen;
+        return;
+      }
+      if (action === 'bucket-edit') {
+        const column = actionEl.closest('.column');
+        const bucket = column ? boot.buckets.find(function (b) { return b.id === Number(column.dataset.bucket); }) : null;
+        closeMenus();
+        if (bucket) openBucketDialog(bucket);
+        return;
+      }
+      if (action === 'bucket-delete') {
+        const column = actionEl.closest('.column');
+        closeMenus();
+        if (column) deleteBucket(Number(column.dataset.bucket));
+        return;
+      }
+      if (action === 'new-bucket') {
+        closeMenus();
+        openBucketDialog(null);
+        return;
+      }
+      if (action === 'new-epic') {
+        closeMenus();
+        openCreateTicket({ is_epic: true });
+        return;
+      }
+      if (action === 'new-ticket') {
+        openCreateTicket({
+          bucket_id: actionEl.dataset.bucket ? Number(actionEl.dataset.bucket) : null,
+          due_date: actionEl.dataset.due || null
+        });
+        return;
+      }
+      if (action === 'new-user') {
+        openUserDialog(null);
+        return;
+      }
+      if (action === 'edit-user') {
+        openUserDialog(Number(actionEl.dataset.id));
+        return;
+      }
+      if (action === 'activate-user') {
+        const id = Number(actionEl.dataset.id);
+        actionEl.disabled = true;
+        try {
+          await api('user.update', { id: id, is_active: true });
+          window.location.reload();
+        } catch (err) {
+          actionEl.disabled = false;
+          toast(err.message, 'error');
+        }
+        return;
+      }
+      if (action === 'delete-user') {
+        const id = Number(actionEl.dataset.id);
+        const name = actionEl.dataset.name || 'Dieser Nutzer';
+        if (await askConfirm('Konto löschen?', name + ' wird dauerhaft entfernt. Aufgaben und Kommentare bleiben erhalten.', 'Konto löschen')) {
+          try {
+            await api('user.delete', { id: id });
+            window.location.reload();
+          } catch (err) {
+            toast(err.message, 'error');
+          }
+        }
+        return;
+      }
+    } else {
+      closeMenus();
+    }
+
+    if (justDragged) return;
+
+    const addBtn = event.target.closest('[data-check-add]');
+    if (addBtn) {
+      const wrap = addBtn.closest('.card-check-add');
+      const form = wrap ? wrap.querySelector('[data-check-form]') : null;
+      if (form) {
+        form.hidden = !form.hidden;
+        if (!form.hidden) form.elements.text.focus();
+      }
+      return;
+    }
+    if (event.target.closest('[data-check-form]')) return;
+    if (event.target.closest('.card-check')) return;
+
+    const cardSketch = event.target.closest('[data-card-sketch]');
+    if (cardSketch) {
+      openSketchEditor(Number(cardSketch.dataset.cardSketch), Number(cardSketch.dataset.sketchId), true);
+      return;
+    }
+
+    const sketchCard = event.target.closest('[data-sketch]');
+    if (sketchCard) {
+      openSketchEditor(currentTicketId, Number(sketchCard.dataset.sketch));
+      return;
+    }
+
+    const card = event.target.closest('.card');
+    if (card) {
+      openTicket(card.dataset.id);
+      return;
+    }
+
+    const ticketChip = event.target.closest('[data-ticket]');
+    if (ticketChip) {
+      openTicket(ticketChip.dataset.ticket);
+      return;
+    }
+
+    const cell = event.target.closest('.cal-cell');
+    if (cell) {
+      openCreateTicket({ due_date: cell.dataset.date });
+    }
+  });
+
+  /* ---------------- Labels / Tag-Cloud ---------------- */
+
+  const labelCreateForm = $('#labelCreateForm');
+  if (labelCreateForm) {
+    renderSwatches($('#labelSwatches'), labelCreateForm.elements.color);
+    labelCreateForm.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      const fields = labelCreateForm.elements;
+      const name = fields.name.value.trim();
+      if (!name) return;
+      const button = labelCreateForm.querySelector('button[type=submit]');
+      button.disabled = true;
+      try {
+        await api('label.create', { name: name, color: fields.color.value });
+        window.location.reload();
+      } catch (err) {
+        button.disabled = false;
+        toast(err.message, 'error');
+      }
+    });
+  }
+
+  const notifToggle = $('#notifToggle');
+  const notifMenu = $('#notifMenu');
+  if (notifToggle && notifMenu) {
+    notifToggle.addEventListener('click', async function (event) {
+      event.stopPropagation();
+      const opening = notifMenu.hidden;
+      closeMenus();
+      notifMenu.hidden = !opening;
+      notifToggle.setAttribute('aria-expanded', opening ? 'true' : 'false');
+      if (!opening) return;
+      const badge = notifToggle.querySelector('.notif-badge');
+      if (!badge) return;
+      try {
+        await api('notification.read_all', {});
+        badge.remove();
+        $$('.notif-item.unread', notifMenu).forEach(function (item) { item.classList.remove('unread'); });
+        const headCount = notifMenu.querySelector('.notif-menu-head span');
+        if (headCount) headCount.textContent = 'Alles gelesen';
+      } catch (err) {
+        /* Badge bleibt, bis das Lesen bestätigt ist. */
+      }
+    });
+    document.addEventListener('click', function (event) {
+      if (!event.target.closest('.notif-wrap')) {
+        notifMenu.hidden = true;
+        notifToggle.setAttribute('aria-expanded', 'false');
+      }
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && !notifMenu.hidden) {
+        notifMenu.hidden = true;
+        notifToggle.setAttribute('aria-expanded', 'false');
+      }
+    });
+  }
+
+  /* ---------------- @-Erwähnungen ---------------- */
+
+  function initMentions() {
+    const users = (boot.users || []).filter(function (user) {
+      return user.is_active && user.username;
+    });
+    if (!users.length) return;
+
+    let menu = null;
+    const state = { field: null, items: [], index: 0 };
+
+    function ensureMenu() {
+      const host = document.querySelector('dialog[open]') || document.body;
+      if (!menu) {
+        menu = document.createElement('div');
+        menu.className = 'mention-menu';
+        menu.hidden = true;
+        menu.addEventListener('mousedown', function (event) { event.preventDefault(); });
+        menu.addEventListener('click', function (event) {
+          const item = event.target.closest('[data-mention-index]');
+          if (!item || !state.field) return;
+          choose(Number(item.dataset.mentionIndex));
+        });
+      }
+      if (menu.parentNode !== host) {
+        host.appendChild(menu);
+      }
+      return menu;
+    }
+
+    function hide() {
+      if (menu) menu.hidden = true;
+      state.field = null;
+      state.items = [];
+      state.index = 0;
+    }
+
+    function isField(element) {
+      if (!element || element.disabled || element.readOnly) return false;
+      if (element.tagName === 'TEXTAREA') return true;
+      if (element.tagName === 'INPUT') return element.type === 'text';
+      return false;
+    }
+
+    function tokenAt(field) {
+      if (field.selectionStart === null || field.selectionStart !== field.selectionEnd) return null;
+      const position = field.selectionStart;
+      const before = field.value.slice(0, position);
+      const match = before.match(/(^|[\s(])@([A-Za-z0-9._-]*)$/);
+      if (!match) return null;
+      const at = before.lastIndexOf('@');
+      return { start: at, end: position, prefix: match[2].toLowerCase() };
+    }
+
+    function findMatches(field) {
+      const token = tokenAt(field);
+      if (!token) return null;
+      const prefix = token.prefix;
+      const found = users.filter(function (user) {
+        const username = String(user.username || '').toLowerCase();
+        const name = String(user.display_name || '').toLowerCase();
+        if (username.indexOf(prefix) === 0) return true;
+        return name.split(/\s+/).some(function (part) { return part.indexOf(prefix) === 0; });
+      }).slice(0, 8);
+      found.sort(function (a, b) {
+        const aUser = String(a.username).toLowerCase().indexOf(prefix) === 0 ? 0 : 1;
+        const bUser = String(b.username).toLowerCase().indexOf(prefix) === 0 ? 0 : 1;
+        return aUser - bUser || String(a.display_name).localeCompare(String(b.display_name), 'de');
+      });
+      return { token: token, items: found };
+    }
+
+    function place(field) {
+      const rect = field.getBoundingClientRect();
+      let top = rect.bottom + 4;
+      if (top + 300 > window.innerHeight) {
+        top = Math.max(8, rect.top - 304);
+      }
+      menu.style.left = Math.max(8, Math.min(window.innerWidth - 300, rect.left)) + 'px';
+      menu.style.top = top + 'px';
+      menu.style.minWidth = Math.max(220, Math.min(rect.width, 300)) + 'px';
+    }
+
+    function render(field, items) {
+      ensureMenu();
+      state.field = field;
+      state.items = items;
+      state.index = 0;
+      menu.innerHTML = items.map(function (user, index) {
+        return '<button type="button" class="mention-item' + (index === 0 ? ' active' : '') + '" data-mention-index="' + index + '">' +
+          '<span class="avatar sm" style="--c:' + esc(user.color || '#8a8886') + '">' + esc(initials(user.display_name)) + '</span>' +
+          '<span class="mention-name">' + esc(user.display_name) + '<small>@' + esc(user.username) + '</small></span>' +
+          '</button>';
+      }).join('') + '<div class="mention-hint">↑↓ wählen · Enter einfügen · Esc schließen</div>';
+      place(field);
+      menu.hidden = false;
+    }
+
+    function choose(index) {
+      const field = state.field;
+      const user = state.items[index];
+      if (!field || !user) return;
+      const token = tokenAt(field);
+      if (!token) {
+        hide();
+        return;
+      }
+      const insert = '@' + user.username + ' ';
+      field.value = field.value.slice(0, token.start) + insert + field.value.slice(token.end);
+      const caret = token.start + insert.length;
+      field.setSelectionRange(caret, caret);
+      field.focus();
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      hide();
+    }
+
+    function updateActive() {
+      if (!menu) return;
+      $$('.mention-item', menu).forEach(function (item, index) {
+        item.classList.toggle('active', index === state.index);
+      });
+      const active = menu.querySelector('.mention-item.active');
+      if (active && active.scrollIntoView) active.scrollIntoView({ block: 'nearest' });
+    }
+
+    document.addEventListener('input', function (event) {
+      const field = event.target;
+      if (!isField(field)) return;
+      const result = findMatches(field);
+      if (!result || !result.items.length) {
+        hide();
+        return;
+      }
+      render(field, result.items);
+    });
+
+    document.addEventListener('keydown', function (event) {
+      if (!state.field || !menu || menu.hidden || event.target !== state.field) return;
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        const count = state.items.length;
+        if (!count) return;
+        state.index = (state.index + (event.key === 'ArrowDown' ? 1 : -1) + count) % count;
+        updateActive();
+      } else if (event.key === 'Enter' || event.key === 'Tab') {
+        event.preventDefault();
+        choose(state.index);
+      } else if (event.key === 'Escape') {
+        event.preventDefault();
+        hide();
+      }
+    });
+
+    document.addEventListener('click', function (event) {
+      if (!menu || menu.hidden) return;
+      if (!event.target.closest('.mention-menu') && event.target !== state.field) hide();
+    });
+
+    document.addEventListener('blur', function (event) {
+      if (event.target === state.field) {
+        window.setTimeout(hide, 140);
+      }
+    }, true);
+
+    window.addEventListener('scroll', function () {
+      if (menu && !menu.hidden) hide();
+    }, true);
+    window.addEventListener('resize', function () {
+      if (menu && !menu.hidden) hide();
+    });
+  }
+
+  initMentions();
+
+  /* ---------------- Beziehungen ---------------- */
+
+  function initRelationGraph() {
+    const svg = document.getElementById('relationGraph');
+    const dataEl = document.getElementById('relationData');
+    if (!svg || !dataEl) return;
+
+    let graph;
+    try {
+      graph = JSON.parse(dataEl.textContent);
+    } catch (e) {
+      return;
+    }
+
+    const rawNodes = graph.nodes || [];
+    const edges = (graph.edges || []).map(function (edge) {
+      return {
+        id: String(edge.id),
+        from: Number(edge.from),
+        to: Number(edge.to),
+        type: edge.type === 'epic' ? 'epic' : 'dependency'
+      };
+    });
+    if (!rawNodes.length) return;
+
+    const W = 1100;
+    const H = 620;
+    const nodes = rawNodes.map(function (node, index) {
+      const angle = rawNodes.length > 1 ? (index / rawNodes.length) * Math.PI * 2 : 0;
+      return {
+        id: Number(node.id),
+        title: node.title,
+        is_epic: Number(node.is_epic) === 1,
+        bucketName: node.bucket_name,
+        bucketColor: node.bucket_color,
+        isDone: Number(node.is_done) === 1,
+        assignee: node.assignee,
+        labels: node.labels || [],
+        w: Math.min(210, Math.max(124, 44 + String(node.title).length * 6.2)),
+        h: 56,
+        x: W / 2 + Math.cos(angle) * 240,
+        y: H / 2 + Math.sin(angle) * 170,
+        vx: 0,
+        vy: 0
+      };
+    });
+    const byId = {};
+    nodes.forEach(function (node) { byId[node.id] = node; });
+
+    const linkedOnly = document.getElementById('relLinkedOnly');
+    const epicToggle = document.getElementById('relEpicLinks');
+    const emptyBox = document.getElementById('relationEmpty');
+    const stage = document.getElementById('relationStage');
+
+    function activeEdges() {
+      return edges.filter(function (edge) {
+        return edge.type !== 'epic' || !epicToggle || epicToggle.checked;
+      });
+    }
+
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    svg.innerHTML = '<defs>' +
+      '<marker id="relArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="currentColor"></path></marker>' +
+      '<marker id="relEpicArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z"></path></marker>' +
+      '</defs><g id="relEdges" class="rel-edges"></g><g id="relNodes"></g>';
+    const edgesLayer = svg.querySelector('#relEdges');
+    const nodesLayer = svg.querySelector('#relNodes');
+
+    function linkedSet() {
+      const set = {};
+      activeEdges().forEach(function (edge) {
+        set[edge.from] = true;
+        set[edge.to] = true;
+      });
+      return set;
+    }
+
+    function visible() {
+      if (!linkedOnly || !linkedOnly.checked) return nodes.slice();
+      const set = linkedSet();
+      return nodes.filter(function (node) { return set[node.id]; });
+    }
+
+    function separateNodes(a, b) {
+      const pad = 18;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const overlapX = (a.w + b.w) / 2 + pad - Math.abs(dx);
+      const overlapY = (a.h + b.h) / 2 + pad - Math.abs(dy);
+      if (overlapX <= 0 || overlapY <= 0) return;
+      if (overlapX < overlapY) {
+        const shift = (overlapX / 2) * (dx < 0 ? -1 : 1);
+        a.x -= shift;
+        b.x += shift;
+      } else {
+        const shift = (overlapY / 2) * (dy < 0 ? -1 : 1);
+        a.y -= shift;
+        b.y += shift;
+      }
+    }
+
+    function simulate(list) {
+      const active = {};
+      list.forEach(function (node) { active[node.id] = true; });
+      const simulationEdges = activeEdges();
+      for (let step = 0; step < 220; step++) {
+        for (let i = 0; i < list.length; i++) {
+          for (let j = i + 1; j < list.length; j++) {
+            const a = list[i];
+            const b = list[j];
+            let dx = b.x - a.x;
+            let dy = b.y - a.y;
+            let dist = Math.sqrt(dx * dx + dy * dy) || 1;
+            const minDist = (a.w + b.w) / 2 + 24;
+            if (dist < minDist) dist = minDist;
+            const force = 5600 / (dist * dist);
+            const fx = (dx / dist) * force;
+            const fy = (dy / dist) * force;
+            a.vx -= fx; a.vy -= fy;
+            b.vx += fx; b.vy += fy;
+          }
+        }
+        simulationEdges.forEach(function (edge) {
+          const a = byId[edge.from];
+          const b = byId[edge.to];
+          if (!a || !b || !active[a.id] || !active[b.id]) return;
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+          const force = (dist - 260) * 0.012;
+          a.vx += (dx / dist) * force;
+          a.vy += (dy / dist) * force;
+          b.vx -= (dx / dist) * force;
+          b.vy -= (dy / dist) * force;
+        });
+        list.forEach(function (node) {
+          node.vx += (W / 2 - node.x) * 0.0016 + (Math.random() - 0.5) * 0.14;
+          node.vy += (H / 2 - node.y) * 0.0024 + (Math.random() - 0.5) * 0.14;
+          node.vx *= 0.86;
+          node.vy *= 0.86;
+          node.x += Math.max(-14, Math.min(14, node.vx));
+          node.y += Math.max(-14, Math.min(14, node.vy));
+          node.x = Math.max(node.w / 2 + 10, Math.min(W - node.w / 2 - 10, node.x));
+          node.y = Math.max(node.h / 2 + 10, Math.min(H - node.h / 2 - 10, node.y));
+        });
+        for (let i = 0; i < list.length; i++) {
+          for (let j = i + 1; j < list.length; j++) {
+            separateNodes(list[i], list[j]);
+          }
+        }
+        list.forEach(function (node) {
+          node.x = Math.max(node.w / 2 + 10, Math.min(W - node.w / 2 - 10, node.x));
+          node.y = Math.max(node.h / 2 + 10, Math.min(H - node.h / 2 - 10, node.y));
+        });
+      }
+    }
+
+    function shortTitle(title) {
+      const value = String(title);
+      return value.length > 25 ? value.slice(0, 24) + '…' : value;
+    }
+
+    function renderEdges(list) {
+      const active = {};
+      list.forEach(function (node) { active[node.id] = true; });
+      let html = '';
+      activeEdges().forEach(function (edge) {
+        const a = byId[edge.from];
+        const b = byId[edge.to];
+        if (!a || !b || !active[a.id] || !active[b.id]) return;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+        const ux = dx / dist;
+        const uy = dy / dist;
+        const aScale = Math.min((a.w / 2 + 6) / Math.abs(ux || 1), (a.h / 2 + 6) / Math.abs(uy || 1));
+        const bScale = Math.min((b.w / 2 + 9) / Math.abs(ux || 1), (b.h / 2 + 9) / Math.abs(uy || 1));
+        const x1 = a.x + ux * aScale;
+        const y1 = a.y + uy * aScale;
+        const x2 = b.x - ux * bScale;
+        const y2 = b.y - uy * bScale;
+        const isEpic = edge.type === 'epic';
+        html += '<line class="rel-edge' + (isEpic ? ' rel-edge-epic' : '') + '" x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" marker-end="url(#' + (isEpic ? 'relEpicArrow' : 'relArrow') + ')"></line>';
+      });
+      edgesLayer.innerHTML = html;
+    }
+
+    function nodeHTML(node) {
+      const meta = (node.is_epic ? '♛ ' : '') + node.bucketName + (node.isDone ? ' · erledigt' : '');
+      const labels = node.labels.slice(0, 5).map(function (label, index) {
+        return '<circle cx="' + (14 + index * 11) + '" cy="' + (node.h / 2 - 9) + '" r="3.5" fill="' + esc(label.color) + '"><title>' + esc(label.name) + '</title></circle>';
+      }).join('');
+      return '<g class="rel-node' + (node.isDone ? ' done' : '') + (node.is_epic ? ' epic' : '') + '" data-ticket-id="' + node.id + '" transform="translate(' + (node.x - node.w / 2) + ',' + (node.y - node.h / 2) + ')">' +
+        '<title>' + esc(node.key || ticketKey(node.id)) + ' ' + esc(node.title) + '\n' + esc(node.bucketName) + (node.assignee ? ' · ' + esc(node.assignee) : '') + (node.labels.length ? '\nLabels: ' + esc(node.labels.map(function (l) { return l.name; }).join(', ')) : '') + '</title>' +
+        '<rect width="' + node.w + '" height="' + node.h + '" rx="9" style="stroke:' + esc(node.bucketColor) + '"></rect>' +
+        '<text class="rel-node-meta" x="12" y="17" style="fill:' + esc(node.bucketColor) + '">' + esc(node.key || ticketKey(node.id)) + ' · ' + esc(meta) + '</text>' +
+        '<text class="rel-node-title" x="12" y="36">' + esc(shortTitle(node.title)) + '</text>' +
+        labels +
+        '</g>';
+    }
+
+    let lastVisible = [];
+
+    function render() {
+      const list = visible();
+      lastVisible = list;
+      if (stage) stage.classList.toggle('is-empty', list.length === 0);
+      if (emptyBox) emptyBox.hidden = list.length !== 0;
+      if (!list.length) {
+        edgesLayer.innerHTML = '';
+        nodesLayer.innerHTML = '';
+        return;
+      }
+      if (!svg.dataset.simulated) {
+        simulate(list);
+        svg.dataset.simulated = '1';
+      }
+      renderEdges(list);
+      nodesLayer.innerHTML = list.map(nodeHTML).join('');
+    }
+
+    let dragNode = null;
+    let dragOffset = { x: 0, y: 0 };
+    let moved = false;
+
+    function svgPoint(event) {
+      const point = svg.createSVGPoint();
+      point.x = event.clientX;
+      point.y = event.clientY;
+      return point.matrixTransform(svg.getScreenCTM().inverse());
+    }
+
+    nodesLayer.addEventListener('pointerdown', function (event) {
+      const group = event.target.closest('.rel-node');
+      if (!group) return;
+      const node = byId[Number(group.dataset.ticketId)];
+      if (!node) return;
+      const point = svgPoint(event);
+      dragNode = node;
+      dragOffset.x = point.x - node.x;
+      dragOffset.y = point.y - node.y;
+      moved = false;
+      group.setPointerCapture(event.pointerId);
+    });
+
+    nodesLayer.addEventListener('pointermove', function (event) {
+      if (!dragNode) return;
+      const point = svgPoint(event);
+      dragNode.x = point.x - dragOffset.x;
+      dragNode.y = point.y - dragOffset.y;
+      moved = true;
+      const group = nodesLayer.querySelector('.rel-node[data-ticket-id="' + dragNode.id + '"]');
+      if (group) {
+        group.setAttribute('transform', 'translate(' + (dragNode.x - dragNode.w / 2) + ',' + (dragNode.y - dragNode.h / 2) + ')');
+      }
+      renderEdges(lastVisible);
+    });
+
+    nodesLayer.addEventListener('pointerup', function () {
+      dragNode = null;
+    });
+
+    nodesLayer.addEventListener('click', function (event) {
+      const group = event.target.closest('.rel-node');
+      if (!group || moved) return;
+      window.location.href = ticketShortPath(Number(group.dataset.ticketId));
+    });
+
+    if (linkedOnly) linkedOnly.addEventListener('change', render);
+    if (epicToggle) {
+      epicToggle.addEventListener('change', function () {
+        delete svg.dataset.simulated;
+        render();
+      });
+    }
+    render();
+  }
+
+  initRelationGraph();
+
+  /* ---------------- Init ---------------- */
+
+  const themeBtn = $('#themeToggle');
+  const themeMenu = $('#themeMenu');
+  const themeNames = { dark: 'Nacht', loden: 'Loden', fuchs: 'Fuchs', bordeaux: 'Bordeaux', mitternacht: 'Mitternacht', kohle: 'Kohle', light: 'Hell' };
+
+  function setTheme(theme) {
+    if (!themeNames[theme]) theme = 'dark';
+    document.documentElement.setAttribute('data-theme', theme);
+    try { localStorage.setItem('kanban-theme', theme); } catch (e) { /* ignore */ }
+    // Browserleiste am Handy in der Hintergrundfarbe des Schemas einfärben
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) {
+      const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+      if (bg) themeMeta.setAttribute('content', bg);
+    }
+    if (themeBtn) themeBtn.title = 'Farbschema: ' + themeNames[theme];
+    if (themeMenu) {
+      $$('[data-theme-choice]', themeMenu).forEach(function (btn) {
+        btn.classList.toggle('active', btn.dataset.themeChoice === theme);
+      });
+    }
+  }
+
+  setTheme(document.documentElement.getAttribute('data-theme') || 'dark');
+
+  if (themeBtn && themeMenu) {
+    themeBtn.addEventListener('click', function (event) {
+      event.stopPropagation();
+      themeMenu.hidden = !themeMenu.hidden;
+    });
+    themeMenu.addEventListener('click', function (event) {
+      const choice = event.target.closest('[data-theme-choice]');
+      if (!choice) return;
+      setTheme(choice.dataset.themeChoice);
+      themeMenu.hidden = true;
+    });
+    document.addEventListener('click', function (event) {
+      if (!event.target.closest('.theme-wrap')) themeMenu.hidden = true;
+    });
+  }
+
+  /* ---------------- App (PWA): Service Worker ---------------- */
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch(function () { /* ohne SW läuft alles normal */ });
+  }
+
+  /* ---------------- Handy: „Mehr“-Menü und Spaltenleiste ---------------- */
+
+  const mobileMore = $('#mobileMore');
+  if (mobileMore) {
+    const setNavOpen = function (open) {
+      document.body.classList.toggle('nav-open', open);
+      mobileMore.setAttribute('aria-expanded', open ? 'true' : 'false');
+    };
+    mobileMore.addEventListener('click', function (event) {
+      event.stopPropagation();
+      setNavOpen(!document.body.classList.contains('nav-open'));
+    });
+    document.addEventListener('click', function (event) {
+      if (!document.body.classList.contains('nav-open')) return;
+      if (event.target.closest('.nav') && !event.target.closest('.nav-item')) return;
+      setNavOpen(false);
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape') setNavOpen(false);
+    });
+  }
+
+  const boardEl = $('#board');
+  if (boardEl) {
+    const columns = $$('.column', boardEl);
+    if (columns.length > 1) {
+      // Spaltenanfang relativ zum Scrollbereich (ohne den Innenabstand des Boards)
+      const colLeft = function (col) {
+        return col.offsetLeft - boardEl.offsetLeft - (parseFloat(getComputedStyle(boardEl).paddingLeft) || 0);
+      };
+      const sidebarEl = $('.sidebar');
+      const setHeadHeight = function () {
+        if (sidebarEl) document.documentElement.style.setProperty('--mobile-head', sidebarEl.offsetHeight + 'px');
+      };
+      setHeadHeight();
+      window.addEventListener('resize', setHeadHeight);
+      const jump = document.createElement('div');
+      jump.className = 'column-jump';
+      jump.setAttribute('role', 'tablist');
+      const pills = columns.map(function (col, index) {
+        const pill = document.createElement('button');
+        pill.type = 'button';
+        pill.className = 'column-jump-pill';
+        pill.dataset.bucket = col.dataset.bucket || '';
+        pill.style.setProperty('--bucket', getComputedStyle(col).getPropertyValue('--bucket') || 'var(--muted)');
+        const name = col.querySelector('.column-head h2');
+        const count = col.querySelector('.column-head .count');
+        pill.innerHTML = '<span class="bucket-dot"></span><span class="column-jump-name"></span><span class="column-jump-count"></span>';
+        pill.querySelector('.column-jump-name').textContent = name ? name.textContent.trim() : ('Spalte ' + (index + 1));
+        pill.querySelector('.column-jump-count').textContent = count ? count.textContent.trim() : '';
+        pill.addEventListener('click', function () {
+          boardEl.scrollTo({ left: colLeft(col), behavior: 'smooth' });
+        });
+        jump.appendChild(pill);
+        return pill;
+      });
+      boardEl.parentNode.insertBefore(jump, boardEl);
+
+      let activeIndex = -1;
+      const markActive = function () {
+        const left = boardEl.scrollLeft;
+        let best = 0;
+        let bestDist = Infinity;
+        columns.forEach(function (col, index) {
+          const dist = Math.abs(colLeft(col) - left);
+          if (dist < bestDist) { bestDist = dist; best = index; }
+        });
+        if (best === activeIndex) return;
+        activeIndex = best;
+        pills.forEach(function (pill, index) { pill.classList.toggle('active', index === best); });
+        const pill = pills[best];
+        if (pill && jump.scrollWidth > jump.clientWidth) {
+          jump.scrollTo({ left: pill.offsetLeft - jump.clientWidth / 2 + pill.offsetWidth / 2, behavior: 'smooth' });
+        }
+      };
+      let jumpTimer = 0;
+      boardEl.addEventListener('scroll', function () {
+        clearTimeout(jumpTimer);
+        jumpTimer = setTimeout(markActive, 60);
+      }, { passive: true });
+      markActive();
+    }
+  }
+
+  window.addEventListener('message', function (event) {
+    if (event.origin !== window.location.origin || !event.data) return;
+    if (event.data.type === 'kanban-sketch-saved' && currentTicketId) {
+      loadSketches(currentTicketId);
+    }
+    if (event.data.type === 'kanban-sketch-close') {
+      const dialog = $('#sketchDialog');
+      if (dialog && dialog.open) {
+        sketchAllowClose = true;
+        dialog.close();
+      }
+      if (sketchFromCard) {
+        sketchFromCard = false;
+        window.setTimeout(function () { window.location.reload(); }, 150);
+      }
+    }
+  });
+
+  const sketchDialog = $('#sketchDialog');
+
+  if (sketchDialog) {
+    let sketchCloseCount = 0;
+    let sketchCloseTimer = null;
+    sketchDialog.addEventListener('cancel', function (event) {
+      event.preventDefault();
+    });
+    sketchDialog.addEventListener('close', function () {
+      if (!sketchAllowClose) {
+        // Nur "Fertig" darf schließen: alles andere sofort rückgängig machen.
+        sketchCloseCount++;
+        if (sketchCloseTimer) window.clearTimeout(sketchCloseTimer);
+        sketchCloseTimer = window.setTimeout(function () { sketchCloseCount = 0; }, 8000);
+        try {
+          fetch('api.php?action=diag.log', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': boot.csrf },
+            body: JSON.stringify({
+              event: 'sketch-closed-unexpected',
+              detail: JSON.stringify({
+                count: sketchCloseCount,
+                ticket: currentTicketId,
+                focus: document.hasFocus(),
+                userAgent: navigator.userAgent
+              })
+            })
+          });
+        } catch (e) { /* ignore */ }
+        window.setTimeout(function () {
+          try {
+            if (!sketchDialog.open && sketchCloseCount <= 2) {
+              sketchDialog.showModal();
+            } else if (!sketchDialog.open) {
+              toast('Das Zeichenfenster schließt sich unerwartet. Bitte die Seite neu laden.', 'error');
+            }
+          } catch (e) { /* ignore */ }
+        }, 60);
+        return;
+      }
+      sketchAllowClose = false;
+      const frame = $('#sketchFrame');
+      if (frame) frame.src = 'about:blank';
+    });
+  }
+
+  const testMailBtn = $('#sendTestMail');
+  if (testMailBtn) {
+    testMailBtn.addEventListener('click', async function () {
+      testMailBtn.disabled = true;
+      try {
+        const result = await api('notify.test', {});
+        toast('Testmail an ' + result.email + ' gesendet');
+      } catch (err) {
+        toast(err.message, 'error');
+      } finally {
+        testMailBtn.disabled = false;
+      }
+    });
+  }
+
+  const newCalendar = $('#newCalendar');
+  if (newCalendar) {
+    newCalendar.addEventListener('click', async function () {
+      newCalendar.disabled = true;
+      try {
+        const result = await api('calendar.token', { regenerate: true });
+        const input = $('#calendarUrl');
+        if (input) input.value = result.url;
+        const mineInput = $('#calendarMineUrl');
+        if (mineInput) mineInput.value = result.url_mine || (result.url + '&assignee=me');
+        const copy = $('#copyCalendar');
+        if (copy) copy.disabled = false;
+        const copyMine = $('#copyCalendarMine');
+        if (copyMine) copyMine.disabled = false;
+        newCalendar.textContent = 'Neu erzeugen';
+        toast('Kalender-Links erzeugt');
+      } catch (err) {
+        toast(err.message, 'error');
+      } finally {
+        newCalendar.disabled = false;
+      }
+    });
+  }
+
+  const bindCalendarCopy = function (buttonId, inputId) {
+    const button = $(buttonId);
+    if (!button) return;
+    button.addEventListener('click', async function () {
+      const input = $(inputId);
+      if (!input || !input.value) return;
+      try {
+        await navigator.clipboard.writeText(input.value);
+        toast('Link kopiert');
+      } catch (err) {
+        input.select();
+        document.execCommand('copy');
+        toast('Link kopiert');
+      }
+    });
+  };
+  bindCalendarCopy('#copyCalendar', '#calendarUrl');
+  bindCalendarCopy('#copyCalendarMine', '#calendarMineUrl');
+
+  const searchTable = document.querySelector('.search-table');
+  if (searchTable) {
+    const checks = Array.prototype.slice.call(document.querySelectorAll('.search-check'));
+    const selectAll = $('#searchSelectAll');
+    const bulkBar = $('#bulkBar');
+    const bulkCount = $('#bulkCount');
+    const bulkDialog = $('#bulkDialog');
+    const bulkForm = $('#bulkEditForm');
+    const bulkDialogCount = $('#bulkDialogCount');
+    const bulkDueWrap = $('#bulkDueWrap');
+
+    const selectedIds = function () {
+      return checks.filter(function (check) { return check.checked; }).map(function (check) { return Number(check.value); });
+    };
+
+    const updateBulk = function () {
+      const count = selectedIds().length;
+      if (bulkCount) bulkCount.textContent = String(count);
+      if (bulkBar) bulkBar.hidden = count === 0;
+      if (bulkDialogCount) bulkDialogCount.textContent = String(count);
+      if (selectAll) {
+        selectAll.checked = count > 0 && count === checks.length;
+        selectAll.indeterminate = count > 0 && count < checks.length;
+      }
+    };
+
+    checks.forEach(function (check) {
+      check.addEventListener('change', updateBulk);
+    });
+
+    if (selectAll) {
+      selectAll.addEventListener('change', function () {
+        checks.forEach(function (check) { check.checked = selectAll.checked; });
+        updateBulk();
+      });
+    }
+
+    const bulkDueMode = bulkForm ? bulkForm.elements.due_mode : null;
+    if (bulkDueMode && bulkDueWrap) {
+      bulkDueMode.addEventListener('change', function () {
+        bulkDueWrap.hidden = bulkDueMode.value !== 'set';
+      });
+    }
+
+    const bulkEditOpen = $('#bulkEditOpen');
+    if (bulkEditOpen && bulkDialog) {
+      bulkEditOpen.addEventListener('click', function () {
+        if (bulkForm) bulkForm.reset();
+        if (bulkDueWrap) bulkDueWrap.hidden = true;
+        updateBulk();
+        bulkDialog.showModal();
+      });
+    }
+
+    const bulkClear = $('#bulkClear');
+    if (bulkClear) {
+      bulkClear.addEventListener('click', function () {
+        checks.forEach(function (check) { check.checked = false; });
+        updateBulk();
+      });
+    }
+
+    if (bulkForm) {
+      bulkForm.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        const ids = selectedIds();
+        if (!ids.length) return;
+        const fields = bulkForm.elements;
+        const payload = { ids: ids, fields: {}, add_label_ids: [], remove_label_ids: [] };
+
+        if (fields.bucket_id.value !== '') {
+          const targetBucketId = fields.bucket_id.value;
+          const targetOption = fields.bucket_id.options[fields.bucket_id.selectedIndex];
+          const targetWip = Number(targetOption.dataset.wip || 0);
+          const targetTasks = Number(targetOption.dataset.tasks || 0);
+          if (targetWip > 0) {
+            const movingTasks = checks.filter(function (check) {
+              return check.checked && check.dataset.epic !== '1' && check.dataset.bucket !== targetBucketId;
+            }).length;
+            if (targetTasks + movingTasks > targetWip) {
+              const proceed = await askConfirm(
+                'WIP-Limit überschreiten?',
+                'In „' + targetOption.dataset.name + '“ sind dann ' + (targetTasks + movingTasks) + ' von ' + targetWip + ' Aufgaben. Trotzdem verschieben?',
+                'Trotzdem verschieben'
+              );
+              if (!proceed) return;
+            }
+          }
+          payload.fields.bucket_id = Number(targetBucketId);
+        }
+        if (fields.assignee_id.value !== '') {
+          payload.fields.assignee_id = fields.assignee_id.value === 'none' ? null : Number(fields.assignee_id.value);
+        }
+        if (fields.priority.value !== '') {
+          payload.fields.priority = fields.priority.value;
+        }
+        if (fields.due_mode.value === 'set') {
+          if (!fields.due_date.value) {
+            toast('Bitte ein Frist-Datum wählen.', 'error');
+            return;
+          }
+          payload.fields.due_date = fields.due_date.value;
+        } else if (fields.due_mode.value === 'clear') {
+          payload.fields.due_date = null;
+        }
+        if (fields.epic_id.value !== '') {
+          payload.fields.epic_id = fields.epic_id.value === 'none' ? null : Number(fields.epic_id.value);
+        }
+        if (fields.add_label_id.value !== '') {
+          payload.add_label_ids = [Number(fields.add_label_id.value)];
+        }
+        if (fields.remove_label_id.value !== '') {
+          payload.remove_label_ids = [Number(fields.remove_label_id.value)];
+        }
+
+        const hasChanges = Object.keys(payload.fields).length > 0 || payload.add_label_ids.length > 0 || payload.remove_label_ids.length > 0;
+        if (!hasChanges) {
+          toast('Keine Änderung gewählt.', 'error');
+          return;
+        }
+
+        const submit = bulkForm.querySelector('button[type=submit]');
+        if (submit) submit.disabled = true;
+        try {
+          const result = await api('bulk.update', payload);
+          toast(result.updated + ' Aufgaben aktualisiert');
+          window.setTimeout(function () { window.location.reload(); }, 500);
+        } catch (err) {
+          toast(err.message, 'error');
+          if (submit) submit.disabled = false;
+        }
+      });
+    }
+
+    const bulkDeleteOpen = $('#bulkDeleteOpen');
+    if (bulkDeleteOpen) {
+      bulkDeleteOpen.addEventListener('click', async function () {
+        const ids = selectedIds();
+        if (!ids.length) return;
+        const proceed = await askConfirm(
+          'Aufgaben löschen',
+          ids.length + ' Aufgaben wirklich endgültig löschen?',
+          'Löschen'
+        );
+        if (!proceed) return;
+        bulkDeleteOpen.disabled = true;
+        try {
+          const result = await api('bulk.delete', { ids: ids });
+          toast(result.deleted + ' Aufgaben gelöscht');
+          window.setTimeout(function () { window.location.reload(); }, 500);
+        } catch (err) {
+          toast(err.message, 'error');
+          bulkDeleteOpen.disabled = false;
+        }
+      });
+    }
+  }
+
+  const searchPerPage = $('#searchPerPage');
+  if (searchPerPage) {
+    searchPerPage.addEventListener('change', function () {
+      const base = searchPerPage.dataset.base || 'index.php?view=search';
+      window.location.href = base + '&per=' + encodeURIComponent(searchPerPage.value);
+    });
+  }
+
+  const columnPicker = $('#searchColumnPicker');
+  if (columnPicker && me) {
+    const columnStorageKey = 'kanban-search-cols-' + me.id;
+    const columnBoxes = Array.prototype.slice.call(columnPicker.querySelectorAll('[data-col-toggle]'));
+    const columnKeys = columnBoxes.map(function (box) { return box.dataset.colToggle; });
+    const columnDefaults = columnBoxes
+      .filter(function (box) { return box.dataset.default === '1'; })
+      .map(function (box) { return box.dataset.colToggle; });
+
+    function columnRead() {
+      try {
+        const raw = localStorage.getItem(columnStorageKey);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          let stored = null;
+          let known = null;
+          if (Array.isArray(parsed)) {
+            stored = parsed;
+            known = ['id', 'title', 'status', 'assignee', 'priority', 'due', 'labels', 'epic', 'created', 'updated', 'type'];
+          } else if (parsed && Array.isArray(parsed.cols)) {
+            stored = parsed.cols;
+            known = Array.isArray(parsed.known) ? parsed.known : columnKeys.slice();
+          }
+          if (stored) {
+            let cols = columnKeys.filter(function (key) { return stored.indexOf(key) !== -1; });
+            columnDefaults.forEach(function (key) {
+              if (known.indexOf(key) === -1 && cols.indexOf(key) === -1) cols.push(key);
+            });
+            return columnKeys.filter(function (key) { return cols.indexOf(key) !== -1; });
+          }
+        }
+      } catch (err) {}
+      return columnDefaults.slice();
+    }
+
+    function columnApply(cols) {
+      Array.prototype.forEach.call(document.querySelectorAll('.search-table [data-col]'), function (cell) {
+        cell.classList.toggle('col-hidden', cols.indexOf(cell.dataset.col) === -1);
+      });
+      columnBoxes.forEach(function (box) {
+        box.checked = cols.indexOf(box.dataset.colToggle) !== -1;
+      });
+      const exportLink = $('#searchExport');
+      if (exportLink) {
+        const base = exportLink.dataset.base || 'index.php?view=search';
+        exportLink.href = base + '&export=csv&cols=' + encodeURIComponent(cols.join(','));
+      }
+    }
+
+    function columnSave(cols) {
+      if (!cols.length) {
+        toast('Mindestens eine Spalte anzeigen.', 'error');
+        columnApply(columnRead());
+        return;
+      }
+      try {
+        localStorage.setItem(columnStorageKey, JSON.stringify({ v: 2, cols: cols, known: columnKeys }));
+      } catch (err) {}
+      columnApply(cols);
+    }
+
+    columnApply(columnRead());
+
+    columnBoxes.forEach(function (box) {
+      box.addEventListener('change', function () {
+        const next = columnBoxes
+          .filter(function (other) { return other.checked; })
+          .map(function (other) { return other.dataset.colToggle; });
+        columnSave(next);
+      });
+    });
+
+    const columnsReset = columnPicker.querySelector('[data-cols-reset]');
+    if (columnsReset) {
+      columnsReset.addEventListener('click', function () { columnSave(columnDefaults.slice()); });
+    }
+    const columnsAll = columnPicker.querySelector('[data-cols-all]');
+    if (columnsAll) {
+      columnsAll.addEventListener('click', function () { columnSave(columnKeys.slice()); });
+    }
+
+    document.addEventListener('click', function (event) {
+      if (columnPicker.open && !columnPicker.contains(event.target)) {
+        columnPicker.removeAttribute('open');
+      }
+    });
+  }
+
+  const jqlForm = $('#jqlForm');
+  if (jqlForm) {
+    jqlForm.addEventListener('submit', function () {
+      const input = $('#jqlInput');
+      const hidden = $('#jqlEncoded');
+      if (!input || !hidden) return;
+      hidden.value = base64Url(input.value);
+    });
+  }
+
+  attachJqlAutocomplete($('#jqlInput'));
+  attachJqlAutocomplete($('#filterDialog textarea[name="jql"]'));
+
+  const projectShortCode = $('#projectShortCode');
+  const projectNameInput = $('.project-create-form [data-project-name]');
+  if (projectShortCode && projectNameInput) {
+    let codeDirty = false;
+    const suggest = function (name) {
+      const replacements = { 'Ä': 'AE', 'Ö': 'OE', 'Ü': 'UE', 'ä': 'AE', 'ö': 'OE', 'ü': 'UE', 'ß': 'SS' };
+      let value = String(name || '').replace(/[ÄÖÜäöüß]/g, function (ch) { return replacements[ch] || ch; });
+      value = value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (!value) return '';
+      if (!/^[A-Z]/.test(value)) value = 'P' + value;
+      value = value.slice(0, 4);
+      return value.length < 2 ? value.padEnd(2, 'X') : value;
+    };
+    projectShortCode.addEventListener('input', function () { codeDirty = true; });
+    projectNameInput.addEventListener('input', function () {
+      if (!codeDirty) projectShortCode.value = suggest(projectNameInput.value);
+    });
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll('.project-members-form'), function (form) {
+    const search = form.querySelector('[data-member-search]');
+    if (!search) return;
+    const checks = $$('.member-check', form);
+    const empty = form.querySelector('.member-search-empty');
+    const applyFilter = function () {
+      const query = search.value.trim().toLowerCase();
+      let visible = 0;
+      checks.forEach(function (label) {
+        const haystack = (label.getAttribute('data-member-name') || label.textContent).toLowerCase();
+        const matches = !query || haystack.indexOf(query) !== -1;
+        label.hidden = !matches;
+        if (matches) visible++;
+      });
+      if (empty) empty.hidden = visible > 0;
+    };
+    search.addEventListener('input', applyFilter);
+    search.addEventListener('search', applyFilter);
+    search.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        applyFilter();
+      }
+    });
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll('[data-settings-user-search]'), function (input) {
+    const form = input.closest('form');
+    if (!form) return;
+    const box = form.querySelector('[data-settings-suggest]');
+    if (!box) return;
+    const options = $$('.settings-user-option', box);
+    const empty = box.querySelector('.settings-user-empty');
+    const apply = function () {
+      const query = input.value.trim().toLowerCase();
+      let visible = 0;
+      options.forEach(function (option) {
+        const matches = !query || (option.dataset.userKey || '').indexOf(query) !== -1;
+        option.hidden = !matches;
+        if (matches) visible++;
+      });
+      if (empty) empty.hidden = visible > 0;
+    };
+    input.addEventListener('input', apply);
+    input.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        apply();
+      }
+    });
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll('[data-tcal-filter]'), function (filter) {
+    const scope = filter.closest('section') || document;
+    const cal = scope.querySelector('[data-tcal]');
+    if (!cal) return;
+    const search = filter.querySelector('[data-tcal-search]');
+    const suggest = filter.querySelector('[data-tcal-suggest]');
+    const chipsBox = filter.querySelector('[data-tcal-chips]');
+    const addBtn = filter.querySelector('[data-tcal-add-user]');
+    const summary = scope.querySelector('[data-tcal-summary]');
+    const items = $$('.tcal-suggest-item', suggest);
+    const selected = new Map();
+
+    $$('.tcal-filter-chip[data-user-id]', chipsBox).forEach(function (chip) {
+      selected.set(String(chip.dataset.userId), { label: chip.dataset.userLabel || '', color: chip.dataset.userColor || '' });
+    });
+
+    const hideSuggest = function () { suggest.hidden = true; };
+    const filterSuggest = function () {
+      const query = search.value.trim().toLowerCase();
+      let visible = 0;
+      items.forEach(function (item) {
+        const matches = !query || (item.dataset.userKey || '').indexOf(query) !== -1;
+        item.hidden = !matches;
+        if (matches) visible++;
+      });
+      let empty = suggest.querySelector('.tcal-suggest-empty');
+      if (!visible) {
+        if (!empty) {
+          empty = document.createElement('div');
+          empty.className = 'tcal-suggest-empty';
+          empty.textContent = 'Kein Benutzer gefunden.';
+          suggest.appendChild(empty);
+        }
+        empty.hidden = false;
+      } else if (empty) {
+        empty.hidden = true;
+      }
+    };
+    const showSuggest = function () {
+      suggest.hidden = false;
+      filterSuggest();
+    };
+
+    const parseDate = function (value) { return new Date(value + 'T00:00:00Z'); };
+    const formatDate = function (date) { return date.toISOString().slice(0, 10); };
+
+    const applyFilter = function () {
+      const bars = $$('.tcal-bar', cal);
+      const counts = {};
+      const visibleIds = new Set();
+      bars.forEach(function (bar) {
+        const assignee = String(bar.dataset.assignee || '0');
+        const show = selected.size === 0 || selected.has(assignee);
+        bar.hidden = !show;
+        if (!show) return;
+        visibleIds.add(bar.dataset.eventId);
+        let start = bar.dataset.start || '';
+        let end = bar.dataset.end || '';
+        if (!start || !end) return;
+        if (start > end) start = end;
+        let cursor = parseDate(start);
+        const limit = parseDate(end);
+        let guard = 0;
+        while (cursor <= limit && guard < 500) {
+          const date = formatDate(cursor);
+          counts[date] = (counts[date] || 0) + 1;
+          cursor.setUTCDate(cursor.getUTCDate() + 1);
+          guard++;
+        }
+      });
+
+      $$('.tcal-cell[data-date]', cal).forEach(function (cell) {
+        const count = counts[cell.dataset.date] || 0;
+        cell.classList.toggle('has-conflict', count > 1);
+        const badge = cell.querySelector('.tcal-conflict');
+        if (badge) {
+          badge.hidden = count <= 1;
+          badge.textContent = String(count);
+        }
+        const dot = cell.querySelector('[data-event-dot]');
+        if (dot) dot.hidden = count === 0;
+      });
+
+      $$('.tcal-mobile-item', cal).forEach(function (item) {
+        const assignee = String(item.dataset.assignee || '0');
+        item.hidden = selected.size > 0 && !selected.has(assignee);
+      });
+
+      if (summary) {
+        const month = cal.dataset.month || '';
+        const year = Number(month.slice(0, 4));
+        const monthNumber = Number(month.slice(5, 7));
+        const monthStart = month + '-01';
+        const monthEnd = month + '-' + String(new Date(Date.UTC(year, monthNumber, 0)).getUTCDate()).padStart(2, '0');
+        let monthEvents = 0;
+        visibleIds.forEach(function (id) {
+          const bar = cal.querySelector('.tcal-bar[data-event-id="' + id + '"]:not([hidden])');
+          if (!bar) return;
+          const start = bar.dataset.eventStart || '';
+          const end = bar.dataset.eventEnd || '';
+          if (start && end && start <= monthEnd && end >= monthStart) monthEvents++;
+        });
+        let conflictDays = 0;
+        Object.keys(counts).forEach(function (date) {
+          if (date.indexOf(month) === 0 && counts[date] > 1) conflictDays++;
+        });
+        summary.textContent = monthEvents + ' Zeiträume · ' + (conflictDays === 1 ? '1 Tag' : conflictDays + ' Tage') + ' mit Überschneidungen';
+      }
+    };
+
+    const makeChip = function (id, label, color) {
+      const chip = document.createElement('span');
+      chip.className = 'tcal-filter-chip';
+      chip.dataset.userId = String(id);
+      chip.dataset.userLabel = label;
+      chip.dataset.userColor = color;
+      chip.style.setProperty('--c', color);
+      const dot = document.createElement('span');
+      dot.className = 'tcal-chip-dot';
+      const text = document.createElement('span');
+      text.textContent = label;
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.dataset.tcalRemove = '';
+      remove.setAttribute('aria-label', label + ' entfernen');
+      remove.textContent = '×';
+      chip.appendChild(dot);
+      chip.appendChild(text);
+      chip.appendChild(remove);
+      chipsBox.appendChild(chip);
+    };
+
+    const addUser = function (id, label, color) {
+      id = String(id);
+      if (selected.has(id)) {
+        search.focus();
+        return;
+      }
+      selected.set(id, { label: label, color: color });
+      makeChip(id, label, color);
+      search.value = '';
+      hideSuggest();
+      search.focus();
+      applyFilter();
+    };
+
+    chipsBox.addEventListener('click', function (event) {
+      const button = event.target.closest('[data-tcal-remove]');
+      if (!button) return;
+      const chip = button.closest('.tcal-filter-chip');
+      if (!chip) return;
+      selected.delete(String(chip.dataset.userId));
+      chip.remove();
+      applyFilter();
+    });
+
+    suggest.addEventListener('click', function (event) {
+      const item = event.target.closest('.tcal-suggest-item');
+      if (!item) return;
+      addUser(item.dataset.userId, item.dataset.userLabel, item.dataset.userColor);
+    });
+
+    search.addEventListener('input', function () {
+      showSuggest();
+      filterSuggest();
+    });
+    search.addEventListener('focus', showSuggest);
+    search.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter') event.preventDefault();
+      if (event.key === 'Escape') {
+        hideSuggest();
+        search.blur();
+      }
+    });
+    if (addBtn) {
+      addBtn.addEventListener('click', function () {
+        showSuggest();
+        search.focus();
+      });
+    }
+    document.addEventListener('click', function (event) {
+      if (!filter.contains(event.target)) hideSuggest();
+    });
+
+    applyFilter();
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll('.project-delete-form'), function (form) {
+    form.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      const name = form.dataset.projectName || '';
+      const proceed = await askConfirm(
+        'Projekt löschen',
+        'Projekt „' + name + '“ mit allen Aufgaben, Spalten, Labels, Filtern und gespeicherten Suchen löschen? Das kann nicht rückgängig gemacht werden.',
+        'Projekt löschen'
+      );
+      if (!proceed) return;
+      form.submit();
+    });
+  });
+
+  const saveSearchDialog = $('#saveSearchDialog');
+  const saveSearchForm = $('#saveSearchForm');
+  const saveSearchOpen = $('#saveSearchOpen');
+  if (saveSearchDialog && saveSearchForm && saveSearchOpen) {
+    saveSearchOpen.addEventListener('click', function () {
+      saveSearchForm.reset();
+      saveSearchDialog.showModal();
+      window.setTimeout(function () {
+        const nameInput = $('#saveSearchName');
+        if (nameInput) nameInput.focus();
+      }, 30);
+    });
+
+    saveSearchForm.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      const nameInput = $('#saveSearchName');
+      const jqlInput = $('#saveSearchJql');
+      const name = nameInput ? nameInput.value.trim() : '';
+      const jql = jqlInput ? jqlInput.value.trim() : '';
+      if (!name || !jql) {
+        toast('Name und JQL angeben.', 'error');
+        return;
+      }
+      const submit = saveSearchForm.querySelector('button[type=submit]');
+      if (submit) submit.disabled = true;
+      try {
+        await api('saved_search.save', { name: name, jql_b64: base64Url(jql) });
+        toast('Suche gespeichert');
+        window.setTimeout(function () { window.location.href = 'index.php?view=searches'; }, 400);
+      } catch (err) {
+        toast(err.message, 'error');
+        if (submit) submit.disabled = false;
+      }
+    });
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll('[data-saved-delete]'), function (button) {
+    button.addEventListener('click', async function () {
+      const proceed = await askConfirm(
+        'Gespeicherte Suche löschen',
+        'Suche „' + (button.dataset.name || '') + '“ für alle Benutzer löschen?',
+        'Löschen'
+      );
+      if (!proceed) return;
+      button.disabled = true;
+      try {
+        await api('saved_search.delete', { id: Number(button.dataset.id) });
+        toast('Gespeicherte Suche gelöscht');
+        window.setTimeout(function () { window.location.reload(); }, 400);
+      } catch (err) {
+        toast(err.message, 'error');
+        button.disabled = false;
+      }
+    });
+  });
+
+  const filterDialog = $('#filterDialog');
+  const filterForm = $('#filterForm');
+  const filterManage = $('#filterManage');
+  if (filterDialog && filterForm && filterManage) {
+    const filterId = $('#filterId');
+
+    const resetFilterForm = function () {
+      filterForm.reset();
+      if (filterId) filterId.value = '';
+      if (filterForm.elements.name) filterForm.elements.name.focus();
+    };
+
+    filterManage.addEventListener('click', function () {
+      filterForm.reset();
+      if (filterId) filterId.value = '';
+      filterDialog.showModal();
+      window.setTimeout(function () {
+        if (filterForm.elements.name) filterForm.elements.name.focus();
+      }, 30);
+    });
+
+    const filterNew = $('#filterNew');
+    if (filterNew) filterNew.addEventListener('click', resetFilterForm);
+
+    Array.prototype.forEach.call(document.querySelectorAll('[data-filter-edit]'), function (button) {
+      button.addEventListener('click', function () {
+        filterForm.reset();
+        if (filterId) filterId.value = button.dataset.id || '';
+        filterForm.elements.name.value = button.dataset.name || '';
+        filterForm.elements.jql.value = button.dataset.jql || '';
+        filterForm.elements.name.focus();
+      });
+    });
+
+    Array.prototype.forEach.call(document.querySelectorAll('[data-filter-delete]'), function (button) {
+      button.addEventListener('click', async function () {
+        const proceed = await askConfirm(
+          'Filter löschen',
+          'Filter „' + (button.dataset.name || '') + '“ für alle Benutzer löschen?',
+          'Löschen'
+        );
+        if (!proceed) return;
+        button.disabled = true;
+        try {
+          await api('filter.delete', { id: Number(button.dataset.id) });
+          toast('Filter gelöscht');
+          window.setTimeout(function () { window.location.reload(); }, 400);
+        } catch (err) {
+          toast(err.message, 'error');
+          button.disabled = false;
+        }
+      });
+    });
+
+    filterForm.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      const name = filterForm.elements.name.value.trim();
+      const jql = filterForm.elements.jql.value.trim();
+      if (!name || !jql) {
+        toast('Name und JQL angeben.', 'error');
+        return;
+      }
+      const id = filterId ? Number(filterId.value) || 0 : 0;
+      const submit = filterForm.querySelector('button[type=submit]');
+      if (submit) submit.disabled = true;
+      try {
+        await api('filter.save', { id: id || null, name: name, jql_b64: base64Url(jql) });
+        toast('Filter gespeichert');
+        window.setTimeout(function () { window.location.reload(); }, 400);
+      } catch (err) {
+        toast(err.message, 'error');
+        if (submit) submit.disabled = false;
+      }
+    });
+  }
+
+  function ticketIdForNumber(number) {
+    const numbers = boot.ticketNumbers || {};
+    const wanted = Number(number);
+    for (const id in numbers) {
+      if (Number(numbers[id]) === wanted) return Number(id);
+    }
+    return 0;
+  }
+
+  function ticketIdFromLocation() {
+    const raw = new URLSearchParams(window.location.search).get('ticket');
+    if (raw && /^\d+$/.test(raw)) return Number(raw);
+    if (raw) {
+      const keyMatch = raw.match(/^([A-Za-z][A-Za-z0-9]{1,7})-(\d+)$/);
+      if (keyMatch) {
+        const code = (boot.projectCode || '').toUpperCase();
+        if (code && keyMatch[1].toUpperCase() === code) return ticketIdForNumber(keyMatch[2]);
+        return 0;
+      }
+    }
+    const pathMatch = window.location.pathname.match(/\/([A-Za-z][A-Za-z0-9]{1,7})-(\d+)\/?$/);
+    if (pathMatch) {
+      const code = (boot.projectCode || '').toUpperCase();
+      if (code && pathMatch[1].toUpperCase() === code) return ticketIdForNumber(pathMatch[2]);
+    }
+    return 0;
+  }
+
+  const ticketParam = ticketIdFromLocation() || Number(boot.ticket || 0);
+  if (ticketParam > 0) {
+    window.setTimeout(function () { openTicket(ticketParam); }, 250);
+  }
+
+  $$('dialog.dialog').forEach(function (dialog) {
+    dialog.addEventListener('click', function (event) {
+      if (event.target !== dialog) return;
+      if (dialog.id === 'sketchDialog') return;
+      dialog.close();
+    });
+  });
+
+  const ticketDialog = $('#ticketDialog');
+  if (ticketDialog) {
+    ticketDialog.addEventListener('close', function () {
+      currentTicketId = null;
+      clearTicketUrl();
+      if (dirtyTicket) {
+        dirtyTicket = false;
+        window.location.reload();
+      }
+      $('#ticketBody').innerHTML = '';
+    });
+  }
+
+  window.addEventListener('popstate', function () {
+    const dialog = $('#ticketDialog');
+    const ticketId = ticketIdFromLocation();
+    if (ticketId > 0) {
+      if (dialog && !dialog.open) openTicket(ticketId, { fromHistory: true });
+    } else if (dialog && dialog.open) {
+      dialog.close();
+    }
+  });
+})();

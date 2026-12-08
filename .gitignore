@@ -1,0 +1,11 @@
+/data/*
+!/data/.htaccess
+/frontend/node_modules/
+/backups/
+/error_log
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+/inc/local.php
+.DS_Store
+Thumbs.db
