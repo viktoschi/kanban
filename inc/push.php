@@ -107,7 +107,7 @@ function push_vapid_jwt(string $endpoint): string
     $parts = parse_url($endpoint);
     $audience = $parts['scheme'] . '://' . $parts['host'] . (isset($parts['port']) ? ':' . $parts['port'] : '');
     $header = push_b64u_encode(json_encode(['typ' => 'JWT', 'alg' => 'ES256']));
-    $claims = push_b64u_encode(json_encode(['aud' => $audience, 'exp' => time() + 12 * 3600, 'sub' => PUSH_SUBJECT]));
+    $claims = push_b64u_encode(json_encode(['aud' => $audience, 'exp' => time() + 12 * 3600, 'sub' => PUSH_SUBJECT], JSON_UNESCAPED_SLASHES));
     $input = $header . '.' . $claims;
     if (!openssl_sign($input, $der, $vapid['private_pem'], OPENSSL_ALGO_SHA256)) {
         throw new RuntimeException('VAPID-Signatur fehlgeschlagen.');
