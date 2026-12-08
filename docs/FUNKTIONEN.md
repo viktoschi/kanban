@@ -1,0 +1,55 @@
+# Funktionsausbau 08.12.2026 (Claude, Code-Sitzung)
+
+Ergänzt `docs/security/PLAN.md`. Hier steht, was am Funktionsumfang dazugekommen ist,
+damit ein anderer Agent weiß, wo was liegt. Hochladen: `python D:\ai\claude\werkzeuge\kanban_deploy.py <commit>`
+(lädt die im Git-Bereich geänderten Dateien per WinSCP hoch, nie `data/`, `docs/`, `bin/`, `frontend/`).
+
+## Projektrechte (v1.30)
+- `project_members.role` = `admin` | `member`; `projects.created_by`.
+- Wer ein Projekt anlegt, wird Projekt-Admin. System-Admins (`users.is_admin`) sehen und dürfen alles.
+- Sichtbar sind nur Projekte mit Mitgliedschaft (`projects_all()`), kein Selbst-Beitreten mehr.
+- Projekt-Admin (`is_project_admin()`): Spalten, Labels, Mitglieder samt Rolle
+  (`form=project.member.role`), Projekt bearbeiten/löschen, Massenaktionen, fremde Kommentare/Dateien löschen.
+- Bearbeiter, Erwähnungen, Benachrichtigungen nur für Leute mit Zugriff (`project_users()`).
+
+## Archiv (v1.33)
+- `tickets.archived_at`, `tickets.archived_by`. Archivierte Aufgaben sind in allen Listen
+  ausgeblendet (`t.archived_at IS NULL` in Board, Suche, Kalender, Übersicht, Tags, Beziehungen,
+  Poker, Zählern, iCal).
+- API: `ticket.archive`, `ticket.restore`, `bulk.archive`; `ticket.delete` nur noch aus dem Archiv
+  (Ersteller oder Projekt-Admin). Seite `index.php?view=archive`.
+
+## Aufgabentypen (v1.28)
+- `tickets.issue_type` = `task` | `story` (Epic weiterhin `is_epic`). `tickets.parent_id` ist ein
+  Überbleibsel des verworfenen Unteraufgaben-Versuchs und wird nicht benutzt.
+
+## Kommentare und Bilder (v1.34)
+- `comments.edited_at`; API `comment.update` (nur eigene). Kommentare werden als Markdown gerendert.
+- Markdown-Bilder nur aus eigenen Anhängen: `![Name](file.php?id=N)`.
+- Bilder per Strg+V im Aufgabenfenster werden als Datei angehängt und in Kommentar/Beschreibung eingesetzt.
+
+## Board (v1.35)
+- Swimlanes nach Bearbeiter oder Epic (`?lanes=assignee|epic`, in der Sitzung gemerkt);
+  Ziehen in eine andere Zeile setzt Bearbeiter bzw. Epic.
+- Tastenkürzel: `c`, `/`, `g`+`b/s/k/u/r/a`, `m`, `?`.
+- Verschieben per Finger (langes Drücken), Spaltenleiste am Handy.
+
+## Berichte (v1.36)
+- `index.php?view=reports`: Kennzahlen, erstellt/erledigt pro Woche (12 Wochen), Durchlaufzeit,
+  Auslastung pro Person. „Erledigt“ = letzter Wechsel in eine Spalte mit `is_done = 1`
+  (aus `ticket_events`).
+
+## PWA und Push (v1.31, v1.37)
+- `manifest.webmanifest`, `sw.js` (Offline-Seite, Asset-Cache, Push-Anzeige), `offline.html`, `assets/icons/`.
+- `inc/push.php`: Web Push nach RFC 8291 (aes128gcm) + VAPID (RFC 8292) ohne Bibliothek.
+  VAPID-Schlüssel in `kanban-data/vapid.json` (0600, wird beim ersten Aufruf erzeugt).
+- Tabelle `push_subscriptions`; API `push.key`, `push.subscribe`, `push.unsubscribe`, `push.test`,
+  `push.selftest` (nur System-Admin, verschlüsselt ohne zu senden).
+- Nur bekannte Push-Dienste werden angeschrieben (`push_endpoint_allowed()`), kein SSRF.
+- Jede `notification_add()` schickt zusätzlich Push an die Geräte des Empfängers.
+- Kryptografie am 08.12. gegen Node geprüft (Entschlüsselung + Signatur ok).
+
+## Oberfläche
+- Schriftstufen `--fs-xs` … `--fs-2xl` oben in `assets/style.css`.
+- Themes: Nacht, Loden, Fuchs, Bordeaux, Mitternacht, Kohle, Hell.
+- Aufgabenfenster: Aktionen im Kopf (⋯-Menü), Eigenschaftsliste rechts, Reiter unten.
