@@ -1892,6 +1892,57 @@ function api_handle(string $action, array $input, array $user): void
             json_out(['ok' => true]);
             break;
 
+        case 'push.key':
+            json_out(['ok' => true, 'key' => push_vapid()['public']]);
+            break;
+
+        case 'push.subscribe':
+            $endpoint = (string)($input['endpoint'] ?? '');
+            $keys = is_array($input['keys'] ?? null) ? $input['keys'] : [];
+            $p256dh = (string)($keys['p256dh'] ?? '');
+            $auth = (string)($keys['auth'] ?? '');
+            if (!push_endpoint_allowed($endpoint) || strlen($endpoint) > 1000) {
+                throw new InvalidArgumentException('Dieser Push-Dienst wird nicht unterstützt.');
+            }
+            if (strlen(push_b64u_decode($p256dh)) !== 65 || strlen(push_b64u_decode($auth)) !== 16) {
+                throw new InvalidArgumentException('Ungültige Geräteschlüssel.');
+            }
+            $st = db()->prepare('INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth, user_agent, created_at) VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth, user_agent = excluded.user_agent');
+            $st->execute([(int)$user['id'], $endpoint, $p256dh, $auth, mb_substr((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 200), date('Y-m-d H:i:s')]);
+            json_out(['ok' => true]);
+            break;
+
+        case 'push.unsubscribe':
+            $st = db()->prepare('DELETE FROM push_subscriptions WHERE endpoint = ? AND user_id = ?');
+            $st->execute([(string)($input['endpoint'] ?? ''), (int)$user['id']]);
+            json_out(['ok' => true]);
+            break;
+
+        case 'push.test':
+            $codes = push_notify_user((int)$user['id'], 'Kanban', 'Test: Push-Benachrichtigungen funktionieren auf diesem Gerät.', 'index.php?view=profile', 'push-test');
+            if (!$codes) {
+                throw new InvalidArgumentException('Auf keinem Gerät eingeschaltet.');
+            }
+            $sent = count(array_filter($codes, function ($code) { return $code >= 200 && $code < 300; }));
+            json_out(['ok' => $sent > 0, 'sent' => $sent, 'codes' => $codes, 'error' => $sent > 0 ? null : 'Der Push-Dienst hat abgelehnt (Code ' . implode(', ', $codes) . ').']);
+            break;
+
+        case 'push.selftest':
+            // Nur für System-Admins: verschlüsselt ohne zu senden, zum Prüfen der Kryptografie
+            api_require_admin($user);
+            $body = push_encrypt((string)($input['message'] ?? 'Hallo'), (string)($input['p256dh'] ?? ''), (string)($input['auth'] ?? ''));
+            json_out([
+                'ok' => true,
+                'body' => push_b64u_encode($body),
+                'jwt' => push_vapid_jwt('https://fcm.googleapis.com/fcm/send/test'),
+                'key' => push_vapid()['public'],
+                'php' => PHP_VERSION,
+                'curl' => function_exists('curl_init'),
+                'openssl' => OPENSSL_VERSION_TEXT,
+            ]);
+            break;
+
         case 'notify.test':
             $email = trim((string)($user['email'] ?? ''));
             if (!notify_email_valid($email)) {

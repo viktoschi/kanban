@@ -37,6 +37,17 @@
     </form>
   </section>
 
+  <section class="card-panel push-panel" id="pushPanel">
+    <h2>Push-Benachrichtigungen</h2>
+    <p class="muted" id="pushStatus">Wird geprüft …</p>
+    <div class="profile-actions">
+      <button type="button" class="btn primary" id="pushEnable" hidden>Auf diesem Gerät einschalten</button>
+      <button type="button" class="btn ghost" id="pushDisable" hidden>Auf diesem Gerät ausschalten</button>
+      <button type="button" class="btn ghost" id="pushTest" hidden>Test senden</button>
+    </div>
+    <p class="hint">Gilt pro Gerät und Browser. Am iPhone erst das Kanban über „Teilen → Zum Home-Bildschirm“ installieren und dann in der App einschalten.</p>
+  </section>
+
   <section class="card-panel">
     <h2>Passwort ändern</h2>
     <form method="post" action="index.php?view=profile" class="stack">

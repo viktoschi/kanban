@@ -3581,6 +3581,87 @@
     });
   }
 
+  /* ---------------- Push-Benachrichtigungen (Profil) ---------------- */
+  (function initPush() {
+    const panel = $('#pushPanel');
+    if (!panel) return;
+    const status = $('#pushStatus');
+    const btnOn = $('#pushEnable');
+    const btnOff = $('#pushDisable');
+    const btnTest = $('#pushTest');
+    const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    const standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    function keyBytes(b64u) {
+      const b64 = b64u.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((b64u.length + 3) % 4);
+      const raw = atob(b64);
+      const out = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+      return out;
+    }
+    function show(text, on) {
+      status.textContent = text;
+      btnOn.hidden = on !== false;
+      btnOff.hidden = on !== true;
+      btnTest.hidden = on !== true;
+    }
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+      show(isIOS && !standalone
+        ? 'Am iPhone gehen Push-Nachrichten nur in der installierten App: im Safari-Menü „Teilen → Zum Home-Bildschirm“, dann hier einschalten.'
+        : 'Dieser Browser unterstützt keine Push-Benachrichtigungen.', null);
+      return;
+    }
+    async function refresh() {
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.getSubscription();
+      if (Notification.permission === 'denied') {
+        show('Benachrichtigungen sind für diese Seite im Browser blockiert. Erlaube sie in den Website-Einstellungen.', null);
+      } else if (sub) {
+        show('Eingeschaltet: Dieses Gerät bekommt Benachrichtigungen.', true);
+      } else {
+        show('Ausgeschaltet auf diesem Gerät.', false);
+      }
+    }
+    btnOn.addEventListener('click', async function () {
+      btnOn.disabled = true;
+      try {
+        const permission = await Notification.requestPermission();
+        if (permission !== 'granted') { await refresh(); return; }
+        const reg = await navigator.serviceWorker.ready;
+        const key = (await api('push.key', {})).key;
+        const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) });
+        await api('push.subscribe', sub.toJSON());
+        toast('Push-Benachrichtigungen eingeschaltet');
+      } catch (err) {
+        toast(err.message || 'Einschalten fehlgeschlagen', 'error');
+      } finally {
+        btnOn.disabled = false;
+        refresh();
+      }
+    });
+    btnOff.addEventListener('click', async function () {
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.getSubscription();
+      if (sub) {
+        try { await api('push.unsubscribe', { endpoint: sub.endpoint }); } catch (e) { /* ignore */ }
+        await sub.unsubscribe();
+      }
+      toast('Push-Benachrichtigungen ausgeschaltet');
+      refresh();
+    });
+    btnTest.addEventListener('click', async function () {
+      btnTest.disabled = true;
+      try {
+        const result = await api('push.test', {});
+        toast(result.sent + ' Testnachricht(en) gesendet');
+      } catch (err) {
+        toast(err.message, 'error');
+      } finally {
+        btnTest.disabled = false;
+      }
+    });
+    refresh();
+  })();
+
   /* ---------------- App (PWA): Service Worker ---------------- */
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').catch(function () { /* ohne SW läuft alles normal */ });

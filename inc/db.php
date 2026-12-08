@@ -293,6 +293,17 @@ SQL);
     ensure_column($pdo, 'projects', 'created_by', 'INTEGER REFERENCES users(id) ON DELETE SET NULL');
     // Archiv: archivierte Aufgaben bleiben erhalten, erscheinen aber nur auf der Archivseite
     ensure_column($pdo, 'comments', 'edited_at', 'TEXT');
+    $pdo->exec('CREATE TABLE IF NOT EXISTS push_subscriptions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        endpoint TEXT NOT NULL UNIQUE,
+        p256dh TEXT NOT NULL,
+        auth TEXT NOT NULL,
+        user_agent TEXT,
+        created_at TEXT NOT NULL,
+        last_ok_at TEXT
+    )');
+    $pdo->exec('CREATE INDEX IF NOT EXISTS idx_push_user ON push_subscriptions(user_id)');
     ensure_column($pdo, 'tickets', 'archived_at', 'TEXT');
     ensure_column($pdo, 'tickets', 'archived_by', 'INTEGER REFERENCES users(id) ON DELETE SET NULL');
     $pdo->exec('CREATE INDEX IF NOT EXISTS idx_tickets_archived ON tickets(project_id, archived_at)');

@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/markdown.php';
+require_once __DIR__ . '/push.php';
 
 function h($value): string
 {
@@ -1119,6 +1120,14 @@ function notification_add(int $userId, ?int $ticketId, ?int $actorId, string $ki
     }
     $st = db()->prepare('INSERT INTO notifications (user_id, ticket_id, actor_id, kind, text, is_read, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)');
     $st->execute([$userId, $ticketId, $actorId, $kind, $text, date('Y-m-d H:i:s')]);
+    // Push an die Geräte des Empfängers (Fehler dürfen nichts anderes aufhalten)
+    try {
+        $noteId = (int)db()->lastInsertId();
+        $pushUrl = $ticketId !== null ? 'index.php?view=board&ticket=' . $ticketId . '&note=' . $noteId : 'index.php?view=notifications';
+        push_notify_user($userId, 'Kanban', $text, $pushUrl, 'note-' . ($ticketId ?? $noteId));
+    } catch (Throwable $e) {
+        // still: E-Mail und Briefkasten funktionieren weiter
+    }
 }
 
 function notifications_unread_count(int $userId): int
