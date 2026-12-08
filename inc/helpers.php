@@ -191,7 +191,7 @@ function projects_all(): array
     }
     $viewer = current_user();
     $sql = 'SELECT p.*,
-            (SELECT COUNT(*) FROM tickets t WHERE t.project_id = p.id) AS ticket_count,
+            (SELECT COUNT(*) FROM tickets t WHERE t.project_id = p.id AND t.archived_at IS NULL) AS ticket_count,
             (SELECT COUNT(*) FROM buckets b WHERE b.project_id = p.id) AS bucket_count,
             (SELECT COUNT(*) FROM board_filters f WHERE f.project_id = p.id) AS filter_count,
             (SELECT COUNT(*) FROM saved_searches s WHERE s.project_id = p.id) AS search_count,
@@ -630,9 +630,9 @@ function get_buckets(): array
     $projectId = current_project_id();
     $st = db()->prepare('SELECT b.*,
             (SELECT COUNT(DISTINCT t.assignee_id) FROM tickets t
-                WHERE t.bucket_id = b.id AND t.assignee_id IS NOT NULL AND t.is_epic = 0) AS assignee_count,
+                WHERE t.bucket_id = b.id AND t.assignee_id IS NOT NULL AND t.is_epic = 0 AND t.archived_at IS NULL) AS assignee_count,
             (SELECT COUNT(*) FROM tickets t
-                WHERE t.bucket_id = b.id AND t.is_epic = 0) AS task_count
+                WHERE t.bucket_id = b.id AND t.is_epic = 0 AND t.archived_at IS NULL) AS task_count
         FROM buckets b WHERE b.project_id = ? ORDER BY b.position, b.id');
     $st->execute([$projectId]);
     return $st->fetchAll();
@@ -642,7 +642,7 @@ function board_filter_context(int $userId): array
 {
     $projectId = current_project_id();
     $epics = [];
-    $st = db()->prepare('SELECT id, title FROM tickets WHERE is_epic = 1 AND project_id = ? ORDER BY title COLLATE NOCASE');
+    $st = db()->prepare('SELECT id, title FROM tickets WHERE is_epic = 1 AND project_id = ? AND archived_at IS NULL ORDER BY title COLLATE NOCASE');
     $st->execute([$projectId]);
     foreach ($st->fetchAll() as $row) {
         $epics[] = ['id' => (int)$row['id'], 'title' => (string)$row['title']];
@@ -708,7 +708,7 @@ function labels_all(): array
 {
     $st = db()->prepare('SELECT l.*, (SELECT COUNT(*) FROM ticket_labels tl
             JOIN tickets t ON t.id = tl.ticket_id
-            WHERE tl.label_id = l.id AND t.project_id = l.project_id) AS usage_count
+            WHERE tl.label_id = l.id AND t.project_id = l.project_id AND t.archived_at IS NULL) AS usage_count
         FROM labels l WHERE l.project_id = ? ORDER BY l.name COLLATE NOCASE');
     $st->execute([current_project_id()]);
     return $st->fetchAll();
@@ -737,7 +737,7 @@ function ticket_children(int $epicId): array
         FROM tickets t
         JOIN buckets b ON b.id = t.bucket_id
         LEFT JOIN users u ON u.id = t.assignee_id
-        WHERE t.epic_id = ? AND t.project_id = ?
+        WHERE t.epic_id = ? AND t.project_id = ? AND t.archived_at IS NULL
         ORDER BY b.position, t.position, t.id');
     $st->execute([$epicId, current_project_id()]);
     return $st->fetchAll();
@@ -756,7 +756,7 @@ function ticket_dependencies(int $ticketId): array
         JOIN tickets t ON t.id = %s
         JOIN buckets b ON b.id = t.bucket_id
         LEFT JOIN users u ON u.id = t.assignee_id
-        WHERE %s = ? AND t.project_id = ?
+        WHERE %s = ? AND t.project_id = ? AND t.archived_at IS NULL
         ORDER BY b.position, t.position, t.id';
 
     $st = db()->prepare(sprintf($base, 'd.depends_on_id', 'd.ticket_id'));
@@ -800,7 +800,7 @@ function open_blockers(int $ticketId): int
     $st = db()->prepare('SELECT COUNT(*) FROM ticket_dependencies d
         JOIN tickets t ON t.id = d.depends_on_id
         JOIN buckets b ON b.id = t.bucket_id
-        WHERE d.ticket_id = ? AND b.is_done = 0');
+        WHERE d.ticket_id = ? AND b.is_done = 0 AND t.archived_at IS NULL');
     $st->execute([$ticketId]);
     return (int)$st->fetchColumn();
 }
@@ -1075,6 +1075,10 @@ function ticket_event_text(array $e): string
             return 'Bewertung: ' . $new;
         case 'sketch_add':
             return 'Zeichnung erstellt: ' . $new;
+        case 'archived':
+            return $noun . ' archiviert';
+        case 'restored':
+            return $noun . ' aus dem Archiv geholt';
     }
     return 'Änderung';
 }

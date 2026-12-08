@@ -373,7 +373,7 @@ function api_handle(string $action, array $input, array $user): void
             $taskCounts = [];
             $st = db()->prepare('SELECT t.bucket_id, COUNT(*) AS cnt FROM tickets t
                 JOIN buckets b ON b.id = t.bucket_id
-                WHERE t.is_epic = 0 AND b.project_id = ?
+                WHERE t.is_epic = 0 AND t.archived_at IS NULL AND b.project_id = ?
                 GROUP BY t.bucket_id');
             $st->execute([current_project_id()]);
             foreach ($st->fetchAll() as $countRow) {
@@ -400,7 +400,7 @@ function api_handle(string $action, array $input, array $user): void
             }
 
             $epics = [];
-            $st = db()->prepare('SELECT id, title FROM tickets WHERE is_epic = 1 AND project_id = ? AND id <> ? ORDER BY title COLLATE NOCASE');
+            $st = db()->prepare('SELECT id, title FROM tickets WHERE is_epic = 1 AND project_id = ? AND archived_at IS NULL AND id <> ? ORDER BY title COLLATE NOCASE');
             $st->execute([current_project_id(), $id]);
             foreach ($st->fetchAll() as $row) {
                 $epics[] = ['id' => (int)$row['id'], 'title' => $row['title']];
@@ -449,7 +449,7 @@ function api_handle(string $action, array $input, array $user): void
             $st = db()->prepare('SELECT t.id, t.title, t.is_epic, t.epic_id, t.bucket_id,
                     b.name AS bucket_name, b.color AS bucket_color, b.is_done
                 FROM tickets t JOIN buckets b ON b.id = t.bucket_id
-                WHERE t.project_id = ?
+                WHERE t.project_id = ? AND t.archived_at IS NULL
                 ORDER BY t.id');
             $st->execute([current_project_id()]);
             foreach ($st->fetchAll() as $row) {
@@ -485,6 +485,7 @@ function api_handle(string $action, array $input, array $user): void
                     'is_epic' => (int)$ticket['is_epic'],
                     'issue_type' => (string)($ticket['issue_type'] ?? 'task'),
                     'type_label' => issue_type_label($ticket),
+                    'archived_at' => $ticket['archived_at'] ?? null,
                     'epic_id' => $ticket['epic_id'] !== null ? (int)$ticket['epic_id'] : null,
                     'epic_title' => $ticket['epic_title'],
                     'watching' => is_watching($id, (int)$user['id']),
@@ -1127,6 +1128,42 @@ function api_handle(string $action, array $input, array $user): void
                 remove_watcher($id, (int)$user['id']);
             }
             json_out(['ok' => true, 'watching' => $watch]);
+            break;
+
+        case 'ticket.archive':
+        case 'ticket.restore':
+            $id = api_int($input, 'id');
+            $archiveTicket = api_ticket($id);
+            $archive = $action === 'ticket.archive';
+            $now = date('Y-m-d H:i:s');
+            if ($archive) {
+                $st = db()->prepare('UPDATE tickets SET archived_at = ?, archived_by = ?, updated_at = ? WHERE id = ? AND archived_at IS NULL');
+                $st->execute([$now, (int)$user['id'], $now, $id]);
+            } else {
+                $st = db()->prepare('UPDATE tickets SET archived_at = NULL, archived_by = NULL, updated_at = ? WHERE id = ?');
+                $st->execute([$now, $id]);
+            }
+            if ($st->rowCount() > 0) {
+                ticket_event_log($id, (int)$user['id'], $archive ? 'archived' : 'restored');
+            }
+            json_out(['ok' => true, 'archived' => $archive]);
+            break;
+
+        case 'bulk.archive':
+            $ids = bulk_ticket_ids($input);
+            $placeholders = implode(',', array_fill(0, count($ids), '?'));
+            $now = date('Y-m-d H:i:s');
+            $st = db()->prepare('SELECT id FROM tickets WHERE archived_at IS NULL AND id IN (' . $placeholders . ')');
+            $st->execute($ids);
+            $toArchive = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+            if ($toArchive) {
+                $upd = db()->prepare('UPDATE tickets SET archived_at = ?, archived_by = ?, updated_at = ? WHERE id = ?');
+                foreach ($toArchive as $archiveId) {
+                    $upd->execute([$now, (int)$user['id'], $now, $archiveId]);
+                    ticket_event_log($archiveId, (int)$user['id'], 'archived');
+                }
+            }
+            json_out(['ok' => true, 'archived' => count($toArchive)]);
             break;
 
         case 'ticket.delete':

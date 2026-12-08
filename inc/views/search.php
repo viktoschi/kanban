@@ -441,9 +441,7 @@ $exportBase = 'index.php?' . http_build_query($exportParams);
 <div class="bulk-bar" id="bulkBar" hidden>
   <span class="bulk-count"><strong id="bulkCount">0</strong> ausgewählt</span>
   <button type="button" class="btn small primary" id="bulkEditOpen"><?= icon('dots') ?> Bearbeiten</button>
-  <?php if (is_project_admin($user, current_project_id())): ?>
-    <button type="button" class="btn small danger ghost" id="bulkDeleteOpen"><?= icon('trash') ?> Löschen</button>
-  <?php endif; ?>
+  <button type="button" class="btn small ghost" id="bulkDeleteOpen"><?= icon('archive') ?> Archivieren</button>
   <button type="button" class="icon-btn" id="bulkClear" title="Auswahl aufheben"><?= icon('x') ?></button>
 </div>
 

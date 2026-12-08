@@ -10,6 +10,7 @@
   const palette = ['#6264a7', '#0f6cbd', '#107c10', '#d13438', '#ca5010', '#8764b8', '#038387', '#e3008c', '#605e5c', '#c19c00'];
 
   const ICON = {
+    archive: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/></svg>',
     dots: '<svg class="icon" viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>',
     attach: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m20 11.5-8.2 8.2a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/></svg>',
     x: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg>',
@@ -1049,7 +1050,10 @@
             '<button type="button" class="icon-btn" id="ticketMore" title="Weitere Aktionen" aria-haspopup="true" aria-expanded="false">' + ICON.dots + '</button>' +
             '<div class="tk-more-menu" id="ticketMoreMenu" hidden>' +
               '<a href="index.php?view=poker">Im Poker bewerten</a>' +
-              '<button type="button" class="danger-text" id="deleteTicket">' + ICON.trash + (isEpic ? 'Epic löschen' : noun + ' löschen') + '</button>' +
+              (t.archived_at
+                ? '<button type="button" id="restoreTicket">' + ICON.archive + 'Aus dem Archiv holen</button>' +
+                  '<button type="button" class="danger-text" id="deleteTicket">' + ICON.trash + 'Endgültig löschen</button>'
+                : '<button type="button" id="archiveTicket">' + ICON.archive + (isEpic ? 'Epic archivieren' : noun + ' archivieren') + '</button>') +
             '</div>' +
           '</div>' +
           '<button type="button" class="icon-btn" data-close title="Schließen">' + ICON.x + '</button>' +
@@ -1057,6 +1061,7 @@
       '</header>' +
       '<div class="ticket-grid">' +
         '<div class="ticket-main">' +
+          (t.archived_at ? '<div class="tk-archived">' + ICON.archive + '<span>Archiviert am ' + esc(fmtDateTime(t.archived_at)) + ' – nicht auf dem Board.</span><button type="button" class="btn small" id="restoreTicketBanner">Zurückholen</button></div>' : '') +
           '<input id="tTitle" class="ticket-title" maxlength="200" value="' + esc(t.title) + '" aria-label="Titel">' +
           '<input id="tDesc" class="tk-short" maxlength="1000" value="' + esc(t.description) + '" placeholder="Kurzbeschreibung für die Karte …" aria-label="Kurzbeschreibung" title="Steht auf der Karte im Board. Speichert sich beim Verlassen des Felds.">' +
           '<section class="tk-block">' +
@@ -1611,11 +1616,34 @@
       }
     });
 
-    $('#deleteTicket').addEventListener('click', async function () {
-      const question = isEpic ? 'Epic löschen?' : 'Aufgabe löschen?';
+    const setArchived = async function (archive) {
+      try {
+        await api(archive ? 'ticket.archive' : 'ticket.restore', { id: t.id });
+        toast(archive ? 'Archiviert – zu finden unter „Archiv“.' : 'Wieder auf dem Board.');
+        dirtyTicket = true;
+        if (archive) {
+          $('#ticketDialog').close();
+        } else {
+          await reloadTicket(t.id);
+          dirtyTicket = true;
+        }
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    };
+    const archiveBtn = $('#archiveTicket');
+    if (archiveBtn) archiveBtn.addEventListener('click', function () { setArchived(true); });
+    ['#restoreTicket', '#restoreTicketBanner'].forEach(function (sel) {
+      const btn = $(sel);
+      if (btn) btn.addEventListener('click', function () { setArchived(false); });
+    });
+
+    const deleteBtn = $('#deleteTicket');
+    if (deleteBtn) deleteBtn.addEventListener('click', async function () {
+      const question = isEpic ? 'Epic endgültig löschen?' : 'Aufgabe endgültig löschen?';
       const text = isEpic
-        ? 'Das Epic wird entfernt. Die Aufgaben bleiben erhalten und verlieren nur die Epic-Zuordnung.'
-        : 'Die Aufgabe mit Checkliste und Kommentaren wird entfernt.';
+        ? 'Das Epic wird endgültig entfernt. Die Aufgaben bleiben erhalten und verlieren nur die Epic-Zuordnung. Das kann nicht rückgängig gemacht werden.'
+        : 'Die Aufgabe mit Checkliste, Kommentaren und Dateien wird endgültig entfernt. Das kann nicht rückgängig gemacht werden.';
       if (!(await askConfirm(question, text, isEpic ? 'Epic löschen' : 'Aufgabe löschen'))) return;
       try {
         await api('ticket.delete', { id: t.id });
@@ -2693,6 +2721,36 @@
       return;
     }
 
+    const archiveRestore = event.target.closest('[data-archive-restore]');
+    if (archiveRestore) {
+      archiveRestore.disabled = true;
+      try {
+        await api('ticket.restore', { id: Number(archiveRestore.dataset.archiveRestore) });
+        const row = archiveRestore.closest('.archive-row');
+        if (row) row.remove();
+        toast('Wieder auf dem Board.');
+      } catch (err) {
+        archiveRestore.disabled = false;
+        toast(err.message, 'error');
+      }
+      return;
+    }
+    const archivePurge = event.target.closest('[data-archive-purge]');
+    if (archivePurge) {
+      if (!(await askConfirm('Endgültig löschen?', 'Die Aufgabe mit Checkliste, Kommentaren und Dateien wird endgültig entfernt. Das kann nicht rückgängig gemacht werden.', 'Endgültig löschen'))) return;
+      archivePurge.disabled = true;
+      try {
+        await api('ticket.delete', { id: Number(archivePurge.dataset.archivePurge) });
+        const row = archivePurge.closest('.archive-row');
+        if (row) row.remove();
+        toast('Endgültig gelöscht.');
+      } catch (err) {
+        archivePurge.disabled = false;
+        toast(err.message, 'error');
+      }
+      return;
+    }
+
     const epicOpen = event.target.closest('[data-epic-open]');
     if (epicOpen) {
       event.preventDefault();
@@ -3763,15 +3821,15 @@
         const ids = selectedIds();
         if (!ids.length) return;
         const proceed = await askConfirm(
-          'Aufgaben löschen',
-          ids.length + ' Aufgaben wirklich endgültig löschen?',
-          'Löschen'
+          'Aufgaben archivieren',
+          ids.length + ' Aufgaben ins Archiv verschieben? Unter „Archiv“ lassen sie sich zurückholen.',
+          'Archivieren'
         );
         if (!proceed) return;
         bulkDeleteOpen.disabled = true;
         try {
-          const result = await api('bulk.delete', { ids: ids });
-          toast(result.deleted + ' Aufgaben gelöscht');
+          const result = await api('bulk.archive', { ids: ids });
+          toast(result.archived + ' Aufgaben archiviert');
           window.setTimeout(function () { window.location.reload(); }, 500);
         } catch (err) {
           toast(err.message, 'error');

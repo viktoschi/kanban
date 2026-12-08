@@ -493,7 +493,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 if ($view === 'login' || $view === 'setup' || $view === 'register') {
     redirect('index.php');
 }
-if (!in_array($view, ['home', 'board', 'projects', 'calendar', 'poker', 'users', 'profile', 'tags', 'relations', 'notifications', 'search', 'searches', 'settings', '2fa_recovery'], true)) {
+if (!in_array($view, ['home', 'board', 'projects', 'calendar', 'poker', 'users', 'profile', 'tags', 'relations', 'notifications', 'search', 'searches', 'settings', '2fa_recovery', 'archive'], true)) {
     $view = 'board';
 }
 if ($view === 'users' && !is_admin($user)) {
@@ -542,7 +542,7 @@ if ($view === 'home') {
             COALESCE(SUM(CASE WHEN t.id IS NOT NULL AND b.is_done = 0 AND t.assignee_id = ? THEN 1 ELSE 0 END), 0) AS mine_open,
             EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = p.id AND pm.user_id = ?) AS is_member
         FROM projects p
-        LEFT JOIN tickets t ON t.project_id = p.id
+        LEFT JOIN tickets t ON t.project_id = p.id AND t.archived_at IS NULL
         LEFT JOIN buckets b ON b.id = t.bucket_id
         WHERE ? = 1 OR EXISTS (SELECT 1 FROM project_members pv WHERE pv.project_id = p.id AND pv.user_id = ?)
         GROUP BY p.id
@@ -572,7 +572,7 @@ if ($view === 'home') {
         JOIN projects p ON p.id = t.project_id
         JOIN project_members pm ON pm.project_id = t.project_id AND pm.user_id = ?
         LEFT JOIN users u ON u.id = t.assignee_id
-        WHERE b.is_done = 0
+        WHERE b.is_done = 0 AND t.archived_at IS NULL
           AND (t.start_date IS NOT NULL AND t.start_date <> \'\' OR t.due_date IS NOT NULL AND t.due_date <> \'\')
           AND COALESCE(NULLIF(t.start_date, \'\'), t.due_date) <= ?
           AND COALESCE(NULLIF(t.due_date, \'\'), t.start_date) >= ?
@@ -605,8 +605,8 @@ if ($view === 'home') {
         FROM tickets t
         JOIN buckets b ON b.id = t.bucket_id
         JOIN projects p ON p.id = t.project_id
-        WHERE t.assignee_id = ?
-           OR EXISTS (SELECT 1 FROM ticket_watchers w WHERE w.ticket_id = t.id AND w.user_id = ?)
+        WHERE t.archived_at IS NULL AND (t.assignee_id = ?
+           OR EXISTS (SELECT 1 FROM ticket_watchers w WHERE w.ticket_id = t.id AND w.user_id = ?))
         ORDER BY b.is_done ASC,
             CASE WHEN t.due_date IS NULL OR t.due_date = \'\' THEN 1 ELSE 0 END,
             t.due_date ASC, t.id DESC
@@ -688,8 +688,8 @@ if ($view === 'board') {
             (SELECT COUNT(*) FROM sketches sk WHERE sk.ticket_id = t.id) AS sketch_count,
             (SELECT sk.id FROM sketches sk WHERE sk.ticket_id = t.id AND sk.png IS NOT NULL ORDER BY sk.updated_at DESC, sk.id DESC LIMIT 1) AS sketch_id,
             (SELECT sk.png FROM sketches sk WHERE sk.ticket_id = t.id AND sk.png IS NOT NULL ORDER BY sk.updated_at DESC, sk.id DESC LIMIT 1) AS sketch_png,
-            (SELECT COUNT(*) FROM tickets c WHERE c.epic_id = t.id) AS child_count,
-            (SELECT COUNT(*) FROM tickets c JOIN buckets cb ON cb.id = c.bucket_id WHERE c.epic_id = t.id AND cb.is_done = 1) AS child_done,
+            (SELECT COUNT(*) FROM tickets c WHERE c.epic_id = t.id AND c.archived_at IS NULL) AS child_count,
+            (SELECT COUNT(*) FROM tickets c JOIN buckets cb ON cb.id = c.bucket_id WHERE c.epic_id = t.id AND c.archived_at IS NULL AND cb.is_done = 1) AS child_done,
             (SELECT COUNT(*) FROM ticket_dependencies d JOIN tickets dt ON dt.id = d.depends_on_id JOIN buckets db ON db.id = dt.bucket_id WHERE d.ticket_id = t.id AND dt.project_id = t.project_id AND db.is_done = 0) AS blockers_open,
             (SELECT COUNT(*) FROM ticket_dependencies d WHERE d.ticket_id = t.id AND EXISTS (SELECT 1 FROM tickets dt WHERE dt.id = d.depends_on_id AND dt.project_id = t.project_id)) AS dep_out,
             (SELECT COUNT(*) FROM ticket_dependencies d WHERE d.depends_on_id = t.id AND EXISTS (SELECT 1 FROM tickets st WHERE st.id = d.ticket_id AND st.project_id = t.project_id)) AS dep_in,
@@ -712,6 +712,7 @@ if ($view === 'board') {
     $params = [];
     $where[] = 't.project_id = ?';
     $params[] = current_project_id();
+    $where[] = 't.archived_at IS NULL';
     if ($q !== '') {
         $where[] = '(t.title LIKE ? OR t.description LIKE ? OR t.summary LIKE ?)';
         $params[] = '%' . $q . '%';
@@ -778,7 +779,7 @@ if ($view === 'board') {
 
 if ($view === 'tags') {
     $tags = labels_all();
-    $st = db()->prepare('SELECT COUNT(*) FROM tickets t WHERE t.project_id = ? AND NOT EXISTS (SELECT 1 FROM ticket_labels tl WHERE tl.ticket_id = t.id)');
+    $st = db()->prepare('SELECT COUNT(*) FROM tickets t WHERE t.project_id = ? AND t.archived_at IS NULL AND NOT EXISTS (SELECT 1 FROM ticket_labels tl WHERE tl.ticket_id = t.id)');
     $st->execute([current_project_id()]);
     $unlabeledCount = (int)$st->fetchColumn();
 }
@@ -791,7 +792,7 @@ if ($view === 'relations') {
         FROM tickets t
         JOIN buckets b ON b.id = t.bucket_id
         LEFT JOIN users u ON u.id = t.assignee_id
-        WHERE t.project_id = ?
+        WHERE t.project_id = ? AND t.archived_at IS NULL
         ORDER BY t.id');
     $st->execute([$projectId]);
     $relationRows = $st->fetchAll();
@@ -823,7 +824,8 @@ if ($view === 'relations') {
     $relationEdges = [];
     $st = db()->prepare('SELECT d.id, d.ticket_id, d.depends_on_id FROM ticket_dependencies d
         JOIN tickets t ON t.id = d.ticket_id
-        WHERE t.project_id = ?
+        JOIN tickets dt ON dt.id = d.depends_on_id
+        WHERE t.project_id = ? AND t.archived_at IS NULL AND dt.archived_at IS NULL
         ORDER BY d.id');
     $st->execute([$projectId]);
     foreach ($st->fetchAll() as $row) {
@@ -834,7 +836,7 @@ if ($view === 'relations') {
             'type' => 'dependency',
         ];
     }
-    $st = db()->prepare('SELECT id, epic_id FROM tickets WHERE epic_id IS NOT NULL AND project_id = ? ORDER BY id');
+    $st = db()->prepare('SELECT id, epic_id FROM tickets WHERE epic_id IS NOT NULL AND project_id = ? AND archived_at IS NULL ORDER BY id');
     $st->execute([$projectId]);
     foreach ($st->fetchAll() as $row) {
         $relationEdges[] = [
@@ -873,7 +875,7 @@ if ($view === 'calendar') {
         FROM tickets t
         JOIN buckets b ON b.id = t.bucket_id
         LEFT JOIN users u ON u.id = t.assignee_id
-        WHERE t.project_id = ?
+        WHERE t.project_id = ? AND t.archived_at IS NULL
           AND (t.start_date IS NOT NULL AND t.start_date <> \'\' OR t.due_date IS NOT NULL AND t.due_date <> \'\')
           AND COALESCE(NULLIF(t.start_date, \'\'), t.due_date) <= ?
           AND COALESCE(NULLIF(t.due_date, \'\'), t.start_date) >= ?
@@ -903,7 +905,7 @@ if ($view === 'calendar') {
     $dueSql = 'SELECT t.id, t.project_id, t.title, t.due_date, t.assignee_id, b.color AS bucket_color, b.name AS bucket_name
         FROM tickets t
         JOIN buckets b ON b.id = t.bucket_id
-        WHERE t.project_id = ? AND t.due_date IS NOT NULL AND t.due_date <> \'\' AND t.due_date >= ? AND t.due_date <= ?
+        WHERE t.project_id = ? AND t.archived_at IS NULL AND t.due_date IS NOT NULL AND t.due_date <> \'\' AND t.due_date >= ? AND t.due_date <= ?
         ORDER BY t.due_date, t.id';
 
     $st = db()->prepare($dueSql);
@@ -985,6 +987,20 @@ if ($view === 'poker') {
     });
 }
 
+$archiveRows = [];
+if ($view === 'archive') {
+    $st = db()->prepare('SELECT t.id, t.project_id, t.title, t.is_epic, t.issue_type, t.archived_at, t.created_by,
+            b.name AS bucket_name, b.color AS bucket_color,
+            u.display_name AS archived_by_name
+        FROM tickets t
+        JOIN buckets b ON b.id = t.bucket_id
+        LEFT JOIN users u ON u.id = t.archived_by
+        WHERE t.project_id = ? AND t.archived_at IS NOT NULL
+        ORDER BY t.archived_at DESC, t.id DESC');
+    $st->execute([current_project_id()]);
+    $archiveRows = $st->fetchAll();
+}
+
 if ($view === 'notifications') {
     $st = db()->prepare('SELECT n.*, t.title AS ticket_title, t.is_epic, t.project_id, p.short_code AS project_code,
             u.display_name AS actor_name, u.color AS actor_color
@@ -1064,7 +1080,7 @@ if ($view === 'search') {
     $searchBuckets = get_buckets();
     $searchLabels = labels_all();
     $searchEpics = [];
-    $st = db()->prepare('SELECT id, title FROM tickets WHERE is_epic = 1 AND project_id = ? ORDER BY title COLLATE NOCASE');
+    $st = db()->prepare('SELECT id, title FROM tickets WHERE is_epic = 1 AND project_id = ? AND archived_at IS NULL ORDER BY title COLLATE NOCASE');
     $st->execute([current_project_id()]);
     $searchEpics = $st->fetchAll();
     $searchContext = [
@@ -1182,7 +1198,7 @@ if ($view === 'search') {
         ? ($jqlError === '' ? trim($jql) : '')
         : search_filters_to_jql($searchFilters, $searchContext);
 
-    $searchBuilt['where'] = 't.project_id = ? AND (' . $searchBuilt['where'] . ')';
+    $searchBuilt['where'] = 't.project_id = ? AND t.archived_at IS NULL AND (' . $searchBuilt['where'] . ')';
     array_unshift($searchBuilt['params'], current_project_id());
 
     $searchPage = max(1, (int)($_GET['page'] ?? 1));
@@ -1307,7 +1323,7 @@ if ($view === 'search') {
     }
 }
 
-$titles = ['home' => 'Übersicht', 'board' => 'Board', 'projects' => 'Projekte', 'search' => 'Suche', 'searches' => 'Gespeicherte Suchen', 'calendar' => 'Kalender', 'tags' => 'Tags', 'relations' => 'Beziehungen', 'notifications' => 'Benachrichtigungen', 'poker' => 'Poker', 'users' => 'Benutzer', 'profile' => 'Profil', 'settings' => 'Projekt-Einstellungen', '2fa_recovery' => 'Wiederherstellungscodes'];
+$titles = ['home' => 'Übersicht', 'board' => 'Board', 'projects' => 'Projekte', 'search' => 'Suche', 'searches' => 'Gespeicherte Suchen', 'calendar' => 'Kalender', 'tags' => 'Tags', 'relations' => 'Beziehungen', 'notifications' => 'Benachrichtigungen', 'poker' => 'Poker', 'users' => 'Benutzer', 'profile' => 'Profil', 'settings' => 'Projekt-Einstellungen', '2fa_recovery' => 'Wiederherstellungscodes', 'archive' => 'Archiv'];
 
 layout_top($titles[$view], $view, $user);
 require __DIR__ . '/inc/views/' . $view . '.php';

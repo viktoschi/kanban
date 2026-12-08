@@ -109,7 +109,7 @@ $sql = 'SELECT t.id, t.project_id, t.title, t.description, t.start_date, t.due_d
     JOIN buckets b ON b.id = t.bucket_id
     JOIN projects p ON p.id = t.project_id
     LEFT JOIN users u ON u.id = t.assignee_id
-    WHERE (t.start_date IS NOT NULL AND t.start_date <> \'\' OR t.due_date IS NOT NULL AND t.due_date <> \'\')';
+    WHERE t.archived_at IS NULL AND (t.start_date IS NOT NULL AND t.start_date <> \'\' OR t.due_date IS NOT NULL AND t.due_date <> \'\')';
 $params = [];
 if (!is_admin($owner)) {
     // Nur Projekte, in denen der Besitzer des Links Mitglied ist

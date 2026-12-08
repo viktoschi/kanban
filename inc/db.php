@@ -291,6 +291,10 @@ SQL);
     // Projektrechte: Rolle je Mitglied (admin/member), Ersteller des Projekts
     ensure_column($pdo, 'project_members', 'role', "TEXT NOT NULL DEFAULT 'member'");
     ensure_column($pdo, 'projects', 'created_by', 'INTEGER REFERENCES users(id) ON DELETE SET NULL');
+    // Archiv: archivierte Aufgaben bleiben erhalten, erscheinen aber nur auf der Archivseite
+    ensure_column($pdo, 'tickets', 'archived_at', 'TEXT');
+    ensure_column($pdo, 'tickets', 'archived_by', 'INTEGER REFERENCES users(id) ON DELETE SET NULL');
+    $pdo->exec('CREATE INDEX IF NOT EXISTS idx_tickets_archived ON tickets(project_id, archived_at)');
 
     $schemaVersion = (int)$pdo->query('PRAGMA user_version')->fetchColumn();
     if ($schemaVersion < 1) {

@@ -2389,3 +2389,22 @@ html[data-theme="light"] .type-icon.type-story { color: #17803a; }
 .twofa-qr { display: flex; justify-content: center; margin: 8px auto 14px; padding: 10px; width: fit-content; max-width: 100%; border-radius: 12px; background: #ffffff; }
 .twofa-qr[hidden] { display: none; }
 .twofa-qr svg { display: block; width: 220px; height: 220px; max-width: 100%; height: auto; }
+
+/* ---------- Archiv (08.12.2026) ---------- */
+.archive-list { display: flex; flex-direction: column; gap: 0; padding: 0; }
+.archive-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.archive-row:last-child { border-bottom: 0; }
+.archive-main { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.archive-key { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }
+.archive-title { color: var(--ink); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.archive-title:hover { color: var(--brand-strong); }
+.archive-meta { grid-column: 1; font-size: var(--fs-sm); }
+.archive-actions { grid-column: 2; grid-row: 1 / span 2; display: flex; gap: 6px; }
+.tk-archived { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); color: var(--ink); }
+.tk-archived .icon { width: 18px; height: 18px; flex: none; color: var(--brand-strong); }
+.tk-archived span { flex: 1; }
+.tk-more-menu .icon { flex: none; }
+@media (max-width: 760px) {
+  .archive-row { grid-template-columns: minmax(0, 1fr); }
+  .archive-actions { grid-column: 1; grid-row: auto; }
+}
