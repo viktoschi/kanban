@@ -2313,6 +2313,9 @@
       }
     }
 
+    const sourceList = card.parentNode;
+    const fromLane = sourceList && sourceList.dataset ? sourceList.dataset.lane || '' : '';
+    const toLane = list.dataset.lane || '';
     if (beforeId !== null) {
       const target = list.querySelector('.card[data-id="' + beforeId + '"]');
       if (target) list.insertBefore(card, target);
@@ -2324,22 +2327,38 @@
     list.querySelectorAll('.empty-col').forEach(function (el) { el.remove(); });
     clearDropStyles();
 
-    $$('.cards').forEach(function (el) {
-      const col = el.closest('.column');
-      if (!col) return;
-      const count = el.querySelectorAll('.card').length;
+    $$('.column').forEach(function (col) {
+      const count = col.querySelectorAll('.card').length;
       const badge = col.querySelector('.column-head .count');
       if (badge) badge.textContent = String(count);
-      if (count === 0 && !el.querySelector('.empty-col')) {
-        el.insertAdjacentHTML('beforeend', '<p class="empty-col">Keine Aufgaben</p>');
-      }
+      $$('.cards', col).forEach(function (el) {
+        if (!el.dataset.lane && el.querySelectorAll('.card').length === 0 && !el.querySelector('.empty-col')) {
+          el.insertAdjacentHTML('beforeend', '<p class="empty-col">Keine Aufgaben</p>');
+        }
+      });
+      $$('.lane', col).forEach(function (lane) {
+        const laneCount = lane.querySelector('.lane-count');
+        if (laneCount) laneCount.textContent = String(lane.querySelectorAll('.card').length);
+      });
       updateColumnWip(col);
-      const pill = document.querySelector('.column-jump-pill[data-bucket="' + el.dataset.cards + '"] .column-jump-count');
+      const pill = document.querySelector('.column-jump-pill[data-bucket="' + col.dataset.bucket + '"] .column-jump-count');
       if (pill) pill.textContent = String(count);
     });
+    alignLanes();
 
     try {
       await api('ticket.move', { id: Number(card.dataset.id), bucket_id: bucketId, before_id: beforeId });
+      if (toLane && fromLane && toLane !== fromLane && !card.classList.contains('card-epic')) {
+        const laneId = Number(toLane.split(':')[1]) || null;
+        if (toLane.charAt(0) === 'u') {
+          await api('ticket.update', { id: Number(card.dataset.id), assignee_id: laneId });
+          toast(laneId ? 'Bearbeiter geändert.' : 'Bearbeiter entfernt.');
+        } else {
+          await api('epic.assign', { ticket_id: Number(card.dataset.id), epic_id: laneId });
+          toast(laneId ? 'Epic geändert.' : 'Aus dem Epic genommen.');
+        }
+        window.setTimeout(function () { window.location.reload(); }, 600);
+      }
     } catch (err) {
       toast(err.message, 'error');
       window.setTimeout(function () { window.location.reload(); }, 400);
@@ -3566,6 +3585,75 @@
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').catch(function () { /* ohne SW läuft alles normal */ });
   }
+
+  /* ---------------- Swimlanes: gleiche Zeilenhöhe über alle Spalten ---------------- */
+  function alignLanes() {
+    const board = $('#board');
+    if (!board || !board.classList.contains('has-lanes')) return;
+    const lanes = $$('.lane', board);
+    lanes.forEach(function (lane) { lane.style.minHeight = ''; });
+    if (window.innerWidth <= 760) return;
+    const heights = {};
+    lanes.forEach(function (lane) {
+      const key = lane.dataset.laneKey;
+      heights[key] = Math.max(heights[key] || 0, lane.offsetHeight);
+    });
+    lanes.forEach(function (lane) { lane.style.minHeight = heights[lane.dataset.laneKey] + 'px'; });
+  }
+  alignLanes();
+  window.addEventListener('resize', alignLanes);
+  window.addEventListener('load', alignLanes);
+
+  /* ---------------- Tastenkürzel ---------------- */
+  (function initShortcuts() {
+    let pendingG = 0;
+    const go = { b: 'index.php?view=board', s: 'index.php?view=search', k: 'index.php?view=calendar&v=2', u: 'index.php?view=home', a: 'index.php?view=archive', r: 'index.php?view=reports' };
+    function showHelp() {
+      let dlg = $('#shortcutHelp');
+      if (!dlg) {
+        dlg = document.createElement('dialog');
+        dlg.id = 'shortcutHelp';
+        dlg.className = 'dialog small';
+        dlg.innerHTML = '<div class="dialog-form"><header class="dlg-head"><h2>Tastenkürzel</h2><button type="button" class="icon-btn" data-close title="Schließen">' + ICON.x + '</button></header>' +
+          '<div class="dialog-body"><table class="shortcut-table"><tbody>' +
+          [['c', 'Neue Aufgabe'], ['/', 'Suchen'], ['g dann b', 'Board'], ['g dann s', 'Suche'], ['g dann k', 'Kalender'], ['g dann u', 'Übersicht'], ['g dann r', 'Berichte'], ['g dann a', 'Archiv'], ['m', 'Kommentar schreiben (in einer Aufgabe)'], ['Esc', 'Fenster schließen'], ['?', 'Diese Hilfe']]
+            .map(function (row) { return '<tr><td><kbd>' + row[0].split(' dann ').join('</kbd> dann <kbd>') + '</kbd></td><td>' + row[1] + '</td></tr>'; }).join('') +
+          '</tbody></table></div></div>';
+        document.body.appendChild(dlg);
+      }
+      if (!dlg.open) dlg.showModal();
+    }
+    document.addEventListener('keydown', function (event) {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const el = event.target;
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+      const key = event.key;
+      const ticketOpen = $('#ticketDialog') && $('#ticketDialog').open;
+      if (pendingG && Date.now() - pendingG < 1200 && go[key]) {
+        event.preventDefault();
+        pendingG = 0;
+        window.location.href = go[key];
+        return;
+      }
+      pendingG = 0;
+      if (key === 'g') { pendingG = Date.now(); return; }
+      if (key === '?') { event.preventDefault(); showHelp(); return; }
+      if (key === 'm' && ticketOpen) {
+        const area = document.querySelector('#commentForm textarea');
+        const tab = document.querySelector('[data-tk-tab="comments"]');
+        if (tab) tab.click();
+        if (area) { event.preventDefault(); area.focus(); area.scrollIntoView({ block: 'center' }); }
+        return;
+      }
+      if (document.querySelector('dialog[open]')) return;
+      if (key === 'c') { event.preventDefault(); openCreateTicket({}); return; }
+      if (key === '/') {
+        event.preventDefault();
+        const box = document.querySelector('.searchbox input, #searchQ, input[name="q"]');
+        if (box) box.focus(); else window.location.href = 'index.php?view=search';
+      }
+    });
+  })();
 
   /* ---------------- Handy: „Mehr“-Menü und Spaltenleiste ---------------- */
 

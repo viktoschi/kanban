@@ -16,6 +16,41 @@ foreach ($boardFilters as $boardFilter) {
         $activeFilterNames[] = $boardFilter['name'];
     }
 }
+// Swimlanes: Gruppierung merkt sich die Sitzung
+if (isset($_GET['lanes'])) {
+    $_SESSION['board_lanes'] = in_array($_GET['lanes'], ['assignee', 'epic'], true) ? $_GET['lanes'] : '';
+}
+$laneMode = (string)($_SESSION['board_lanes'] ?? '');
+$lanes = [];
+if ($laneMode !== '') {
+    foreach ($ticketsByBucket as $laneList) {
+        foreach ($laneList as $laneRow) {
+            if ($laneMode === 'assignee') {
+                $laneKey = 'u:' . (int)($laneRow['assignee_id'] ?? 0);
+                $laneName = $laneRow['assignee_id'] ? (string)$laneRow['assignee_name'] : 'Niemand';
+                $laneSort = !$laneRow['assignee_id'] ? '2' : ((int)$laneRow['assignee_id'] === (int)$user['id'] ? '0' : '1' . mb_strtolower($laneName));
+            } else {
+                $laneEpicId = (int)$laneRow['is_epic'] === 1 ? (int)$laneRow['id'] : (int)($laneRow['epic_id'] ?? 0);
+                $laneKey = 'e:' . $laneEpicId;
+                $laneName = $laneEpicId === 0 ? 'Ohne Epic' : ((int)$laneRow['is_epic'] === 1 ? (string)$laneRow['title'] : (string)($laneRow['epic_title'] ?? 'Epic'));
+                $laneSort = $laneEpicId === 0 ? '2' : '1' . mb_strtolower($laneName);
+            }
+            if (!isset($lanes[$laneKey])) {
+                $lanes[$laneKey] = ['key' => $laneKey, 'name' => $laneName, 'sort' => $laneSort, 'count' => 0];
+            }
+            $lanes[$laneKey]['count']++;
+        }
+    }
+    uasort($lanes, function ($a, $b) { return strcmp($a['sort'], $b['sort']); });
+}
+$laneOf = function (array $row) use ($laneMode): string {
+    if ($laneMode === 'assignee') {
+        return 'u:' . (int)($row['assignee_id'] ?? 0);
+    }
+    $epicId = (int)$row['is_epic'] === 1 ? (int)$row['id'] : (int)($row['epic_id'] ?? 0);
+    return 'e:' . $epicId;
+};
+
 $filterBaseParams = $_GET;
 unset($filterBaseParams['f'], $filterBaseParams['mine']);
 $filterBase = 'index.php?' . http_build_query($filterBaseParams);
@@ -62,6 +97,14 @@ $filterToggleUrl = function (int $filterId) use ($filterBase, $activeFilterIds):
     <span class="chip label-filter" style="--c:<?= h($activeLabel['color']) ?>"><span class="label-dot"></span><?= h($activeLabel['name']) ?><a class="chip-x" href="<?= h($clearUrl) ?>" title="Labelfilter entfernen">&times;</a></span>
   <?php endif; ?>
   </div>
+  <label class="lane-select" title="Board in Zeilen gruppieren">
+    <?= icon('board') ?>
+    <select onchange="location.href='index.php?view=board&amp;lanes=' + this.value" aria-label="Gruppieren">
+      <option value="" <?= $laneMode === '' ? 'selected' : '' ?>>Keine Zeilen</option>
+      <option value="assignee" <?= $laneMode === 'assignee' ? 'selected' : '' ?>>Zeilen: Bearbeiter</option>
+      <option value="epic" <?= $laneMode === 'epic' ? 'selected' : '' ?>>Zeilen: Epic</option>
+    </select>
+  </label>
   <span class="spacer"></span>
 </div>
 
@@ -73,7 +116,7 @@ $filterToggleUrl = function (int $filterId) use ($filterBase, $activeFilterIds):
   <p class="muted search-note"><?= $total ?> Treffer<?= $q !== '' ? ' für „' . h($q) . '“' : '' ?><?= $activeLabel ? ' mit Label „' . h($activeLabel['name']) . '“' : '' ?><?= $activeFilterNames ? ' · Filter: ' . h(implode(', ', $activeFilterNames)) : '' ?></p>
 <?php endif; ?>
 
-<div class="board" id="board">
+<div class="board<?= $laneMode !== '' ? ' has-lanes' : '' ?>" id="board" data-lane-mode="<?= h($laneMode) ?>">
   <?php foreach ($buckets as $bucket): ?>
     <?php $list = $ticketsByBucket[(int)$bucket['id']] ?? []; ?>
     <?php
@@ -103,6 +146,7 @@ $filterToggleUrl = function (int $filterId) use ($filterBase, $activeFilterIds):
           </div>
         <?php endif; ?>
       </header>
+      <?php if ($laneMode === ''): ?>
       <div class="cards" data-cards="<?= (int)$bucket['id'] ?>">
         <?php foreach ($list as $t): ?>
           <?php include __DIR__ . '/_card.php'; ?>
@@ -111,6 +155,22 @@ $filterToggleUrl = function (int $filterId) use ($filterBase, $activeFilterIds):
           <p class="empty-col">Keine Aufgaben</p>
         <?php endif; ?>
       </div>
+      <?php else: ?>
+        <?php foreach ($lanes as $lane): ?>
+          <?php $laneCards = array_filter($list, function ($row) use ($laneOf, $lane) { return $laneOf($row) === $lane['key']; }); ?>
+          <div class="lane" data-lane-key="<?= h($lane['key']) ?>">
+            <div class="lane-head"><span><?= h($lane['name']) ?></span><span class="lane-count"><?= count($laneCards) ?></span></div>
+            <div class="cards lane-cards" data-cards="<?= (int)$bucket['id'] ?>" data-lane="<?= h($lane['key']) ?>">
+              <?php foreach ($laneCards as $t): ?>
+                <?php include __DIR__ . '/_card.php'; ?>
+              <?php endforeach; ?>
+            </div>
+          </div>
+        <?php endforeach; ?>
+        <?php if (!$lanes): ?>
+          <div class="cards" data-cards="<?= (int)$bucket['id'] ?>"><p class="empty-col">Keine Aufgaben</p></div>
+        <?php endif; ?>
+      <?php endif; ?>
       <button type="button" class="add-card" data-action="new-ticket" data-bucket="<?= (int)$bucket['id'] ?>"><?= icon('plus') ?><span>Aufgabe</span></button>
     </section>
   <?php endforeach; ?>

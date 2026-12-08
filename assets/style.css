@@ -2417,3 +2417,22 @@ html[data-theme="light"] .type-icon.type-story { color: #17803a; }
 .comment-edit-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 6px; }
 .comment-edit-area[hidden], .comment-edit-actions[hidden], .comment-text[hidden] { display: none; }
 .md img.md-img { display: block; max-width: 100%; max-height: 360px; margin: 6px 0; border-radius: 8px; border: 1px solid var(--line); }
+
+/* ---------- Swimlanes und Tastenkürzel (08.12.2026) ---------- */
+.lane-select { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.lane-select .icon { width: 16px; height: 16px; }
+.lane-select select { padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font: inherit; font-size: var(--fs-sm); }
+.lane { border-top: 1px dashed var(--line); padding-top: 6px; margin-top: 6px; }
+.lane:first-of-type { border-top: 0; margin-top: 0; }
+.lane-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 2px 6px 4px; color: var(--muted); font-size: var(--fs-sm); font-weight: 600; }
+.lane-head span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lane-count { flex: none; padding: 0 7px; border-radius: 999px; background: var(--panel); font-weight: 500; }
+.lane-cards { min-height: 34px; border-radius: 8px; }
+.shortcut-table { width: 100%; border-collapse: collapse; }
+.shortcut-table td { padding: 6px 4px; border-bottom: 1px solid var(--line); }
+.shortcut-table td:first-child { white-space: nowrap; color: var(--muted); }
+kbd { display: inline-block; min-width: 22px; padding: 1px 6px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; background: var(--panel-2); color: var(--ink); font: inherit; font-size: var(--fs-sm); text-align: center; }
+@media (max-width: 760px) {
+  .lane-select { width: 100%; }
+  .lane-select select { flex: 1; }
+}
