@@ -53,6 +53,9 @@ damit ein anderer Agent weiß, wo was liegt. Hochladen: `python D:\ai\claude\wer
 - Schriftstufen `--fs-xs` … `--fs-2xl` oben in `assets/style.css`.
 - Themes: Nacht, Loden, Fuchs, Bordeaux, Mitternacht, Kohle, Hell.
 - Aufgabenfenster: Aktionen im Kopf (⋯-Menü), Eigenschaftsliste rechts, Reiter unten.
+- Karten (v1.45.2): leichte Fläche mit feiner Oberkante, 12 px Radius, Hover hebt sie 1 px an;
+  Labels als getönte Pillen mit farbiger Schrift statt voller Farbfläche; Spaltenkopf mit zarter Linie
+  in der Spaltenfarbe.
 
 ## Härtung (v1.38)
 - **CSP** in `inc/config.php` (`csp_send()`, `csp_nonce()`); Inline-Skripte tragen `nonce="<?= h(csp_nonce()) ?>"`,
@@ -87,8 +90,9 @@ damit ein anderer Agent weiß, wo was liegt. Hochladen: `python D:\ai\claude\wer
   Schlüssel `kanban-data/secret.key` (0600, NICHT in Backups). Schema 14 stellt Altwerte mit Gegenprobe um.
   Nach Wiederherstellung auf neuem Server ohne Schlüssel: 2FA je Konto zurücksetzen (Admin-Reset oder bin/reset-2fa.php).
 
-## Swimlanes und Personenauswahl (v1.43–1.45)
-- Zeilen einklappbar (Klick auf Zeilenkopf, `localStorage` „kanban-lanes-collapsed“), deutlich abgegrenzt.
+## Swimlanes und Personenauswahl (v1.43-1.45)
+- Zeilen einklappbar (Klick auf Zeilenkopf, `localStorage` "kanban-lanes-collapsed"); ab v1.45.2 mit Farbkante
+  und Trennlinie statt Kasten, damit die Karten im Vordergrund bleiben.
 - **Eigene Zeilen per JQL:** Tabelle `board_lanes` (project_id, name, jql, position); API `lane.save`
   (`jql_b64`), `lane.delete`, `lane.move`. Board-Modus `?lanes=jql`: jede Karte in die erste passende Zeile
   (`jql_matching_ids()`), sonst „Sonstige“ (`j:0`). Ziehen zwischen JQL-Zeilen ändert nur die Spalte.

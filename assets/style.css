@@ -338,7 +338,7 @@ html[data-theme="light"] .avatar.empty { background: #d7dae0; color: #6b7280; }
   border-radius: 12px; padding: 8px;
   --bucket: #8a8886;
 }
-.column-head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 6px; }
+.column-head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px; border-bottom: 1px solid color-mix(in srgb, var(--bucket) 22%, var(--line)); }
 .bucket-dot {
   width: 10px; height: 10px; border-radius: 50%; background: var(--bucket);
   box-shadow: 0 0 0 3px rgba(255, 255, 255, .05); flex: none;
@@ -376,12 +376,25 @@ html[data-theme="light"] .avatar.empty { background: #d7dae0; color: #6b7280; }
 .cards.drop-target { background: var(--accent-soft); outline: 2px dashed var(--drop-line); }
 
 .card {
-  background: var(--card); border: 1px solid var(--line); border-radius: 10px;
-  padding: 10px 11px; box-shadow: var(--shadow-sm); cursor: pointer;
-  transition: border-color .12s, box-shadow .12s;
+  background: var(--card); border: 1px solid color-mix(in srgb, var(--line) 82%, var(--ink) 9%);
+  border-radius: 12px; padding: 11px 11px 10px; cursor: pointer;
+  box-shadow: var(--shadow-sm), 0 8px 20px -16px rgba(0, 0, 0, .85);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, .032), rgba(255, 255, 255, 0) 46%);
+  transition: border-color .12s, box-shadow .12s, transform .12s;
 }
-.card:hover { border-color: #454c59; box-shadow: 0 3px 10px rgba(0, 0, 0, .3); }
-html[data-theme="light"] .card:hover { border-color: #c9ccd4; box-shadow: 0 2px 6px rgba(16, 24, 40, .08); }
+.card:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--brand) 42%, var(--line));
+  box-shadow: 0 3px 8px rgba(0, 0, 0, .35), 0 14px 28px -18px rgba(0, 0, 0, .9);
+}
+html[data-theme="light"] .card {
+  border-color: #e0e3e9; background-image: none;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .05), 0 6px 14px -10px rgba(16, 24, 40, .25);
+}
+html[data-theme="light"] .card:hover {
+  border-color: color-mix(in srgb, var(--brand) 35%, #d5d8df);
+  box-shadow: 0 2px 5px rgba(16, 24, 40, .07), 0 10px 22px -16px rgba(16, 24, 40, .3);
+}
 .card.dragging { opacity: .45; }
 .card.drop-before { box-shadow: 0 -3px 0 0 var(--brand); }
 .card-head { display: flex; gap: 7px; align-items: flex-start; }
@@ -885,10 +898,9 @@ html[data-theme="light"] .score-low { background: #fdecec; color: #d13438; }
 .searchbox { height: 32px; min-width: 240px; padding: 0 8px; }
 .board { gap: 10px; }
 .column { width: 290px; padding: 6px; }
-.column-head { padding: 6px 6px 4px; gap: 7px; }
+.column-head { padding: 6px 6px 7px; gap: 7px; }
 .column-head h2 { font-size: var(--fs-md); }
 .cards { gap: 6px; padding: 1px; }
-.card { padding: 8px 9px; border-radius: 8px; }
 .card-head h3 { font-size: var(--fs-md); }
 .card-desc { font-size: var(--fs-sm); margin-top: 4px; }
 .card-meta { margin-top: 6px; gap: 8px; font-size: var(--fs-sm); }
@@ -941,7 +953,7 @@ html[data-theme="light"] .score-low { background: #fdecec; color: #d13438; }
 .auth-card { padding: 24px; }
 
 /* ---------- Epics, Labels, Abhängigkeiten ---------- */
-.card.card-epic { border-color: rgba(180, 142, 240, .4); background: linear-gradient(180deg, var(--epic-soft), transparent 46%), var(--card); }
+.card.card-epic { border-color: color-mix(in srgb, var(--epic) 34%, var(--line)); background: linear-gradient(180deg, var(--epic-soft), transparent 52%), var(--card); }
 .epic-badge {
   display: inline-flex; align-items: center; justify-content: center;
   flex: none; color: var(--epic); padding: 0; background: none;
@@ -962,8 +974,15 @@ html[data-theme="light"] .score-low { background: #fdecec; color: #d13438; }
 .card-labels { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 .label-chip {
   display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  background: var(--c); color: #fff; border-radius: 999px;
-  padding: 1px 7px; font-size: var(--fs-xs); font-weight: 700; line-height: 1.55;
+  background: color-mix(in srgb, var(--c) 24%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c) 40%, transparent);
+  color: color-mix(in srgb, var(--c) 52%, var(--ink));
+  border-radius: 999px; padding: 1px 8px;
+  font-size: var(--fs-xs); font-weight: 600; line-height: 1.5;
+}
+html[data-theme="light"] .label-chip {
+  background: color-mix(in srgb, var(--c) 14%, #fff);
+  border-color: color-mix(in srgb, var(--c) 32%, #fff);
 }
 .label-more { align-self: center; font-size: var(--fs-xs); color: var(--muted); }
 .card-links {
@@ -2522,19 +2541,23 @@ button.lane-head:hover { background: var(--hover); color: var(--ink); }
 .user-picker-item .avatar { background: var(--accent-soft); color: var(--brand-strong); }
 .user-picker-more { padding: 6px 8px; color: var(--muted); font-size: var(--fs-sm); }
 
-/* ---------- Swimlanes deutlicher abgrenzen (08.12.2026) ---------- */
+/* ---------- Swimlanes abgrenzen, ohne Kästen (08.12.2026) ---------- */
 .has-lanes .lane {
-  margin-top: 10px; padding: 0 4px 6px; border: 1px solid var(--line); border-left: 3px solid var(--brand);
-  border-radius: 10px; background: color-mix(in srgb, var(--panel) 70%, transparent);
+  margin-top: 12px; padding: 0;
+  border: 0; border-top: 1px solid var(--line); border-radius: 0;
+  background: none;
 }
-.has-lanes .lane:first-of-type { margin-top: 4px; }
-.has-lanes .lane:nth-of-type(even) { background: color-mix(in srgb, var(--panel-2) 85%, transparent); border-left-color: var(--brand-strong); }
+.has-lanes .lane:first-of-type { margin-top: 6px; border-top: 0; }
 .has-lanes .lane .lane-head {
-  margin: 0 -4px 6px; padding: 7px 10px; border-radius: 8px 8px 0 0;
-  background: var(--panel-2); border-bottom: 1px solid var(--line); color: var(--ink);
+  margin: 0 0 7px; padding: 7px 6px 6px 10px;
+  border: 0; border-radius: 0;
+  background: none; color: var(--ink);
+  box-shadow: inset 3px 0 0 var(--brand);
 }
-.has-lanes .lane.collapsed .lane-head { margin-bottom: 0; border-bottom: 0; border-radius: 8px; }
-.has-lanes .lane.collapsed { padding-bottom: 0; }
+.has-lanes .lane:nth-of-type(even) .lane-head { box-shadow: inset 3px 0 0 var(--brand-strong); }
+.has-lanes .lane .lane-head:hover { background: var(--hover); }
+.has-lanes .lane.collapsed .lane-head { margin-bottom: 0; }
+.lane-count { background: var(--hover); }
 
 .user-picker-list { max-height: 320px; overflow-y: auto; }
 .user-picker-showall { display: block; width: 100%; border: 0; background: none; text-align: left; cursor: pointer; color: var(--brand-strong); font: inherit; font-size: var(--fs-sm); font-weight: 600; }
