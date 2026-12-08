@@ -145,11 +145,27 @@ function push_encrypt(string $payload, string $p256dhB64u, string $authB64u): st
 /** Nur bekannte Push-Dienste anschreiben (kein Weiterleiten an beliebige Adressen). */
 function push_endpoint_allowed(string $endpoint): bool
 {
-    $parts = parse_url($endpoint);
-    if (!$parts || ($parts['scheme'] ?? '') !== 'https' || empty($parts['host'])) {
-        return false;
+    $host = null;
+    if (class_exists('Uri\\Rfc3986\\Uri')) {
+        // PHP 8.5+: standardkonformer URL-Parser statt parse_url()
+        try {
+            $uri = \Uri\Rfc3986\Uri::parse($endpoint);
+            if ($uri === null || strtolower((string)$uri->getScheme()) !== 'https' || (string)$uri->getHost() === ''
+                || $uri->getUserInfo() !== null || $uri->getPort() !== null) {
+                return false;
+            }
+            $host = strtolower((string)$uri->getHost());
+        } catch (Throwable $e) {
+            $host = null;
+        }
     }
-    $host = strtolower($parts['host']);
+    if ($host === null) {
+        $parts = parse_url($endpoint);
+        if (!$parts || ($parts['scheme'] ?? '') !== 'https' || empty($parts['host']) || isset($parts['user']) || isset($parts['port'])) {
+            return false;
+        }
+        $host = strtolower($parts['host']);
+    }
     if (in_array($host, PUSH_HOSTS, true)) {
         return true;
     }
@@ -189,6 +205,18 @@ function push_send(array $sub, array $message): int
         return preg_match('/\s(\d{3})\s?/', $statusLine, $m) ? (int)$m[1] : 0;
     }
     $ch = curl_init((string)$sub['endpoint']);
+    if (function_exists('curl_share_init_persistent')) {
+        // PHP 8.5+: DNS- und TLS-Sitzungen zu den Push-Diensten über Anfragen hinweg wiederverwenden
+        static $share = null;
+        try {
+            if ($share === null) {
+                $share = curl_share_init_persistent([CURL_LOCK_DATA_DNS, CURL_LOCK_DATA_SSL_SESSION, CURL_LOCK_DATA_CONNECT]);
+            }
+            curl_setopt($ch, CURLOPT_SHARE, $share);
+        } catch (Throwable $e) {
+            $share = false; // ohne Teilen weiter
+        }
+    }
     curl_setopt_array($ch, [
         CURLOPT_POST => true,
         CURLOPT_POSTFIELDS => $body,

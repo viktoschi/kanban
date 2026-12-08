@@ -1940,6 +1940,16 @@ function api_handle(string $action, array $input, array $user): void
                 'php' => PHP_VERSION,
                 'curl' => function_exists('curl_init'),
                 'openssl' => OPENSSL_VERSION_TEXT,
+                'uri_parser' => class_exists('Uri\\Rfc3986\\Uri'),
+                'curl_share' => function_exists('curl_share_init_persistent'),
+                'endpoint_checks' => [
+                    'fcm' => push_endpoint_allowed('https://fcm.googleapis.com/fcm/send/abc'),
+                    'apple' => push_endpoint_allowed('https://web.push.apple.com/QGx'),
+                    'http' => push_endpoint_allowed('http://fcm.googleapis.com/x'),
+                    'fremd' => push_endpoint_allowed('https://evil.example/x'),
+                    'userinfo' => push_endpoint_allowed('https://fcm.googleapis.com@evil.example/x'),
+                    'port' => push_endpoint_allowed('https://fcm.googleapis.com:8443/x'),
+                ],
             ]);
             break;
 
