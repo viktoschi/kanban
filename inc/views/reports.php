@@ -41,7 +41,11 @@ foreach ($report['people'] as $p) {
 <section class="card-panel report-panel">
   <h2>Durchlaufzeit</h2>
   <p class="muted">Vom Anlegen bis „erledigt“, <?= (int)$report['lead_count'] ?> erledigte Aufgaben.</p>
-  <div class="report-chart" data-report-bars='<?= h(json_encode($report['lead_bins'], JSON_UNESCAPED_UNICODE)) ?>'></div>
+  <?php if ((int)$report['lead_count'] === 0): ?>
+    <p class="muted">Sobald Aufgaben erledigt sind, erscheint hier die Verteilung.</p>
+  <?php else: ?>
+    <div class="report-chart" data-report-bars='<?= h(json_encode($report['lead_bins'], JSON_UNESCAPED_UNICODE)) ?>'></div>
+  <?php endif; ?>
 </section>
 
 <section class="card-panel report-panel">
