@@ -53,3 +53,19 @@ damit ein anderer Agent weiß, wo was liegt. Hochladen: `python D:\ai\claude\wer
 - Schriftstufen `--fs-xs` … `--fs-2xl` oben in `assets/style.css`.
 - Themes: Nacht, Loden, Fuchs, Bordeaux, Mitternacht, Kohle, Hell.
 - Aufgabenfenster: Aktionen im Kopf (⋯-Menü), Eigenschaftsliste rechts, Reiter unten.
+
+## Härtung (v1.38)
+- **CSP** in `inc/config.php` (`csp_send()`, `csp_nonce()`); Inline-Skripte tragen `nonce="<?= h(csp_nonce()) ?>"`,
+  Inline-Ereignisse sind durch `data-autosubmit`, `data-lanes-select`, `data-confirm` ersetzt (Listener in app.js).
+  `draw.php` ruft `csp_send(true)` (wasm, esm.sh-Schriften, libraries.excalidraw.com).
+  Schalter `CSP_ENFORCE`: erst `false` (Report-Only), nach Prüfung aller Seiten `true`.
+  Neue Inline-Skripte immer mit Nonce, keine `on…=`-Attribute mehr.
+- **Sitzung:** 4 Stunden ohne Aktivität (`SESSION_IDLE_SECONDS`), danach Abmeldung mit Hinweis auf der Anmeldeseite.
+  Sitzungsdateien in `kanban-data/sessions` (0700) statt im gemeinsamen /tmp, `session.use_strict_mode=1`.
+- **PHP 8.5+ genutzt (mit Rückfall):** `Uri\Rfc3986\Uri` für die Push-Adressprüfung, `curl_share_init_persistent()` für Push.
+
+## Zweites Backup (außerhalb des Servers)
+- `D:\ai\claude\werkzeuge\kanban_backup_holen.py` holt täglich das neueste `kanban-data/backups/*.sqlite`,
+  gleicht `kanban-data/files` ab (lokal nie löschen) und sichert `vapid.json`; prüft `integrity_check` und zählt.
+- Ablage `D:\ai\claude\kanban_backups` (Protokoll `backup.log`), Kopien > 90 Tage werden entfernt, die letzten 14 bleiben.
+- Windows-Aufgabe „Kanban-Backup holen“, täglich 12:00, holt verpasste Läufe nach.
