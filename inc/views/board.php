@@ -159,7 +159,7 @@ $filterToggleUrl = function (int $filterId) use ($filterBase, $activeFilterIds):
         <?php foreach ($lanes as $lane): ?>
           <?php $laneCards = array_filter($list, function ($row) use ($laneOf, $lane) { return $laneOf($row) === $lane['key']; }); ?>
           <div class="lane" data-lane-key="<?= h($lane['key']) ?>">
-            <div class="lane-head"><span><?= h($lane['name']) ?></span><span class="lane-count"><?= count($laneCards) ?></span></div>
+            <button type="button" class="lane-head" data-lane-toggle="<?= h($lane['key']) ?>" aria-expanded="true" title="Zeile ein- oder ausklappen"><span class="lane-chevron" aria-hidden="true">▾</span><span class="lane-name"><?= h($lane['name']) ?></span><span class="lane-count"><?= count($laneCards) ?></span></button>
             <div class="cards lane-cards" data-cards="<?= (int)$bucket['id'] ?>" data-lane="<?= h($lane['key']) ?>">
               <?php foreach ($laneCards as $t): ?>
                 <?php include __DIR__ . '/_card.php'; ?>

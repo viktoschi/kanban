@@ -3773,6 +3773,31 @@
     });
   })();
 
+  /* ---------------- Swimlanes: einklappen (gemerkt im Browser) ---------------- */
+  const LANE_STORE = 'kanban-lanes-collapsed';
+  function collapsedLanes() {
+    try { return JSON.parse(localStorage.getItem(LANE_STORE) || '[]'); } catch (e) { return []; }
+  }
+  function applyLaneCollapse() {
+    const closed = collapsedLanes();
+    $$('.lane').forEach(function (lane) {
+      const isClosed = closed.indexOf(lane.dataset.laneKey) !== -1;
+      lane.classList.toggle('collapsed', isClosed);
+      const head = lane.querySelector('.lane-head');
+      if (head) head.setAttribute('aria-expanded', isClosed ? 'false' : 'true');
+    });
+  }
+  document.addEventListener('click', function (event) {
+    const head = event.target.closest('[data-lane-toggle]');
+    if (!head) return;
+    const key = head.dataset.laneToggle;
+    let closed = collapsedLanes();
+    closed = closed.indexOf(key) !== -1 ? closed.filter(function (k) { return k !== key; }) : closed.concat([key]);
+    try { localStorage.setItem(LANE_STORE, JSON.stringify(closed)); } catch (e) { /* ignore */ }
+    applyLaneCollapse();
+    alignLanes();
+  });
+
   /* ---------------- Swimlanes: gleiche Zeilenhöhe über alle Spalten ---------------- */
   function alignLanes() {
     const board = $('#board');
@@ -3787,6 +3812,7 @@
     });
     lanes.forEach(function (lane) { lane.style.minHeight = heights[lane.dataset.laneKey] + 'px'; });
   }
+  applyLaneCollapse();
   alignLanes();
   window.addEventListener('resize', alignLanes);
   window.addEventListener('load', alignLanes);
@@ -4023,6 +4049,7 @@
         board.scrollLeft = scrollX;
         window.scrollTo(0, scrollY);
         buildColumnJump();
+        applyLaneCollapse();
         alignLanes();
         highlightTerms(board);
         const note = doc.querySelector('.search-note');
