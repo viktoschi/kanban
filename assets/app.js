@@ -24,7 +24,8 @@
     sun: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
     eye: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>',
     link: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1.2 1.2"/><path d="M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1.2-1.2"/></svg>',
-    crown: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 8 4.5 4L12 5l4.5 7L21 8l-1.8 10H4.8L3 8Z"/></svg>'
+    crown: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 8 4.5 4L12 5l4.5 7L21 8l-1.8 10H4.8L3 8Z"/></svg>',
+    toTask: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="11" height="14" rx="2"/><path d="M14 4h6v6"/><path d="m20 4-9 9"/></svg>'
   };
 
   const $ = function (selector, root) { return (root || document).querySelector(selector); };
@@ -770,13 +771,14 @@
     }, 3600);
   }
 
-  function askConfirm(title, text, label) {
+  function askConfirm(title, text, label, tone) {
     return new Promise(function (resolve) {
       const dialog = $('#confirmDialog');
       if (!dialog) { resolve(window.confirm(text)); return; }
       $('#confirmTitle').textContent = title;
       $('#confirmText').textContent = text;
       const yes = $('#confirmYes');
+      yes.className = 'btn ' + (tone === 'primary' ? 'primary' : 'danger');
       yes.textContent = label || 'Löschen';
       dialog.returnValue = '';
       const onClose = function () {
@@ -832,6 +834,7 @@
         '<label><input type="checkbox"' + (item.done ? ' checked' : '') + '><span class="cl-text">' + esc(item.text) + '</span></label>' +
         '<span class="cl-done-meta"' + (meta ? '' : ' hidden') + '>' + meta + '</span>' +
       '</div>' +
+      '<button type="button" class="icon-btn cl-to-ticket" data-cl-to-ticket title="In eigene Aufgabe umwandeln" aria-label="In eigene Aufgabe umwandeln">' + ICON.toTask + '</button>' +
       '<button type="button" class="icon-btn" data-cl-delete title="Entfernen">' + ICON.x + '</button>' +
       '</li>';
   }
@@ -950,6 +953,18 @@
       '<span class="status-pill" style="--c:' + esc(dep.bucket_color) + '">' + esc(dep.bucket_name) + '</span>' +
       '<button type="button" class="icon-btn" data-dep-remove="' + dep.id + '" title="Verknüpfung entfernen">' + ICON.x + '</button>' +
       '</li>';
+  }
+
+  function addDependencyRow(dep) {
+    const pane = $('.deps-panel');
+    if (!pane || !dep) return;
+    const list = pane.querySelector('.dep-col .dep-list');
+    if (!list) return;
+    const empty = list.querySelector('.muted');
+    if (empty) empty.remove();
+    list.insertAdjacentHTML('beforeend', dependencyRowHTML(dep));
+    const count = $('#depCount');
+    if (count) count.textContent = String(Number(count.textContent || 0) + 1);
   }
 
   function dependenciesPaneHTML(ticket, deps, allTickets) {
@@ -1607,6 +1622,38 @@
       }
     });
     checklistEl.addEventListener('click', async function (event) {
+      const convertBtn = event.target.closest('[data-cl-to-ticket]');
+      if (convertBtn) {
+        const item = convertBtn.closest('.cl-item');
+        const textEl = item.querySelector('.cl-text');
+        const text = textEl ? textEl.textContent.trim() : '';
+        if (!text) return;
+        const parentKey = t.key || ticketKey(t.id);
+        convertBtn.disabled = true;
+        const ok = await askConfirm(
+          'In Aufgabe umwandeln',
+          '„' + text + '“ wird als eigene Aufgabe angelegt, mit ' + parentKey + ' verknüpft und aus der Checkliste entfernt.',
+          'Anlegen',
+          'primary'
+        );
+        if (!ok) {
+          convertBtn.disabled = false;
+          return;
+        }
+        dirtyTicket = true;
+        try {
+          const result = await api('checklist.to_ticket', { id: Number(item.dataset.id) });
+          item.remove();
+          refreshChecklist();
+          addDependencyRow(result.dependency);
+          toast('Aufgabe ' + result.ticket.key + ' angelegt, mit ' + parentKey + ' verknüpft und aus der Checkliste entfernt.');
+        } catch (err) {
+          convertBtn.disabled = false;
+          toast(err.message, 'error');
+        }
+        return;
+      }
+
       const btn = event.target.closest('[data-cl-delete]');
       if (!btn) return;
       const item = btn.closest('.cl-item');

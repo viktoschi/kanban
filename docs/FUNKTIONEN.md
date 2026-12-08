@@ -59,6 +59,16 @@ damit ein anderer Agent weiß, wo was liegt. Hochladen: `python D:\ai\claude\wer
 - Linke Navigation (v1.45.3): eigener Scrollbereich zwischen Kopf und Fuß, damit bei niedrigen Fenstern
   alle Menüpunkte erreichbar bleiben; am Handy bleibt die waagerechte Leiste unverändert.
 
+## Checkliste in Aufgabe umwandeln (v1.45.4)
+- Im Aufgabenfenster erscheint beim Überfahren eines Checklistenpunkts ein Pfeil-Knopf (neben dem Entfernen-X).
+- `checklist.to_ticket` in `api.php` legt eine Aufgabe an: Titel = Punkt, bei mehr als 200 Zeichen steht der
+  volle Text in der Beschreibung. Status = Status der Grundaufgabe, bei einer fertigen Grundaufgabe der erste
+  offene Status. Bearbeiter und Epic werden übernommen, sofern vorhanden.
+- Die Grundaufgabe wird als „wartet auf“ mit der neuen Aufgabe verknüpft; der Checklistenpunkt wird gelöscht.
+  Archivierte Grundaufgaben werden abgelehnt; der Löschschritt prüft, ob der Punkt schon umgewandelt wurde.
+- Die Antwort enthält Aufgabe und Abhängigkeit. `app.js` aktualisiert Zähler und Verknüpfungsliste sofort,
+  `dirtyTicket` lädt das Board beim Schließen des Fensters neu. Am Handy sind die Knöpfe dauerhaft sichtbar.
+
 ## Härtung (v1.38)
 - **CSP** in `inc/config.php` (`csp_send()`, `csp_nonce()`); Inline-Skripte tragen `nonce="<?= h(csp_nonce()) ?>"`,
   Inline-Ereignisse sind durch `data-autosubmit`, `data-lanes-select`, `data-confirm` ersetzt (Listener in app.js).

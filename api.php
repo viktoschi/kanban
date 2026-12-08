@@ -1509,6 +1509,146 @@ function api_handle(string $action, array $input, array $user): void
             json_out(['ok' => true]);
             break;
 
+        case 'checklist.to_ticket':
+            $id = api_int($input, 'id');
+            $st = db()->prepare('SELECT ci.* FROM checklist_items ci
+                JOIN tickets t ON t.id = ci.ticket_id
+                WHERE ci.id = ? AND t.project_id = ?');
+            $st->execute([$id, current_project_id()]);
+            $item = $st->fetch();
+            if (!$item) {
+                throw new InvalidArgumentException('Punkt nicht gefunden.');
+            }
+
+            $parentId = (int)$item['ticket_id'];
+            $parent = api_ticket($parentId);
+            if (!empty($parent['archived_at'])) {
+                throw new InvalidArgumentException('Aus einer archivierten Aufgabe kann keine neue Aufgabe entstehen.');
+            }
+
+            $text = trim((string)$item['text']);
+            if ($text === '') {
+                throw new InvalidArgumentException('Der Punkt ist leer.');
+            }
+            $title = mb_substr($text, 0, 200);
+            $summary = '';
+            if (mb_strlen($text) > 200) {
+                $title = mb_substr($text, 0, 197) . '…';
+                $summary = $text;
+            }
+
+            $projectId = (int)$parent['project_id'];
+            $bucket = api_bucket((int)$parent['bucket_id']);
+            if ((int)$bucket['is_done'] === 1) {
+                $st = db()->prepare('SELECT * FROM buckets WHERE project_id = ? AND is_done = 0 ORDER BY position, id LIMIT 1');
+                $st->execute([$projectId]);
+                $openBucket = $st->fetch();
+                if ($openBucket) {
+                    $bucket = $openBucket;
+                }
+            }
+            $bucketId = (int)$bucket['id'];
+
+            $epicId = null;
+            $epicTitle = '';
+            if ((int)$parent['is_epic'] === 1) {
+                $epicId = $parentId;
+                $epicTitle = (string)$parent['title'];
+            } elseif ($parent['epic_id'] !== null) {
+                $epicId = (int)$parent['epic_id'];
+                $epicTitle = (string)($parent['epic_title'] ?? '');
+            }
+
+            $assigneeId = $parent['assignee_id'] !== null ? (int)$parent['assignee_id'] : null;
+            $assigneeName = $parent['assignee_name'];
+            $assigneeColor = $parent['assignee_color'];
+            if ($assigneeId !== null) {
+                $st = db()->prepare('SELECT * FROM users WHERE id = ?');
+                $st->execute([$assigneeId]);
+                $assignee = $st->fetch();
+                if (!$assignee || (int)$assignee['is_active'] !== 1 || !can_access_project($assignee, $projectId)) {
+                    $assigneeId = null;
+                    $assigneeName = null;
+                    $assigneeColor = null;
+                } else {
+                    $assigneeName = $assignee['display_name'];
+                    $assigneeColor = $assignee['color'];
+                }
+            }
+
+            $now = date('Y-m-d H:i:s');
+            $pdo = db();
+            $pdo->beginTransaction();
+            try {
+                $st = $pdo->prepare('UPDATE projects SET ticket_counter = ticket_counter + 1 WHERE id = ?');
+                $st->execute([$projectId]);
+                $st = $pdo->prepare('SELECT ticket_counter FROM projects WHERE id = ?');
+                $st->execute([$projectId]);
+                $ticketNumber = (int)$st->fetchColumn();
+
+                $st = $pdo->prepare('SELECT COALESCE(MAX(position), 0) + 10 FROM tickets WHERE bucket_id = ?');
+                $st->execute([$bucketId]);
+                $position = (int)$st->fetchColumn();
+
+                $st = $pdo->prepare("INSERT INTO tickets (project_id, ticket_number, bucket_id, title, description, summary, priority, assignee_id, due_date, start_date, created_by, position, is_epic, epic_id, issue_type, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, '', ?, 'normal', ?, NULL, NULL, ?, ?, 0, ?, 'task', ?, ?)");
+                $st->execute([$projectId, $ticketNumber, $bucketId, $title, $summary, $assigneeId, (int)$user['id'], $position, $epicId, $now, $now]);
+                $newId = (int)$pdo->lastInsertId();
+
+                $st = $pdo->prepare('INSERT INTO ticket_dependencies (ticket_id, depends_on_id, created_at) VALUES (?, ?, ?)');
+                $st->execute([$parentId, $newId, $now]);
+                $dependencyId = (int)$pdo->lastInsertId();
+
+                $st = $pdo->prepare('DELETE FROM checklist_items WHERE id = ?');
+                $st->execute([$id]);
+                if ($st->rowCount() === 0) {
+                    throw new InvalidArgumentException('Der Punkt wurde bereits umgewandelt.');
+                }
+
+                $pdo->commit();
+            } catch (Throwable $e) {
+                $pdo->rollBack();
+                throw $e;
+            }
+
+            add_watcher($newId, (int)$user['id']);
+            if ($assigneeId !== null) {
+                add_watcher($newId, $assigneeId);
+                if ($assigneeId !== (int)$user['id']) {
+                    notify_ticket_event($newId, (int)$user['id'], 'created', 'Die Aufgabe wurde aus einer Checkliste erstellt und dir zugewiesen.');
+                }
+            }
+            ticket_event_log($newId, (int)$user['id'], 'created');
+            if ($epicId !== null) {
+                ticket_event_log($newId, (int)$user['id'], 'update', 'epic', '', $epicTitle);
+            }
+            ticket_event_log($parentId, (int)$user['id'], 'checklist_delete', null, null, $text);
+            $newKey = ticket_key($newId, $projectId);
+            ticket_event_log($parentId, (int)$user['id'], 'dependency_add', null, null, $newKey . ' ' . $title);
+
+            json_out([
+                'ok' => true,
+                'ticket' => [
+                    'id' => $newId,
+                    'key' => $newKey,
+                    'title' => $title,
+                    'bucket_name' => $bucket['name'],
+                    'bucket_color' => $bucket['color'],
+                ],
+                'dependency' => [
+                    'id' => $dependencyId,
+                    'ticket_id' => $newId,
+                    'key' => $newKey,
+                    'title' => $title,
+                    'bucket_name' => $bucket['name'],
+                    'bucket_color' => $bucket['color'],
+                    'is_done' => (int)$bucket['is_done'],
+                    'assignee_name' => $assigneeName,
+                    'assignee_color' => $assigneeColor,
+                ],
+            ]);
+            break;
+
         case 'comment.add':
             $ticketId = api_int($input, 'ticket_id');
             api_ticket($ticketId);

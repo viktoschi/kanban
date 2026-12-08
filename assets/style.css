@@ -629,7 +629,11 @@ dialog.dialog::backdrop { background: rgba(5, 7, 10, .66); backdrop-filter: blur
 .cl-item.confirm { background: rgba(224, 163, 62, .12); }
 .cl-text { overflow-wrap: anywhere; }
 .cl-item .icon-btn { opacity: 0; width: 26px; height: 26px; }
-.cl-item:hover .icon-btn { opacity: 1; }
+.cl-item:hover .icon-btn, .cl-item .icon-btn:focus-visible { opacity: 1; }
+.cl-item .cl-to-ticket:hover { color: var(--brand-strong); }
+@media (hover: none) {
+  .cl-item .icon-btn { opacity: 1; }
+}
 
 .inline-add { display: flex; gap: 8px; margin-top: 10px; }
 .inline-add input {
