@@ -63,7 +63,7 @@ function twofa_verify_submit(array $user, string $code): ?string
     }
 
     $code = trim($code);
-    $slice = totp_verify((string)$user['totp_secret'], $code);
+    $slice = totp_verify(secret_open((string)$user['totp_secret']), $code);
     $recoveryOk = false;
     if ($slice === null) {
         [$recoveryOk, $newJson] = totp_recovery_verify((string)$user['totp_recovery'], $code);
@@ -103,7 +103,7 @@ function twofa_setup_submit(array $user, string $code, string $secret): ?string
     $codes = totp_recovery_generate();
     $hashJson = totp_recovery_hash_codes($codes);
     db()->prepare('UPDATE users SET totp_secret = ?, totp_enabled = 1, totp_recovery = ?, totp_last_used = ? WHERE id = ?')
-        ->execute([$secret, $hashJson, $slice, (int)$user['id']]);
+        ->execute([secret_seal($secret), $hashJson, $slice, (int)$user['id']]);
 
     $_SESSION['new_recovery_codes'] = $codes;
     twofa_finish($user);

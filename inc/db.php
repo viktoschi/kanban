@@ -61,6 +61,62 @@ function db_register_collation(PDO $pdo): void
     }
 }
 
+/**
+ * Schlüssel für vertrauliche Felder (32 Byte, kanban-data/secret.key, Rechte 0600).
+ * Liegt bewusst nicht in der Datenbank und nicht in den Backup-Kopien.
+ */
+function secret_key(): ?string
+{
+    static $key = false;
+    if ($key !== false) {
+        return $key;
+    }
+    $key = null;
+    if (!function_exists('sodium_crypto_secretbox')) {
+        return null;
+    }
+    $file = rtrim(DATA_DIR, '/\\') . DIRECTORY_SEPARATOR . 'secret.key';
+    if (is_file($file)) {
+        $raw = (string)file_get_contents($file);
+        if (strlen($raw) === SODIUM_CRYPTO_SECRETBOX_KEYBYTES) {
+            $key = $raw;
+        }
+        return $key;
+    }
+    $raw = sodium_crypto_secretbox_keygen();
+    if (@file_put_contents($file, $raw, LOCK_EX) === SODIUM_CRYPTO_SECRETBOX_KEYBYTES) {
+        @chmod($file, 0600);
+        $key = $raw;
+    }
+    return $key;
+}
+
+/** Wert verschlüsseln („enc:v1:“ + Base64). Ohne sodium/Schlüssel bleibt er unverändert. */
+function secret_seal(string $plain): string
+{
+    $key = secret_key();
+    if ($plain === '' || $key === null || strncmp($plain, 'enc:v1:', 7) === 0) {
+        return $plain;
+    }
+    $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+    return 'enc:v1:' . base64_encode($nonce . sodium_crypto_secretbox($plain, $nonce, $key));
+}
+
+/** Wert entschlüsseln; unverschlüsselte Altwerte kommen unverändert zurück. */
+function secret_open(string $stored): string
+{
+    if (strncmp($stored, 'enc:v1:', 7) !== 0) {
+        return $stored;
+    }
+    $key = secret_key();
+    $raw = base64_decode(substr($stored, 7), true);
+    if ($key === null || $raw === false || strlen($raw) <= SODIUM_CRYPTO_SECRETBOX_NONCEBYTES) {
+        return '';
+    }
+    $plain = sodium_crypto_secretbox_open(substr($raw, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES), substr($raw, 0, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES), $key);
+    return $plain === false ? '' : $plain;
+}
+
 function ensure_column(PDO $pdo, string $table, string $column, string $definition): void
 {
     static $done = [];
@@ -606,6 +662,25 @@ SQL);
                 COALESCE((SELECT group_concat(ci.text, ' ') FROM checklist_items ci WHERE ci.ticket_id = t.id), '')
             FROM tickets t");
         $pdo->exec('PRAGMA user_version = 13');
+    }
+    if ($schemaVersion < 14 && secret_key() !== null) {
+        // 2FA-Geheimnisse verschlüsseln (bestehende Klartext-Werte einmalig umstellen)
+        $rows = $pdo->query("SELECT id, totp_secret FROM users WHERE totp_secret <> '' AND totp_secret NOT LIKE 'enc:v1:%'")->fetchAll();
+        $up = $pdo->prepare('UPDATE users SET totp_secret = ? WHERE id = ?');
+        $allSealed = true;
+        foreach ($rows as $row) {
+            $plain = (string)$row['totp_secret'];
+            $sealed = secret_seal($plain);
+            // nur speichern, wenn die Rückrichtung exakt stimmt – sonst Klartext lassen (kein Aussperren)
+            if ($sealed !== $plain && secret_open($sealed) === $plain) {
+                $up->execute([$sealed, (int)$row['id']]);
+            } else {
+                $allSealed = false;
+            }
+        }
+        if ($allSealed) {
+            $pdo->exec('PRAGMA user_version = 14');
+        }
     }
 
     $count = (int)$pdo->query('SELECT COUNT(*) FROM buckets')->fetchColumn();

@@ -1992,6 +1992,23 @@ function api_handle(string $action, array $input, array $user): void
                 'curl' => function_exists('curl_init'),
                 'openssl' => OPENSSL_VERSION_TEXT,
                 'uri_parser' => class_exists('Uri\\Rfc3986\\Uri'),
+                'secrets' => (function (): array {
+                    $rows = db()->query("SELECT totp_secret FROM users WHERE totp_secret <> ''")->fetchAll(PDO::FETCH_COLUMN);
+                    $enc = 0;
+                    $plain = 0;
+                    $openOk = 0;
+                    foreach ($rows as $value) {
+                        if (strncmp((string)$value, 'enc:v1:', 7) === 0) {
+                            $enc++;
+                            if (strlen(secret_open((string)$value)) >= 16) {
+                                $openOk++;
+                            }
+                        } else {
+                            $plain++;
+                        }
+                    }
+                    return ['verschluesselt' => $enc, 'klartext' => $plain, 'entschluesselbar' => $openOk, 'schema' => (int)db()->query('PRAGMA user_version')->fetchColumn()];
+                })(),
                 'sqlite' => (string)db()->query('SELECT sqlite_version()')->fetchColumn(),
                 'fts5' => (function (): bool {
                     try {
