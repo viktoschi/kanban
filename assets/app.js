@@ -838,13 +838,21 @@
   function commentHTML(comment) {
     const canDelete = me && (comment.user_id === me.id || me.is_admin || me.project_admin);
     const name = comment.display_name || 'Gelöschter Nutzer';
+    const canEdit = me && comment.user_id === me.id;
+    const body = comment.html ? comment.html : '<p>' + esc(comment.text).replace(/\n/g, '<br>') + '</p>';
     return '<div class="comment" data-id="' + comment.id + '">' +
       '<span class="avatar sm" style="--c:' + esc(comment.color || '#8a8886') + '">' + esc(initials(name)) + '</span>' +
       '<div class="comment-body">' +
-        '<div class="comment-head"><strong>' + esc(name) + '</strong><time>' + esc(comment.ago || '') + '</time></div>' +
-        '<p>' + esc(comment.text).replace(/\n/g, '<br>') + '</p>' +
+        '<div class="comment-head"><strong>' + esc(name) + '</strong><time>' + esc(comment.ago || '') + '</time>' +
+          (comment.edited_at ? '<span class="comment-edited" title="Bearbeitet am ' + esc(fmtDateTime(comment.edited_at)) + '">bearbeitet</span>' : '') + '</div>' +
+        '<div class="comment-text md">' + body + '</div>' +
+        '<textarea class="comment-edit-area" hidden maxlength="5000"></textarea>' +
+        '<div class="comment-edit-actions" hidden><button type="button" class="btn small ghost" data-comment-cancel>Abbrechen</button><button type="button" class="btn small primary" data-comment-save>Speichern</button></div>' +
       '</div>' +
-      (canDelete ? '<button type="button" class="icon-btn" data-comment-delete title="Kommentar löschen">' + ICON.x + '</button>' : '') +
+      '<div class="comment-tools">' +
+        (canEdit ? '<button type="button" class="icon-btn" data-comment-edit title="Kommentar bearbeiten">' + ICON.pen + '</button>' : '') +
+        (canDelete ? '<button type="button" class="icon-btn" data-comment-delete title="Kommentar löschen">' + ICON.x + '</button>' : '') +
+      '</div>' +
       '</div>';
   }
 
@@ -1229,6 +1237,52 @@
       toast('Beschreibung gespeichert');
     });
 
+    // Bilder aus der Zwischenablage: als Datei anhängen; in Kommentar/Beschreibung als Bild einsetzen
+    $('#ticketBody').addEventListener('paste', async function (event) {
+      const items = (event.clipboardData && event.clipboardData.items) ? Array.prototype.slice.call(event.clipboardData.items) : [];
+      const imageItem = items.find(function (item) { return item.kind === 'file' && /^image\//.test(item.type); });
+      if (!imageItem) return;
+      const blob = imageItem.getAsFile();
+      if (!blob) return;
+      event.preventDefault();
+      const target = event.target.closest('textarea');
+      const now = new Date();
+      const pad = function (n) { return String(n).padStart(2, '0'); };
+      const ext = (blob.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
+      const name = 'Bild-' + now.getFullYear() + pad(now.getMonth() + 1) + pad(now.getDate()) + '-' + pad(now.getHours()) + pad(now.getMinutes()) + pad(now.getSeconds()) + '.' + ext;
+      const form = new FormData();
+      form.append('ticket_id', String(t.id));
+      form.append('file', blob, name);
+      toast('Bild wird hochgeladen …');
+      try {
+        const res = await fetch('api.php?action=file.upload', { method: 'POST', headers: { 'X-CSRF-Token': csrf }, body: form });
+        const out = await res.json();
+        if (!res.ok || !out.ok) throw new Error(out.error || 'Hochladen fehlgeschlagen.');
+        const box = $('#files');
+        if (box) {
+          const empty = box.querySelector('.muted');
+          if (empty) empty.remove();
+          box.insertAdjacentHTML('afterbegin', fileItemHTML(out.file));
+        }
+        const count = $('#fileCount');
+        if (count) count.textContent = String(Number(count.textContent || 0) + 1);
+        updateAttachCount();
+        dirtyTicket = true;
+        if (target && (target.id === 'tSummary' || target.closest('#commentForm') || target.classList.contains('comment-edit-area'))) {
+          const snippet = '![' + name + '](' + out.file.url + ')';
+          const start = target.selectionStart || 0;
+          const end = target.selectionEnd || 0;
+          target.value = target.value.slice(0, start) + snippet + target.value.slice(end);
+          target.selectionStart = target.selectionEnd = start + snippet.length;
+          toast('Bild eingefügt und angehängt');
+        } else {
+          toast('Bild als Datei angehängt');
+        }
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+
     // Reiter
     $$('[data-tk-tab]').forEach(function (tab) {
       tab.addEventListener('click', function () {
@@ -1581,6 +1635,44 @@
 
     const commentsEl = $('#comments');
     commentsEl.addEventListener('click', async function (event) {
+      const editBtn = event.target.closest('[data-comment-edit]');
+      const cancelBtn = event.target.closest('[data-comment-cancel]');
+      const saveBtn = event.target.closest('[data-comment-save]');
+      if (editBtn || cancelBtn || saveBtn) {
+        const node = (editBtn || cancelBtn || saveBtn).closest('.comment');
+        const area = node.querySelector('.comment-edit-area');
+        const textBox = node.querySelector('.comment-text');
+        const actions = node.querySelector('.comment-edit-actions');
+        const original = comments.find(function (c) { return c.id === Number(node.dataset.id); });
+        if (editBtn) {
+          area.value = node.dataset.raw !== undefined ? node.dataset.raw : (original ? original.text : '');
+          area.hidden = false; actions.hidden = false; textBox.hidden = true;
+          area.focus();
+          return;
+        }
+        if (cancelBtn) {
+          area.hidden = true; actions.hidden = true; textBox.hidden = false;
+          return;
+        }
+        const value = area.value.trim();
+        if (!value) return;
+        saveBtn.disabled = true;
+        try {
+          const result = await api('comment.update', { id: Number(node.dataset.id), text: value });
+          textBox.innerHTML = result.comment.html;
+          node.dataset.raw = result.comment.text;
+          if (result.comment.edited_at && !node.querySelector('.comment-edited')) {
+            node.querySelector('.comment-head').insertAdjacentHTML('beforeend', '<span class="comment-edited">bearbeitet</span>');
+          }
+          area.hidden = true; actions.hidden = true; textBox.hidden = false;
+          dirtyTicket = true;
+        } catch (err) {
+          toast(err.message, 'error');
+        } finally {
+          saveBtn.disabled = false;
+        }
+        return;
+      }
       const btn = event.target.closest('[data-comment-delete]');
       if (!btn) return;
       const node = btn.closest('.comment');

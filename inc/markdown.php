@@ -23,6 +23,11 @@ function markdown_inline(string $text): string
         return $key;
     }, $text);
 
+    // Bilder nur aus eigenen Anhängen (file.php?id=…), keine fremden Adressen
+    $text = preg_replace_callback('/!\[([^\]]*)\]\((file\.php\?id=\d+)\)/', function (array $m): string {
+        return '<a class="md-img-link" href="' . $m[2] . '" target="_blank" rel="noopener"><img class="md-img" src="' . $m[2] . '" alt="' . $m[1] . '" loading="lazy"></a>';
+    }, $text);
+
     $text = preg_replace_callback('/\[([^\]]+)\]\(([^)\s]+)\)/', function (array $m): string {
         $url = html_entity_decode($m[2], ENT_QUOTES, 'UTF-8');
         if (!preg_match('#^(https?://|mailto:|/|\#)#i', $url)) {

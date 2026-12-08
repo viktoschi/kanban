@@ -1067,6 +1067,8 @@ function ticket_event_text(array $e): string
             return 'Kommentar: „' . $new . '“';
         case 'comment_delete':
             return 'Kommentar gelöscht';
+        case 'comment_edit':
+            return 'Kommentar bearbeitet: „' . $new . '“';
         case 'file_add':
             return 'Datei angehängt: ' . $new;
         case 'file_delete':

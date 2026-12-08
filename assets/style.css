@@ -2406,3 +2406,14 @@ html[data-theme="light"] .type-icon.type-story { color: #17803a; }
   .archive-row { grid-template-columns: minmax(0, 1fr); }
   .archive-actions { grid-column: 1; grid-row: auto; }
 }
+
+/* ---------- Kommentare bearbeiten, Bilder (08.12.2026) ---------- */
+.comment { position: relative; }
+.comment-tools { display: flex; gap: 2px; align-self: flex-start; }
+.comment-edited { margin-left: 6px; color: var(--muted); font-size: var(--fs-xs); }
+.comment-text.md p:first-child { margin-top: 0; }
+.comment-text.md p:last-child { margin-bottom: 0; }
+.comment-edit-area { width: 100%; min-height: 80px; margin-top: 6px; padding: 8px; border: 1px solid var(--brand); border-radius: 8px; background: var(--input); color: var(--ink); font: inherit; resize: vertical; }
+.comment-edit-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 6px; }
+.comment-edit-area[hidden], .comment-edit-actions[hidden], .comment-text[hidden] { display: none; }
+.md img.md-img { display: block; max-width: 100%; max-height: 360px; margin: 6px 0; border-radius: 8px; border: 1px solid var(--line); }

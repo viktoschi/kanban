@@ -350,6 +350,8 @@ function api_handle(string $action, array $input, array $user): void
                 $comments[] = [
                     'id' => (int)$comment['id'],
                     'text' => $comment['text'],
+                    'html' => markdown_render((string)$comment['text']),
+                    'edited_at' => $comment['edited_at'] ?? null,
                     'created_at' => $comment['created_at'],
                     'user_id' => $comment['user_id'] !== null ? (int)$comment['user_id'] : null,
                     'display_name' => $comment['display_name'],
@@ -1460,6 +1462,8 @@ function api_handle(string $action, array $input, array $user): void
                 'comment' => [
                     'id' => $commentId,
                     'text' => $text,
+                    'html' => markdown_render($text),
+                    'edited_at' => null,
                     'created_at' => $now,
                     'user_id' => (int)$user['id'],
                     'display_name' => $user['display_name'],
@@ -1467,6 +1471,39 @@ function api_handle(string $action, array $input, array $user): void
                     'ago' => 'gerade eben',
                 ],
             ]);
+            break;
+
+        case 'comment.update':
+            $id = api_int($input, 'id');
+            $text = api_text($input, 'text', 1, 5000);
+            $st = db()->prepare('SELECT c.* FROM comments c
+                JOIN tickets t ON t.id = c.ticket_id
+                WHERE c.id = ? AND t.project_id = ?');
+            $st->execute([$id, current_project_id()]);
+            $comment = $st->fetch();
+            if (!$comment) {
+                throw new InvalidArgumentException('Kommentar nicht gefunden.');
+            }
+            if ($comment['user_id'] === null || (int)$comment['user_id'] !== (int)$user['id']) {
+                throw new InvalidArgumentException('Bearbeiten kann nur, wer den Kommentar geschrieben hat.');
+            }
+            $now = date('Y-m-d H:i:s');
+            if ($text !== (string)$comment['text']) {
+                $st = db()->prepare('UPDATE comments SET text = ?, edited_at = ? WHERE id = ?');
+                $st->execute([$text, $now, $id]);
+                ticket_event_log((int)$comment['ticket_id'], (int)$user['id'], 'comment_edit', null, null, $text);
+                // Nur neu erwähnte Personen benachrichtigen
+                $newMentions = array_values(array_diff(mention_user_ids($text), mention_user_ids((string)$comment['text'])));
+                if ($newMentions) {
+                    notify_mention_users((int)$comment['ticket_id'], (int)$user['id'], $newMentions, $text);
+                }
+            }
+            json_out(['ok' => true, 'comment' => [
+                'id' => $id,
+                'text' => $text,
+                'html' => markdown_render($text),
+                'edited_at' => $text !== (string)$comment['text'] ? $now : ($comment['edited_at'] ?? null),
+            ]]);
             break;
 
         case 'comment.delete':
