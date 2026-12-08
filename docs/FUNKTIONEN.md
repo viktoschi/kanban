@@ -56,6 +56,8 @@ damit ein anderer Agent weiß, wo was liegt. Hochladen: `python D:\ai\claude\wer
 - Karten (v1.45.2): leichte Fläche mit feiner Oberkante, 12 px Radius, Hover hebt sie 1 px an;
   Labels als getönte Pillen mit farbiger Schrift statt voller Farbfläche; Spaltenkopf mit zarter Linie
   in der Spaltenfarbe.
+- Linke Navigation (v1.45.3): eigener Scrollbereich zwischen Kopf und Fuß, damit bei niedrigen Fenstern
+  alle Menüpunkte erreichbar bleiben; am Handy bleibt die waagerechte Leiste unverändert.
 
 ## Härtung (v1.38)
 - **CSP** in `inc/config.php` (`csp_send()`, `csp_nonce()`); Inline-Skripte tragen `nonce="<?= h(csp_nonce()) ?>"`,

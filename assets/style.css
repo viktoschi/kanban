@@ -193,6 +193,18 @@ a { color: var(--brand-strong); text-decoration: none; }
 .brand-text.dark small { color: var(--muted); }
 
 .nav { display: flex; flex-direction: column; gap: 2px; padding: 8px; }
+
+/* Linke Navigation scrollt, wenn das Fenster niedriger ist als die Menüliste */
+@media (min-width: 761px) {
+  .nav {
+    flex: 1 1 auto; min-height: 0; overflow-y: auto;
+    overscroll-behavior: contain; scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, .18) transparent;
+  }
+  .nav::-webkit-scrollbar { width: 8px; }
+  .nav::-webkit-scrollbar-track { background: transparent; }
+  .nav::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .18); border-radius: 4px; }
+}
 .nav-item {
   display: flex; align-items: center; gap: 10px;
   padding: 9px 10px; border-radius: 8px;
