@@ -69,3 +69,20 @@ damit ein anderer Agent weiß, wo was liegt. Hochladen: `python D:\ai\claude\wer
   gleicht `kanban-data/files` ab (lokal nie löschen) und sichert `vapid.json`; prüft `integrity_check` und zählt.
 - Ablage `D:\ai\claude\kanban_backups` (Protokoll `backup.log`), Kopien > 90 Tage werden entfernt, die letzten 14 bleiben.
 - Windows-Aufgabe „Kanban-Backup holen“, täglich 12:00, holt verpasste Läufe nach.
+
+## Live, Suche, Fotos, Sortierung, Geheimnisse (v1.39–1.43)
+- **Live-Aktualisierung:** API `live.poll` liefert einen Fingerabdruck des Projekts (letztes Ereignis, Kartenstand,
+  Spalten, Checklisten), die Zahl ungelesener Benachrichtigungen und für eine offene Aufgabe das letzte Ereignis.
+  app.js fragt alle 20 s (pausiert im Hintergrund), baut das Board ohne Neuladen neu auf (`buildColumnJump()`,
+  `alignLanes()`), nicht während Ziehen/Tippen/offenem Fenster. Fremde Änderung an offener Aufgabe → Hinweis „Neu laden“.
+- **CSP scharf** (`CSP_ENFORCE = true`), am 08.12. auf 18 Seiten ohne Verstoß geprüft.
+- **Volltextsuche:** FTS5-Tabelle `tickets_fts` (Schema 13, Trigger auf tickets/comments/checklist_items,
+  `unicode61 remove_diacritics 1`), `fts_query()` in helpers. Ergänzt die LIKE-Suche (Board `q`, einfache Suche, JQL `text ~`).
+  Treffer werden in app.js (`highlightTerms`) markiert.
+- **Fotos:** `inc/images.php` – EXIF-Drehung, max. 2560 px, WebP (nur wenn kleiner), Vorschaubild `<stored>.thumb.webp`
+  (`file.php?id=N&thumb=1`). Fotos bis 15 MB, andere Dateien 5 MB.
+- **Sortierung:** SQLite-Collation `DE` (intl Collator de_DE, sonst Ersatz) in allen `ORDER BY` nach Namen;
+  Verbindung als `Pdo\Sqlite` (PHP 8.4+).
+- **2FA-Geheimnisse verschlüsselt:** `secret_seal()`/`secret_open()` in db.php (sodium secretbox, Präfix `enc:v1:`),
+  Schlüssel `kanban-data/secret.key` (0600, NICHT in Backups). Schema 14 stellt Altwerte mit Gegenprobe um.
+  Nach Wiederherstellung auf neuem Server ohne Schlüssel: 2FA je Konto zurücksetzen (Admin-Reset oder bin/reset-2fa.php).
