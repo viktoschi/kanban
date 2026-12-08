@@ -493,7 +493,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 if ($view === 'login' || $view === 'setup' || $view === 'register') {
     redirect('index.php');
 }
-if (!in_array($view, ['home', 'board', 'projects', 'calendar', 'poker', 'users', 'profile', 'tags', 'relations', 'notifications', 'search', 'searches', 'settings', '2fa_recovery', 'archive'], true)) {
+if (!in_array($view, ['home', 'board', 'projects', 'calendar', 'poker', 'users', 'profile', 'tags', 'relations', 'notifications', 'search', 'searches', 'settings', '2fa_recovery', 'archive', 'reports'], true)) {
     $view = 'board';
 }
 if ($view === 'users' && !is_admin($user)) {
@@ -987,6 +987,128 @@ if ($view === 'poker') {
     });
 }
 
+$report = null;
+if ($view === 'reports') {
+    $reportProjectId = current_project_id();
+    $today = new DateTimeImmutable('today');
+    // Erledigt-Spalten des Projekts
+    $doneNames = [];
+    $doneIds = [];
+    foreach (get_buckets() as $reportBucket) {
+        if ((int)$reportBucket['is_done'] === 1) {
+            $doneNames[] = (string)$reportBucket['name'];
+            $doneIds[(int)$reportBucket['id']] = true;
+        }
+    }
+    // Zeitpunkt „erledigt“: letzter Wechsel in eine Erledigt-Spalte (sonst letzte Änderung)
+    $doneAt = [];
+    $doneEvents = [];
+    if ($doneNames) {
+        $ph = implode(',', array_fill(0, count($doneNames), '?'));
+        $st = db()->prepare('SELECT e.ticket_id, e.created_at FROM ticket_events e
+            JOIN tickets t ON t.id = e.ticket_id
+            WHERE t.project_id = ? AND t.is_epic = 0 AND e.kind = \'update\' AND e.field = \'bucket\' AND e.new_value IN (' . $ph . ')
+            ORDER BY e.id');
+        $st->execute(array_merge([$reportProjectId], $doneNames));
+        foreach ($st->fetchAll() as $ev) {
+            $doneEvents[] = $ev;
+            $doneAt[(int)$ev['ticket_id']] = (string)$ev['created_at'];
+        }
+    }
+    $st = db()->prepare('SELECT t.id, t.title, t.bucket_id, t.assignee_id, t.due_date, t.created_at, t.updated_at, t.archived_at
+        FROM tickets t WHERE t.project_id = ? AND t.is_epic = 0');
+    $st->execute([$reportProjectId]);
+    $reportTickets = $st->fetchAll();
+
+    // Wochen (Montag als Wochenanfang), letzte 12
+    $weekStart = $today->modify('monday this week');
+    $weeks = [];
+    for ($i = 11; $i >= 0; $i--) {
+        $ws = $weekStart->modify('-' . $i . ' weeks');
+        $weeks[$ws->format('Y-m-d')] = ['label' => 'KW ' . (int)$ws->format('W'), 'from' => $ws->format('d.m.'), 'created' => 0, 'done' => 0];
+    }
+    $firstWeek = array_key_first($weeks);
+    $weekOf = function (string $datetime) use ($firstWeek): ?string {
+        $d = new DateTimeImmutable(substr($datetime, 0, 10));
+        $key = $d->modify('monday this week')->format('Y-m-d');
+        return $key >= $firstWeek ? $key : null;
+    };
+    foreach ($reportTickets as $rt) {
+        $k = $weekOf((string)$rt['created_at']);
+        if ($k !== null && isset($weeks[$k])) {
+            $weeks[$k]['created']++;
+        }
+    }
+    $countedDone = [];
+    foreach ($doneEvents as $ev) {
+        $k = $weekOf((string)$ev['created_at']);
+        $tag = $ev['ticket_id'] . '@' . $k;
+        if ($k !== null && isset($weeks[$k]) && !isset($countedDone[$tag])) {
+            $weeks[$k]['done']++;
+            $countedDone[$tag] = true;
+        }
+    }
+
+    // Durchlaufzeit (angelegt → erledigt) der erledigten Aufgaben
+    $leadDays = [];
+    $openCount = 0;
+    $overdueCount = 0;
+    $done30 = 0;
+    $limit30 = $today->modify('-30 days')->format('Y-m-d');
+    $people = [];
+    foreach (project_users($reportProjectId) as $pu) {
+        $people[(int)$pu['id']] = ['name' => (string)$pu['display_name'], 'color' => (string)$pu['color'], 'open' => 0, 'overdue' => 0, 'done30' => 0];
+    }
+    $people[0] = ['name' => 'Niemand', 'color' => '#8a8886', 'open' => 0, 'overdue' => 0, 'done30' => 0];
+    foreach ($reportTickets as $rt) {
+        $isDone = isset($doneIds[(int)$rt['bucket_id']]);
+        $who = (int)($rt['assignee_id'] ?? 0);
+        if (!isset($people[$who])) {
+            $who = 0;
+        }
+        if ($isDone) {
+            $finished = $doneAt[(int)$rt['id']] ?? (string)$rt['updated_at'];
+            $days = max(0, (int)floor((strtotime($finished) - strtotime((string)$rt['created_at'])) / 86400));
+            $leadDays[] = $days;
+            if (substr($finished, 0, 10) >= $limit30) {
+                $done30++;
+                $people[$who]['done30']++;
+            }
+        } elseif ($rt['archived_at'] === null) {
+            $openCount++;
+            $people[$who]['open']++;
+            if (!empty($rt['due_date']) && $rt['due_date'] < $today->format('Y-m-d')) {
+                $overdueCount++;
+                $people[$who]['overdue']++;
+            }
+        }
+    }
+    sort($leadDays);
+    $median = null;
+    if ($leadDays) {
+        $mid = intdiv(count($leadDays), 2);
+        $median = count($leadDays) % 2 ? $leadDays[$mid] : ($leadDays[$mid - 1] + $leadDays[$mid]) / 2;
+    }
+    $leadBins = ['0–1 Tag' => 0, '2–3 Tage' => 0, '4–7 Tage' => 0, '8–14 Tage' => 0, '15–30 Tage' => 0, 'über 30 Tage' => 0];
+    foreach ($leadDays as $d) {
+        $key = $d <= 1 ? '0–1 Tag' : ($d <= 3 ? '2–3 Tage' : ($d <= 7 ? '4–7 Tage' : ($d <= 14 ? '8–14 Tage' : ($d <= 30 ? '15–30 Tage' : 'über 30 Tage'))));
+        $leadBins[$key]++;
+    }
+    $people = array_filter($people, function ($p) { return $p['open'] + $p['overdue'] + $p['done30'] > 0; });
+    uasort($people, function ($a, $b) { return $b['open'] <=> $a['open'] ?: strcmp($a['name'], $b['name']); });
+    $report = [
+        'weeks' => array_values($weeks),
+        'lead_bins' => $leadBins,
+        'lead_count' => count($leadDays),
+        'median' => $median,
+        'open' => $openCount,
+        'overdue' => $overdueCount,
+        'done30' => $done30,
+        'people' => array_values($people),
+        'has_done_bucket' => (bool)$doneNames,
+    ];
+}
+
 $archiveRows = [];
 if ($view === 'archive') {
     $st = db()->prepare('SELECT t.id, t.project_id, t.title, t.is_epic, t.issue_type, t.archived_at, t.created_by,
@@ -1323,7 +1445,7 @@ if ($view === 'search') {
     }
 }
 
-$titles = ['home' => 'Übersicht', 'board' => 'Board', 'projects' => 'Projekte', 'search' => 'Suche', 'searches' => 'Gespeicherte Suchen', 'calendar' => 'Kalender', 'tags' => 'Tags', 'relations' => 'Beziehungen', 'notifications' => 'Benachrichtigungen', 'poker' => 'Poker', 'users' => 'Benutzer', 'profile' => 'Profil', 'settings' => 'Projekt-Einstellungen', '2fa_recovery' => 'Wiederherstellungscodes', 'archive' => 'Archiv'];
+$titles = ['home' => 'Übersicht', 'board' => 'Board', 'projects' => 'Projekte', 'search' => 'Suche', 'searches' => 'Gespeicherte Suchen', 'calendar' => 'Kalender', 'tags' => 'Tags', 'relations' => 'Beziehungen', 'notifications' => 'Benachrichtigungen', 'poker' => 'Poker', 'users' => 'Benutzer', 'profile' => 'Profil', 'settings' => 'Projekt-Einstellungen', '2fa_recovery' => 'Wiederherstellungscodes', 'archive' => 'Archiv', 'reports' => 'Berichte'];
 
 layout_top($titles[$view], $view, $user);
 require __DIR__ . '/inc/views/' . $view . '.php';

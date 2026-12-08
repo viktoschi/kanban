@@ -37,6 +37,7 @@ function icon(string $name, string $class = ''): string
         'settings' => '<circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.64 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.54a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.46 9c.14.37.49.62.89.64H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1.36Z"/>',
         'download' => '<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>',
         'story' => '<path d="M6 3h12v18l-6-4.2L6 21V3Z"/>',
+        'chart' => '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
         'archive' => '<rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/>',
     ];
     return '<svg class="icon ' . $class . '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . ($paths[$name] ?? '') . '</svg>';
@@ -233,6 +234,7 @@ function layout_top(string $title, string $active, array $user): void
         <a class="nav-item <?= $active === 'tags' ? 'active' : '' ?>" href="index.php?view=tags"><?= icon('tag') ?><span>Tags</span></a>
         <a class="nav-item <?= $active === 'relations' ? 'active' : '' ?>" href="index.php?view=relations"><?= icon('graph') ?><span>Beziehungen</span></a>
         <a class="nav-item <?= $active === 'poker' ? 'active' : '' ?>" href="index.php?view=poker"><?= icon('poker') ?><span>Poker</span></a>
+        <a class="nav-item <?= $active === 'reports' ? 'active' : '' ?>" href="index.php?view=reports"><?= icon('chart') ?><span>Berichte</span></a>
         <a class="nav-item <?= $active === 'archive' ? 'active' : '' ?>" href="index.php?view=archive"><?= icon('archive') ?><span>Archiv</span></a>
         <a class="nav-item <?= $active === 'settings' ? 'active' : '' ?>" href="index.php?view=settings"><?= icon('settings') ?><span>Einstellungen</span></a>
       </div>

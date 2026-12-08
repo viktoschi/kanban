@@ -3586,6 +3586,97 @@
     navigator.serviceWorker.register('sw.js').catch(function () { /* ohne SW läuft alles normal */ });
   }
 
+  /* ---------------- Berichte: Diagramme ---------------- */
+  (function initReports() {
+    const svgNS = 'http://www.w3.org/2000/svg';
+    function el(name, attrs, text) {
+      const node = document.createElementNS(svgNS, name);
+      Object.keys(attrs || {}).forEach(function (key) { node.setAttribute(key, attrs[key]); });
+      if (text !== undefined) node.textContent = text;
+      return node;
+    }
+    function niceMax(v) { if (v <= 4) return 4; const step = Math.pow(10, Math.floor(Math.log10(v))); return Math.ceil(v / step) * step; }
+
+    // Linien: erstellt (Reihe 1) und erledigt (Reihe 2), Fadenkreuz + Tooltip
+    $$('[data-report-line]').forEach(function (box) {
+      const weeks = JSON.parse(box.dataset.reportLine || '[]');
+      if (!weeks.length) return;
+      const W = 720, H = 260, L = 34, R = 74, T = 14, B = 30;
+      const max = niceMax(Math.max.apply(null, weeks.map(function (w) { return Math.max(w.created, w.done); })));
+      const x = function (i) { return L + (W - L - R) * (weeks.length === 1 ? 0.5 : i / (weeks.length - 1)); };
+      const y = function (v) { return T + (H - T - B) * (1 - v / max); };
+      const svg = el('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'report-svg', role: 'img', 'aria-label': 'Erstellt und erledigt pro Woche' });
+      for (let g = 0; g <= 4; g++) {
+        const v = max / 4 * g;
+        svg.appendChild(el('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), class: 'report-grid' }));
+        svg.appendChild(el('text', { x: L - 6, y: y(v) + 4, class: 'report-axis', 'text-anchor': 'end' }, String(Math.round(v))));
+      }
+      weeks.forEach(function (w, i) {
+        if (i % 2 === 0 || i === weeks.length - 1) svg.appendChild(el('text', { x: x(i), y: H - 8, class: 'report-axis', 'text-anchor': 'middle' }, w.label));
+      });
+      [['created', 'report-s1', 'Erstellt'], ['done', 'report-s2', 'Erledigt']].forEach(function (s) {
+        const d = weeks.map(function (w, i) { return (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(w[s[0]]).toFixed(1); }).join(' ');
+        svg.appendChild(el('path', { d: d, class: 'report-line ' + s[1] }));
+        const last = weeks.length - 1;
+        svg.appendChild(el('circle', { cx: x(last), cy: y(weeks[last][s[0]]), r: 4, class: 'report-dot ' + s[1] }));
+        svg.appendChild(el('text', { x: x(last) + 8, y: y(weeks[last][s[0]]) + (s[0] === 'created' ? -4 : 12), class: 'report-label' }, s[2] + ' ' + weeks[last][s[0]]));
+      });
+      const cross = el('line', { y1: T, y2: H - B, class: 'report-cross', visibility: 'hidden' });
+      svg.appendChild(cross);
+      const hit = el('rect', { x: L, y: T, width: W - L - R, height: H - T - B, fill: 'transparent' });
+      svg.appendChild(hit);
+      const tip = document.createElement('div');
+      tip.className = 'report-tip';
+      tip.hidden = true;
+      box.appendChild(svg);
+      box.appendChild(tip);
+      const legend = document.createElement('div');
+      legend.className = 'report-legend';
+      legend.innerHTML = '<span><i class="report-key report-s1"></i>Erstellt</span><span><i class="report-key report-s2"></i>Erledigt</span>';
+      box.insertBefore(legend, svg);
+      function show(evt) {
+        const rect = svg.getBoundingClientRect();
+        const px = (evt.clientX - rect.left) / rect.width * W;
+        let i = Math.round((px - L) / ((W - L - R) / Math.max(1, weeks.length - 1)));
+        i = Math.max(0, Math.min(weeks.length - 1, i));
+        cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.setAttribute('visibility', 'visible');
+        tip.innerHTML = '<strong>' + esc(weeks[i].label) + '</strong> · ab ' + esc(weeks[i].from) +
+          '<br><i class="report-key report-s1"></i>Erstellt ' + weeks[i].created + '<br><i class="report-key report-s2"></i>Erledigt ' + weeks[i].done;
+        tip.hidden = false;
+        const left = x(i) / W * rect.width;
+        tip.style.left = Math.min(rect.width - 150, Math.max(0, left + 10)) + 'px';
+        tip.style.top = '30px';
+      }
+      hit.addEventListener('pointermove', show);
+      hit.addEventListener('pointerdown', show);
+      hit.addEventListener('pointerleave', function () { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); });
+    });
+
+    // Balken: eine Reihe, Werte über den Balken
+    $$('[data-report-bars]').forEach(function (box) {
+      const bins = JSON.parse(box.dataset.reportBars || '{}');
+      const keys = Object.keys(bins);
+      if (!keys.length) return;
+      const W = 720, H = 220, L = 10, R = 10, T = 22, B = 30;
+      const max = Math.max(1, Math.max.apply(null, keys.map(function (k) { return bins[k]; })));
+      const slot = (W - L - R) / keys.length;
+      const bw = Math.min(64, slot * 0.6);
+      const svg = el('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'report-svg', role: 'img', 'aria-label': 'Durchlaufzeit' });
+      svg.appendChild(el('line', { x1: L, x2: W - R, y1: H - B, y2: H - B, class: 'report-grid' }));
+      keys.forEach(function (k, i) {
+        const v = bins[k];
+        const h = (H - T - B) * v / max;
+        const cx = L + slot * i + slot / 2;
+        const bar = el('path', { d: 'M' + (cx - bw / 2) + ' ' + (H - B) + ' V' + (H - B - h + Math.min(4, h)) + ' q0 -' + Math.min(4, h) + ' ' + Math.min(4, h) + ' -' + Math.min(4, h) + ' H' + (cx + bw / 2 - Math.min(4, h)) + ' q' + Math.min(4, h) + ' 0 ' + Math.min(4, h) + ' ' + Math.min(4, h) + ' V' + (H - B) + ' Z', class: 'report-bar-mark' });
+        bar.appendChild(el('title', {}, k + ': ' + v));
+        svg.appendChild(bar);
+        svg.appendChild(el('text', { x: cx, y: H - B - h - 6, class: 'report-label', 'text-anchor': 'middle' }, String(v)));
+        svg.appendChild(el('text', { x: cx, y: H - 8, class: 'report-axis', 'text-anchor': 'middle' }, k));
+      });
+      box.appendChild(svg);
+    });
+  })();
+
   /* ---------------- Swimlanes: gleiche Zeilenhöhe über alle Spalten ---------------- */
   function alignLanes() {
     const board = $('#board');
