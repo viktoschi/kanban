@@ -214,7 +214,7 @@ function layout_top(string $title, string $active, array $user): void
   <aside class="sidebar">
     <a class="brand" href="index.php?view=home">
       <span class="brand-mark">K</span>
-      <span class="brand-text"><strong>Kanban</strong><small>Atelier</small></span>
+      <span class="brand-text"><strong>Kanban</strong><small>Teamboard</small></span>
     </a>
     <form class="project-switch" method="get" action="index.php">
       <label class="project-switch-label">Projekt</label>

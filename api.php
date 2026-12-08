@@ -1892,6 +1892,44 @@ function api_handle(string $action, array $input, array $user): void
             json_out(['ok' => true]);
             break;
 
+        case 'live.poll':
+            // Kleiner Fingerabdruck des Projekts: ändert sich bei jeder Änderung an Karten oder Spalten
+            $liveProject = current_project_id();
+            $st = db()->prepare('SELECT COALESCE(MAX(e.id), 0) FROM ticket_events e JOIN tickets t ON t.id = e.ticket_id WHERE t.project_id = ?');
+            $st->execute([$liveProject]);
+            $lastEvent = (int)$st->fetchColumn();
+            $st = db()->prepare('SELECT COUNT(*), COALESCE(MAX(updated_at), \'\'), COALESCE(SUM(position), 0) FROM tickets WHERE project_id = ?');
+            $st->execute([$liveProject]);
+            $ticketSig = implode('|', $st->fetch(PDO::FETCH_NUM));
+            $st = db()->prepare('SELECT group_concat(id || \':\' || name || \':\' || color || \':\' || position || \':\' || wip_limit || \':\' || is_done, \';\') FROM buckets WHERE project_id = ?');
+            $st->execute([$liveProject]);
+            $bucketSig = (string)$st->fetchColumn();
+            $st = db()->prepare('SELECT COUNT(*) FROM checklist_items ci JOIN tickets t ON t.id = ci.ticket_id WHERE t.project_id = ?');
+            $st->execute([$liveProject]);
+            $checkSig = (string)$st->fetchColumn();
+            $result = [
+                'ok' => true,
+                'version' => md5($liveProject . '#' . $lastEvent . '#' . $ticketSig . '#' . $bucketSig . '#' . $checkSig),
+                'unread' => notifications_unread_count((int)$user['id']),
+            ];
+            $liveTicket = isset($input['ticket_id']) ? (int)$input['ticket_id'] : 0;
+            if ($liveTicket > 0) {
+                $st = db()->prepare('SELECT e.id, e.user_id, u.display_name FROM ticket_events e
+                    JOIN tickets t ON t.id = e.ticket_id
+                    LEFT JOIN users u ON u.id = e.user_id
+                    WHERE e.ticket_id = ? AND t.project_id = ?
+                    ORDER BY e.id DESC LIMIT 1');
+                $st->execute([$liveTicket, $liveProject]);
+                $row = $st->fetch();
+                $result['ticket'] = $row ? [
+                    'last_event_id' => (int)$row['id'],
+                    'by_user_id' => $row['user_id'] !== null ? (int)$row['user_id'] : null,
+                    'by_name' => $row['display_name'],
+                ] : null;
+            }
+            json_out($result);
+            break;
+
         case 'push.key':
             json_out(['ok' => true, 'key' => push_vapid()['public']]);
             break;

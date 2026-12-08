@@ -27,7 +27,7 @@ $setupUri = totp_uri($setupSecret, (string)$pendingUser['username']);
 <main class="auth-card auth-card-wide">
   <div class="auth-brand">
     <span class="brand-mark lg">K</span>
-    <div class="brand-text dark"><strong>Kanban</strong><small>Atelier</small></div>
+    <div class="brand-text dark"><strong>Kanban</strong><small>Teamboard</small></div>
   </div>
   <h1>Zwei-Faktor-Authentifizierung einrichten</h1>
   <p class="muted">Das Konto <strong>@<?= h($pendingUser['username']) ?></strong> braucht eine zweite Bestätigung. Öffne eine Authenticator-App (z. B. Aegis, Google Authenticator, 1Password, Bitwarden) und scanne den QR-Code – oder gib den Schlüssel darunter manuell ein.</p>

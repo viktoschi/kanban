@@ -327,9 +327,9 @@ SQL);
             $st = $pdo->prepare('INSERT INTO labels (name, color, created_at) VALUES (?, ?, ?)');
             $st->execute(['Wichtig', '#d13438', $now]);
             $st->execute(['Idee', '#8764b8', $now]);
-            $st->execute(['Website', '#0f6cbd', $now]);
-            $st->execute(['Latex', '#e3008c', $now]);
-            $st->execute(['Druck', '#ca5010', $now]);
+            $st->execute(['Fehler', '#0f6cbd', $now]);
+            $st->execute(['Doku', '#e3008c', $now]);
+            $st->execute(['Wartet', '#ca5010', $now]);
         }
         $pdo->exec('PRAGMA user_version = 2');
         $schemaVersion = 2;

@@ -2478,3 +2478,7 @@ html[data-theme="light"] { --series-1: #257de0; --series-2: #f47230; }
   .report-bar-col { display: none; }
   .report-tiles { grid-template-columns: 1fr 1fr; }
 }
+
+/* ---------- Live-Aktualisierung (08.12.2026) ---------- */
+.tk-live-note { display: flex; align-items: center; gap: 10px; margin: 0; padding: 10px 16px; background: var(--accent-soft); border-bottom: 1px solid var(--line); color: var(--ink); font-size: var(--fs-sm); }
+.tk-live-note span { flex: 1; }

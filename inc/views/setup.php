@@ -24,7 +24,7 @@
 <main class="auth-card">
   <div class="auth-brand">
     <span class="brand-mark lg">K</span>
-    <div class="brand-text dark"><strong>Kanban</strong><small>Atelier</small></div>
+    <div class="brand-text dark"><strong>Kanban</strong><small>Teamboard</small></div>
   </div>
   <h1>Admin-Konto erstellen</h1>
   <p class="muted">Mit diesem Konto richtest du das Board ein. Weitere Konten beantragen sich selbst und werden von dir freigeschaltet.</p>

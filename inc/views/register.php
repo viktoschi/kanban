@@ -25,7 +25,7 @@
 <main class="auth-card">
   <div class="auth-brand">
     <span class="brand-mark lg">K</span>
-    <div class="brand-text dark"><strong>Kanban</strong><small>Atelier</small></div>
+    <div class="brand-text dark"><strong>Kanban</strong><small>Teamboard</small></div>
   </div>
 
   <?php if (!empty($success)): ?>

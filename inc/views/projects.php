@@ -15,7 +15,7 @@ $projectCount = projects_total_count();
     <input type="hidden" name="form" value="project.create">
     <input type="hidden" name="_csrf" value="<?= h(csrf_token()) ?>">
     <label class="field">Name
-      <input name="name" maxlength="60" required placeholder="z. B. Latex-Kollektion" data-project-name>
+      <input name="name" maxlength="60" required placeholder="z. B. Website-Relaunch" data-project-name>
     </label>
     <label class="field">Kürzel
       <input name="short_code" id="projectShortCode" maxlength="8" pattern="[A-Za-z][A-Za-z0-9]{1,7}" placeholder="ALLG" autocomplete="off" spellcheck="false">

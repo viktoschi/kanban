@@ -5,7 +5,7 @@ date_default_timezone_set('Europe/Berlin');
 mb_internal_encoding('UTF-8');
 
 const APP_NAME = 'Kanban';
-const APP_VERSION = '1.38.0';
+const APP_VERSION = '1.39.0';
 const MAIL_FROM = 'kanban@example.com';
 const MAIL_FROM_NAME = 'Kanban';
 const SMTP_HOST = '127.0.0.1';
@@ -34,7 +34,7 @@ if (!is_dir(DATA_DIR)) {
 
 // Sitzungen: 4 Stunden ohne Aktivität (halber Arbeitstag), eigener Ordner statt gemeinsamem /tmp
 const SESSION_IDLE_SECONDS = 4 * 3600;
-const CSP_ENFORCE = false; // erst melden, nach Prüfung auf true
+const CSP_ENFORCE = true; // am 08.12. auf allen Seiten ohne Verstoß geprüft
 
 if (session_status() === PHP_SESSION_NONE) {
     $sessionDir = rtrim(DATA_DIR, '/\\') . DIRECTORY_SEPARATOR . 'sessions';

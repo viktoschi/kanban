@@ -24,7 +24,7 @@
 <main class="auth-card">
   <div class="auth-brand">
     <span class="brand-mark lg">K</span>
-    <div class="brand-text dark"><strong>Kanban</strong><small>Atelier</small></div>
+    <div class="brand-text dark"><strong>Kanban</strong><small>Teamboard</small></div>
   </div>
   <h1>Willkommen zurück</h1>
   <p class="muted">Melde dich mit deinem Konto an.</p>

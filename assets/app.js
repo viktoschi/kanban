@@ -816,6 +816,7 @@
   let dirtyTicket = false;
   let ticketTab = 'comments';
   let currentTicketId = null;
+  let liveTicketEventId = 0;
   let sketchFromCard = false;
   let sketchAllowClose = false;
 
@@ -993,6 +994,7 @@
   function renderTicket(data) {
     const t = data.ticket;
     currentTicketId = t.id;
+    liveTicketEventId = (data.events && data.events.length) ? Number(data.events[0].id) : 0;
     const users = data.users;
     const buckets = data.buckets;
     const checklist = data.checklist;
@@ -3862,7 +3864,10 @@
     });
   }
 
+  function buildColumnJump() {
   const boardEl = $('#board');
+  const oldJump = $('.column-jump');
+  if (oldJump) oldJump.remove();
   if (boardEl) {
     const columns = $$('.column', boardEl);
     if (columns.length > 1) {
@@ -3916,13 +3921,135 @@
         }
       };
       let jumpTimer = 0;
-      boardEl.addEventListener('scroll', function () {
+      if (boardEl._jumpScroll) boardEl.removeEventListener('scroll', boardEl._jumpScroll);
+      boardEl._jumpScroll = function () {
         clearTimeout(jumpTimer);
         jumpTimer = setTimeout(markActive, 60);
-      }, { passive: true });
+      };
+      boardEl.addEventListener('scroll', boardEl._jumpScroll, { passive: true });
       markActive();
     }
   }
+  }
+  buildColumnJump();
+
+  /* ---------------- Live-Aktualisierung ---------------- */
+  (function initLive() {
+    if (!boot.me) return;
+    const INTERVAL = 20000;
+    const board = $('#board');
+    let version = null;
+    let unread = null;
+    let pendingBoard = false;
+    let timer = 0;
+    let busy = false;
+
+    function setBadges(count) {
+      const text = count > 99 ? '99+' : String(count);
+      const bell = $('#notifToggle');
+      if (bell) {
+        let badge = bell.querySelector('.notif-badge');
+        if (count > 0 && !badge) { badge = document.createElement('span'); badge.className = 'notif-badge'; bell.appendChild(badge); }
+        if (badge) { if (count > 0) badge.textContent = text; else badge.remove(); }
+      }
+      const navItem = document.querySelector('.nav-item[href="index.php?view=notifications"]');
+      if (navItem) {
+        let nb = navItem.querySelector('.nav-badge');
+        if (count > 0 && !nb) { nb = document.createElement('span'); nb.className = 'nav-badge'; navItem.appendChild(nb); }
+        if (nb) { if (count > 0) nb.textContent = text; else nb.remove(); }
+      }
+    }
+
+    function boardBusy() {
+      if (dragCard || document.body.classList.contains('touch-dragging')) return true;
+      if (document.querySelector('dialog[open]')) return true;
+      const el = document.activeElement;
+      return !!(el && board && board.contains(el) && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+    }
+
+    async function refreshBoard() {
+      if (!board) return;
+      pendingBoard = false;
+      try {
+        const res = await fetch(window.location.href, { credentials: 'same-origin', headers: { 'X-Live': '1' } });
+        if (!res.ok) return;
+        const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+        const fresh = doc.getElementById('board');
+        if (!fresh || boardBusy()) { pendingBoard = !!fresh; return; }
+        const scrollX = board.scrollLeft;
+        const scrollY = window.scrollY;
+        board.innerHTML = fresh.innerHTML;
+        board.className = fresh.className;
+        board.scrollLeft = scrollX;
+        window.scrollTo(0, scrollY);
+        buildColumnJump();
+        alignLanes();
+        const note = doc.querySelector('.search-note');
+        const oldNote = document.querySelector('.search-note');
+        if (note && oldNote) oldNote.textContent = note.textContent;
+      } catch (e) { /* nächster Versuch */ }
+    }
+
+    async function poll() {
+      if (busy || document.hidden) return;
+      busy = true;
+      try {
+        const payload = {};
+        if (currentTicketId) payload.ticket_id = currentTicketId;
+        const res = await api('live.poll', payload);
+        if (unread !== null && res.unread > unread) {
+          toast(res.unread - unread === 1 ? 'Neue Benachrichtigung' : (res.unread - unread) + ' neue Benachrichtigungen');
+        }
+        unread = res.unread;
+        setBadges(res.unread);
+        if (board) {
+          if (version !== null && res.version !== version) {
+            if (boardBusy()) pendingBoard = true; else await refreshBoard();
+          } else if (pendingBoard && !boardBusy()) {
+            await refreshBoard();
+          }
+          version = res.version;
+        }
+        if (currentTicketId && res.ticket) {
+          const known = Number(liveTicketEventId || 0);
+          if (res.ticket.last_event_id > known) {
+            if (res.ticket.by_user_id && boot.me && res.ticket.by_user_id !== boot.me.id) showTicketChanged(res.ticket.by_name);
+            liveTicketEventId = res.ticket.last_event_id;
+          }
+        }
+      } catch (e) {
+        // abgemeldet oder offline: still weiter versuchen
+      } finally {
+        busy = false;
+      }
+    }
+
+    function showTicketChanged(name) {
+      const body = $('#ticketBody');
+      if (!body || body.querySelector('.tk-live-note')) return;
+      const note = document.createElement('div');
+      note.className = 'tk-live-note';
+      note.innerHTML = '<span></span><button type="button" class="btn small primary">Neu laden</button>';
+      note.querySelector('span').textContent = (name || 'Jemand') + ' hat diese Aufgabe gerade geändert.';
+      note.querySelector('button').addEventListener('click', function () {
+
+        reloadTicket(currentTicketId).then(function () { dirtyTicket = true; });
+      });
+      const head = body.querySelector('.dlg-head');
+      if (head) head.insertAdjacentElement('afterend', note); else body.prepend(note);
+    }
+
+    function schedule() {
+      clearTimeout(timer);
+      timer = setTimeout(function () { poll().then(schedule); }, INTERVAL);
+    }
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) poll().then(schedule);
+    });
+    const dlg = $('#ticketDialog');
+    if (dlg) dlg.addEventListener('close', function () { if (pendingBoard) window.setTimeout(refreshBoard, 50); });
+    poll().then(schedule);
+  })();
 
   window.addEventListener('message', function (event) {
     if (event.origin !== window.location.origin || !event.data) return;
