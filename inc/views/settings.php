@@ -87,7 +87,7 @@ $projectCount = projects_total_count();
                   <input type="hidden" name="_csrf" value="<?= h(csrf_token()) ?>">
                   <input type="hidden" name="id" value="<?= $projectId ?>">
                   <input type="hidden" name="user_id" value="<?= (int)$member['id'] ?>">
-                  <select name="role" onchange="this.form.submit()" aria-label="Rolle von <?= h($member['display_name']) ?>">
+                  <select name="role" data-autosubmit aria-label="Rolle von <?= h($member['display_name']) ?>">
                     <option value="member" <?= ($member['role'] ?? 'member') !== 'admin' ? 'selected' : '' ?>>Mitglied</option>
                     <option value="admin" <?= ($member['role'] ?? '') === 'admin' ? 'selected' : '' ?>>Projekt-Admin</option>
                   </select>

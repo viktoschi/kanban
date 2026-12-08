@@ -10,7 +10,7 @@ $setupUri = totp_uri($setupSecret, (string)$pendingUser['username']);
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>2FA einrichten · Kanban</title>
-<script>
+<script nonce="<?= h(csp_nonce()) ?>">
 (function () {
   try {
     var theme = localStorage.getItem('kanban-theme');
@@ -48,7 +48,7 @@ $setupUri = totp_uri($setupSecret, (string)$pendingUser['username']);
     </details>
   </div>
 
-  <script>
+  <script nonce="<?= h(csp_nonce()) ?>">
   (function () {
     var btn = document.getElementById('copySecret');
     if (!btn) return;
@@ -82,7 +82,7 @@ $setupUri = totp_uri($setupSecret, (string)$pendingUser['username']);
   <p class="auth-hint">Ohne Authenticator geht es nicht weiter. <a href="index.php?view=login&amp;cancel=1">Abbrechen</a></p>
 </main>
 <script src="assets/qrcode.min.js?v=<?= h(APP_VERSION) ?>"></script>
-<script>
+<script nonce="<?= h(csp_nonce()) ?>">
 (function () {
   function renderQr() {
     var el = document.getElementById('twofaQr');

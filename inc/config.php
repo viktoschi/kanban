@@ -5,7 +5,7 @@ date_default_timezone_set('Europe/Berlin');
 mb_internal_encoding('UTF-8');
 
 const APP_NAME = 'Kanban';
-const APP_VERSION = '1.37.0';
+const APP_VERSION = '1.38.0';
 const MAIL_FROM = 'kanban@example.com';
 const MAIL_FROM_NAME = 'Kanban';
 const SMTP_HOST = '127.0.0.1';
@@ -32,7 +32,20 @@ if (!is_dir(DATA_DIR)) {
     @mkdir(DATA_DIR, 0775, true);
 }
 
+// Sitzungen: 4 Stunden ohne Aktivität (halber Arbeitstag), eigener Ordner statt gemeinsamem /tmp
+const SESSION_IDLE_SECONDS = 4 * 3600;
+const CSP_ENFORCE = false; // erst melden, nach Prüfung auf true
+
 if (session_status() === PHP_SESSION_NONE) {
+    $sessionDir = rtrim(DATA_DIR, '/\\') . DIRECTORY_SEPARATOR . 'sessions';
+    if (!is_dir($sessionDir)) {
+        @mkdir($sessionDir, 0700, true);
+    }
+    if (is_dir($sessionDir) && is_writable($sessionDir)) {
+        session_save_path($sessionDir);
+    }
+    ini_set('session.gc_maxlifetime', (string)(SESSION_IDLE_SECONDS + 900));
+    ini_set('session.use_strict_mode', '1');
     $https = (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off')
         || strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https';
     session_name('kanban_sess');
@@ -44,8 +57,47 @@ if (session_status() === PHP_SESSION_NONE) {
         'samesite' => 'Lax',
     ]);
     session_start();
+    $lastSeen = (int)($_SESSION['last_seen'] ?? 0);
+    if ($lastSeen > 0 && time() - $lastSeen > SESSION_IDLE_SECONDS) {
+        $_SESSION = ['session_expired' => 1];
+        session_regenerate_id(true);
+    }
+    $_SESSION['last_seen'] = time();
 }
 
+/** Zufälliger Wert pro Seitenaufruf für erlaubte Inline-Skripte. */
+function csp_nonce(): string
+{
+    static $nonce = null;
+    if ($nonce === null) {
+        $nonce = rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '=');
+    }
+    return $nonce;
+}
+
+/** Content-Security-Policy setzen; $draw lockert sie für den Zeichen-Editor (Excalidraw). */
+function csp_send(bool $draw = false): void
+{
+    $script = "'self' 'nonce-" . csp_nonce() . "'" . ($draw ? " 'wasm-unsafe-eval'" : '');
+    $policy = [
+        "default-src 'self'",
+        'script-src ' . $script,
+        "style-src 'self' 'unsafe-inline'",
+        "img-src 'self' data: blob:" . ($draw ? ' https:' : ''),
+        "font-src 'self' data:" . ($draw ? ' https://esm.sh' : ''),
+        "connect-src 'self'" . ($draw ? ' https://libraries.excalidraw.com https://esm.sh' : ''),
+        "worker-src 'self' blob:",
+        "manifest-src 'self'",
+        "frame-src 'self'",
+        "frame-ancestors 'self'",
+        "form-action 'self'",
+        "base-uri 'self'",
+        "object-src 'none'",
+    ];
+    header((CSP_ENFORCE ? 'Content-Security-Policy: ' : 'Content-Security-Policy-Report-Only: ') . implode('; ', $policy));
+}
+
+csp_send();
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: SAMEORIGIN');
 header('Referrer-Policy: same-origin');

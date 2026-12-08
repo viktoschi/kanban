@@ -99,7 +99,7 @@ $filterToggleUrl = function (int $filterId) use ($filterBase, $activeFilterIds):
   </div>
   <label class="lane-select" title="Board in Zeilen gruppieren">
     <?= icon('board') ?>
-    <select onchange="location.href='index.php?view=board&amp;lanes=' + this.value" aria-label="Gruppieren">
+    <select data-lanes-select aria-label="Gruppieren">
       <option value="" <?= $laneMode === '' ? 'selected' : '' ?>>Keine Zeilen</option>
       <option value="assignee" <?= $laneMode === 'assignee' ? 'selected' : '' ?>>Zeilen: Bearbeiter</option>
       <option value="epic" <?= $laneMode === 'epic' ? 'selected' : '' ?>>Zeilen: Epic</option>

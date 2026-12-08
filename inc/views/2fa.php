@@ -8,7 +8,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bestätigung · Kanban</title>
-<script>
+<script nonce="<?= h(csp_nonce()) ?>">
 (function () {
   try {
     var theme = localStorage.getItem('kanban-theme');

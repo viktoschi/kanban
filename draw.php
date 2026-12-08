@@ -7,6 +7,7 @@ require __DIR__ . '/inc/helpers.php';
 require __DIR__ . '/inc/auth.php';
 
 db();
+csp_send(true);
 $user = require_login();
 
 $ticketId = (int)($_GET['ticket'] ?? 0);
@@ -89,7 +90,7 @@ $bootData = [
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Zeichnung · <?= h($ticket['title']) ?> · Kanban</title>
-<script>
+<script nonce="<?= h(csp_nonce()) ?>">
 (function () {
   try {
     var theme = localStorage.getItem('kanban-theme');
@@ -138,7 +139,7 @@ $bootData = [
 </head>
 <body>
 <div id="drawRoot"></div>
-<script>
+<script nonce="<?= h(csp_nonce()) ?>">
 (function () {
   try { window.name = 'kanban_draw'; } catch (e) { /* ignore */ }
   var csrf = <?= json_encode(csrf_token(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
@@ -165,7 +166,7 @@ $bootData = [
   }, 6000);
 })();
 </script>
-<script>window.KANBAN_DRAW = <?= json_encode($bootData, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?>;</script>
+<script nonce="<?= h(csp_nonce()) ?>">window.KANBAN_DRAW = <?= json_encode($bootData, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?>;</script>
 <?php if ($jsExists): ?>
 <script type="module" src="<?= h($jsEntry) ?>?v=<?= h(APP_VERSION) ?>"></script>
 <?php else: ?>

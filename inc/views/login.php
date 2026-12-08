@@ -7,7 +7,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Anmelden · Kanban</title>
-<script>
+<script nonce="<?= h(csp_nonce()) ?>">
 (function () {
   try {
     var theme = localStorage.getItem('kanban-theme');
@@ -28,6 +28,10 @@
   </div>
   <h1>Willkommen zurück</h1>
   <p class="muted">Melde dich mit deinem Konto an.</p>
+  <?php if (!empty($_SESSION['session_expired'])): ?>
+    <?php unset($_SESSION['session_expired']); ?>
+    <div class="alert ok">Du warst über 4 Stunden nicht aktiv und wurdest abgemeldet.</div>
+  <?php endif; ?>
   <?php if (!empty($error)): ?>
     <div class="alert error"><?= h($error) ?></div>
   <?php endif; ?>

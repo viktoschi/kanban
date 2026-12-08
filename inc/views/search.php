@@ -267,7 +267,7 @@ $exportBase = 'index.php?' . http_build_query($exportParams);
     <p class="muted">Keine Treffer. Filter ändern oder die Suche zurücksetzen.</p>
   </div>
 <?php else: ?>
-  <script>
+  <script nonce="<?= h(csp_nonce()) ?>">
   (function () {
     try {
       var raw = localStorage.getItem('kanban-search-cols-<?= (int)$user['id'] ?>');

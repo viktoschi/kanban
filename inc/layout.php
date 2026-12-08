@@ -195,7 +195,7 @@ function layout_top(string $title, string $active, array $user): void
 <meta name="apple-mobile-web-app-title" content="Kanban">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title><?= h($title) ?> · Kanban</title>
-<script>
+<script nonce="<?= h(csp_nonce()) ?>">
 (function () {
   try {
     var theme = localStorage.getItem('kanban-theme');
@@ -218,7 +218,7 @@ function layout_top(string $title, string $active, array $user): void
     </a>
     <form class="project-switch" method="get" action="index.php">
       <label class="project-switch-label">Projekt</label>
-      <select name="project" aria-label="Projekt wechseln" onchange="this.form.submit()">
+      <select name="project" aria-label="Projekt wechseln" data-autosubmit>
         <?php foreach ($projects as $project): ?>
           <option value="<?= (int)$project['id'] ?>" <?= (int)$project['id'] === (int)($currentProject['id'] ?? 0) ? 'selected' : '' ?>><?= h($project['name']) ?> · <?= h($project['short_code']) ?></option>
         <?php endforeach; ?>

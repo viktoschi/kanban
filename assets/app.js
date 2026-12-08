@@ -3581,6 +3581,18 @@
     });
   }
 
+  /* ---------------- Ersatz für Inline-Ereignisse (CSP) ---------------- */
+  document.addEventListener('change', function (event) {
+    const auto = event.target.closest('[data-autosubmit]');
+    if (auto && auto.form) { auto.form.submit(); return; }
+    const lanes = event.target.closest('[data-lanes-select]');
+    if (lanes) window.location.href = 'index.php?view=board&lanes=' + encodeURIComponent(lanes.value);
+  });
+  document.addEventListener('submit', function (event) {
+    const form = event.target.closest('form[data-confirm]');
+    if (form && !window.confirm(form.dataset.confirm)) event.preventDefault();
+  }, true);
+
   /* ---------------- Push-Benachrichtigungen (Profil) ---------------- */
   (function initPush() {
     const panel = $('#pushPanel');
