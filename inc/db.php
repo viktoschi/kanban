@@ -392,6 +392,17 @@ SQL);
         last_ok_at TEXT
     )');
     $pdo->exec('CREATE INDEX IF NOT EXISTS idx_push_user ON push_subscriptions(user_id)');
+    $pdo->exec('CREATE TABLE IF NOT EXISTS board_lanes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        jql TEXT NOT NULL,
+        position INTEGER NOT NULL DEFAULT 0,
+        created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    )');
+    $pdo->exec('CREATE INDEX IF NOT EXISTS idx_board_lanes_project ON board_lanes(project_id, position)');
     ensure_column($pdo, 'tickets', 'archived_at', 'TEXT');
     ensure_column($pdo, 'tickets', 'archived_by', 'INTEGER REFERENCES users(id) ON DELETE SET NULL');
     $pdo->exec('CREATE INDEX IF NOT EXISTS idx_tickets_archived ON tickets(project_id, archived_at)');

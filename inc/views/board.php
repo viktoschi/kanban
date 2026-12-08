@@ -18,11 +18,29 @@ foreach ($boardFilters as $boardFilter) {
 }
 // Swimlanes: Gruppierung merkt sich die Sitzung
 if (isset($_GET['lanes'])) {
-    $_SESSION['board_lanes'] = in_array($_GET['lanes'], ['assignee', 'epic'], true) ? $_GET['lanes'] : '';
+    $_SESSION['board_lanes'] = in_array($_GET['lanes'], ['assignee', 'epic', 'jql'], true) ? $_GET['lanes'] : '';
 }
 $laneMode = (string)($_SESSION['board_lanes'] ?? '');
 $lanes = [];
-if ($laneMode !== '') {
+$customLanes = board_lanes_all();
+$jqlLaneOf = [];
+$laneErrors = [];
+if ($laneMode === 'jql') {
+    // Jede Karte in die erste passende eigene Zeile, sonst „Sonstige“
+    foreach ($customLanes as $customLane) {
+        $lanes['j:' . (int)$customLane['id']] = ['key' => 'j:' . (int)$customLane['id'], 'name' => (string)$customLane['name'], 'sort' => '', 'count' => 0];
+        try {
+            foreach (jql_matching_ids((string)$customLane['jql'], (int)$user['id']) as $matchId) {
+                if (!isset($jqlLaneOf[$matchId])) {
+                    $jqlLaneOf[$matchId] = 'j:' . (int)$customLane['id'];
+                }
+            }
+        } catch (Throwable $e) {
+            $laneErrors[] = $customLane['name'] . ': ' . $e->getMessage();
+        }
+    }
+    $lanes['j:0'] = ['key' => 'j:0', 'name' => $customLanes ? 'Sonstige' : 'Alle Aufgaben', 'sort' => '', 'count' => 0];
+} elseif ($laneMode !== '') {
     foreach ($ticketsByBucket as $laneList) {
         foreach ($laneList as $laneRow) {
             if ($laneMode === 'assignee') {
@@ -43,7 +61,10 @@ if ($laneMode !== '') {
     }
     uasort($lanes, function ($a, $b) { return strcmp($a['sort'], $b['sort']); });
 }
-$laneOf = function (array $row) use ($laneMode): string {
+$laneOf = function (array $row) use ($laneMode, $jqlLaneOf): string {
+    if ($laneMode === 'jql') {
+        return $jqlLaneOf[(int)$row['id']] ?? 'j:0';
+    }
     if ($laneMode === 'assignee') {
         return 'u:' . (int)($row['assignee_id'] ?? 0);
     }
@@ -97,14 +118,8 @@ $filterToggleUrl = function (int $filterId) use ($filterBase, $activeFilterIds):
     <span class="chip label-filter" style="--c:<?= h($activeLabel['color']) ?>"><span class="label-dot"></span><?= h($activeLabel['name']) ?><a class="chip-x" href="<?= h($clearUrl) ?>" title="Labelfilter entfernen">&times;</a></span>
   <?php endif; ?>
   </div>
-  <label class="lane-select" title="Board in Zeilen gruppieren">
-    <?= icon('board') ?>
-    <select data-lanes-select aria-label="Gruppieren">
-      <option value="" <?= $laneMode === '' ? 'selected' : '' ?>>Keine Zeilen</option>
-      <option value="assignee" <?= $laneMode === 'assignee' ? 'selected' : '' ?>>Zeilen: Bearbeiter</option>
-      <option value="epic" <?= $laneMode === 'epic' ? 'selected' : '' ?>>Zeilen: Epic</option>
-    </select>
-  </label>
+  <?php $laneModeLabels = ['' => 'aus', 'assignee' => 'Bearbeiter', 'epic' => 'Epic', 'jql' => 'eigene']; ?>
+  <button type="button" class="chip lane-button<?= $laneMode !== '' ? ' active' : '' ?>" id="laneManage" title="Board in Zeilen (Swimlanes) gruppieren und eigene Zeilen einrichten"><?= icon('board') ?><span>Zeilen: <?= h($laneModeLabels[$laneMode] ?? 'aus') ?></span><span class="lane-button-caret" aria-hidden="true">▾</span></button>
   <span class="spacer"></span>
 </div>
 
@@ -178,6 +193,68 @@ $filterToggleUrl = function (int $filterId) use ($filterBase, $activeFilterIds):
     <button type="button" class="add-bucket" data-action="new-bucket" title="Neue Spalte anlegen"><?= icon('plus') ?><span>Spalte</span></button>
   <?php endif; ?>
 </div>
+
+<?php if ($laneErrors): ?>
+  <p class="muted search-note filter-error">Zeilen mit Fehler: <?= h(implode(' · ', $laneErrors)) ?></p>
+<?php endif; ?>
+<dialog id="laneDialog" class="dialog filter-dialog">
+  <form class="dialog-form" id="laneForm">
+    <header class="dlg-head">
+      <h2>Zeilen (Swimlanes)</h2>
+      <button type="button" class="icon-btn" data-close title="Schließen"><?= icon('x') ?></button>
+    </header>
+    <div class="dialog-body">
+      <fieldset class="lane-modes">
+        <legend>Board gruppieren nach</legend>
+        <?php foreach (['' => ['Keine Zeilen', 'Alle Karten einer Spalte untereinander.'], 'assignee' => ['Bearbeiter', 'Eine Zeile pro Person. Ziehen in eine andere Zeile ändert den Bearbeiter.'], 'epic' => ['Epic', 'Eine Zeile pro Epic. Ziehen in eine andere Zeile ändert das Epic.'], 'jql' => ['Eigene Zeilen (JQL)', 'Zeilen nach deinen Abfragen, unten einrichten. Ziehen ändert nur die Spalte.']] as $modeValue => $modeText): ?>
+          <label class="lane-mode<?= $laneMode === $modeValue ? ' selected' : '' ?>">
+            <input type="radio" name="lane_mode" value="<?= h($modeValue) ?>" data-lanes-select <?= $laneMode === $modeValue ? 'checked' : '' ?>>
+            <span><strong><?= h($modeText[0]) ?></strong><small><?= h($modeText[1]) ?></small></span>
+          </label>
+        <?php endforeach; ?>
+      </fieldset>
+      <h3 class="lane-section-title">Eigene Zeilen</h3>
+      <p class="hint">Jede Karte landet in der ersten Zeile, deren JQL passt, der Rest unter „Sonstige“. Gilt für alle im Projekt. Beim Tippen schlägt die JQL-Eingabe Felder und Werte vor (Strg+Leertaste öffnet die Liste).</p>
+      <div class="filter-list">
+        <?php if (!$customLanes): ?>
+          <p class="muted">Noch keine eigenen Zeilen. Lege unten eine an.</p>
+        <?php else: ?>
+          <?php foreach ($customLanes as $index => $customLane): ?>
+            <div class="filter-row">
+              <div class="filter-info">
+                <strong><?= h($customLane['name']) ?></strong>
+                <code><?= h($customLane['jql']) ?></code>
+              </div>
+              <button type="button" class="icon-btn" data-lane-move="<?= (int)$customLane['id'] ?>" data-up="1" title="Nach oben" <?= $index === 0 ? 'disabled' : '' ?>>▲</button>
+              <button type="button" class="icon-btn" data-lane-move="<?= (int)$customLane['id'] ?>" data-up="0" title="Nach unten" <?= $index === count($customLanes) - 1 ? 'disabled' : '' ?>>▼</button>
+              <button type="button" class="btn small ghost" data-lane-edit data-id="<?= (int)$customLane['id'] ?>" data-name="<?= h($customLane['name']) ?>" data-jql="<?= h($customLane['jql']) ?>">Bearbeiten</button>
+              <button type="button" class="btn small danger ghost" data-lane-delete data-id="<?= (int)$customLane['id'] ?>" data-name="<?= h($customLane['name']) ?>">Löschen</button>
+            </div>
+          <?php endforeach; ?>
+        <?php endif; ?>
+      </div>
+      <input type="hidden" name="id" value="">
+      <label class="field">Name
+        <input name="name" maxlength="60" required placeholder="z. B. Dringend">
+      </label>
+      <label class="field">JQL-Abfrage
+        <textarea name="jql" rows="3" spellcheck="false" required placeholder="priority IN (high, urgent)"></textarea>
+      </label>
+      <details class="more-fields">
+        <summary>Beispiele</summary>
+        <div class="more-fields-body hint">
+          <p><code>priority IN (high, urgent)</code> · <code>due &lt;= +7d</code> · <code>assignee = currentUser()</code> · <code>label = "Wichtig"</code> · <code>type = story</code></p>
+        </div>
+      </details>
+    </div>
+    <div class="dlg-foot">
+      <button type="button" class="btn ghost" id="laneNew">Neu</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn ghost" data-close>Schließen</button>
+      <button type="submit" class="btn primary">Speichern</button>
+    </div>
+  </form>
+</dialog>
 
 <dialog id="filterDialog" class="dialog filter-dialog">
   <form class="dialog-form" id="filterForm">

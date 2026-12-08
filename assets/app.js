@@ -2350,7 +2350,7 @@
 
     try {
       await api('ticket.move', { id: Number(card.dataset.id), bucket_id: bucketId, before_id: beforeId });
-      if (toLane && fromLane && toLane !== fromLane && !card.classList.contains('card-epic')) {
+      if (toLane && fromLane && toLane !== fromLane && !card.classList.contains('card-epic') && (toLane.charAt(0) === 'u' || toLane.charAt(0) === 'e')) {
         const laneId = Number(toLane.split(':')[1]) || null;
         if (toLane.charAt(0) === 'u') {
           await api('ticket.update', { id: Number(card.dataset.id), assignee_id: laneId });
@@ -4507,6 +4507,57 @@
 
   attachJqlAutocomplete($('#jqlInput'));
   attachJqlAutocomplete($('#filterDialog textarea[name="jql"]'));
+  attachJqlAutocomplete($('#laneDialog textarea[name="jql"]'));
+
+  /* ---------------- Eigene Zeilen (JQL) verwalten ---------------- */
+  (function initLaneDialog() {
+    const dialog = $('#laneDialog');
+    const form = $('#laneForm');
+    const open = $('#laneManage');
+    if (!dialog || !form) return;
+    const reset = function () {
+      form.reset();
+      form.elements.id.value = '';
+    };
+    if (open) open.addEventListener('click', function () { reset(); dialog.showModal(); form.elements.name.focus(); });
+    $('#laneNew').addEventListener('click', function () { reset(); form.elements.name.focus(); });
+    dialog.addEventListener('click', async function (event) {
+      const edit = event.target.closest('[data-lane-edit]');
+      if (edit) {
+        form.elements.id.value = edit.dataset.id;
+        form.elements.name.value = edit.dataset.name || '';
+        form.elements.jql.value = edit.dataset.jql || '';
+        form.elements.name.focus();
+        return;
+      }
+      const del = event.target.closest('[data-lane-delete]');
+      if (del) {
+        if (!(await askConfirm('Zeile löschen?', 'Die Zeile „' + (del.dataset.name || '') + '“ wird entfernt. Die Aufgaben bleiben, sie landen in einer anderen Zeile.', 'Löschen'))) return;
+        try { await api('lane.delete', { id: Number(del.dataset.id) }); window.location.reload(); } catch (err) { toast(err.message, 'error'); }
+        return;
+      }
+      const move = event.target.closest('[data-lane-move]');
+      if (move) {
+        try { await api('lane.move', { id: Number(move.dataset.laneMove), up: move.dataset.up === '1' }); window.location.reload(); } catch (err) { toast(err.message, 'error'); }
+      }
+    });
+    form.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      const name = form.elements.name.value.trim();
+      const jql = form.elements.jql.value.trim();
+      if (!name || !jql) { toast('Name und JQL angeben.', 'error'); return; }
+      const submit = form.querySelector('button[type=submit]');
+      submit.disabled = true;
+      try {
+        await api('lane.save', { id: Number(form.elements.id.value) || null, name: name, jql_b64: base64Url(jql) });
+        toast('Zeile gespeichert');
+        window.setTimeout(function () { window.location.reload(); }, 300);
+      } catch (err) {
+        toast(err.message, 'error');
+        submit.disabled = false;
+      }
+    });
+  })();
 
   const projectShortCode = $('#projectShortCode');
   const projectNameInput = $('.project-create-form [data-project-name]');

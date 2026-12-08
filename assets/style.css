@@ -2495,3 +2495,16 @@ button.lane-head:hover { background: var(--hover); color: var(--ink); }
 .lane.collapsed .lane-cards > .card { display: none; }
 .lane.collapsed .lane-cards { min-height: 10px; }
 .lane.collapsed { min-height: 0 !important; }
+
+/* ---------- Zeilen-Dialog (08.12.2026) ---------- */
+.lane-button.active { border-color: var(--brand); color: var(--ink); background: var(--accent-soft); }
+.lane-button-caret { color: var(--muted); font-size: var(--fs-xs); }
+.lane-modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin: 0; padding: 0; border: 0; }
+.lane-modes legend { margin-bottom: 6px; font-weight: 600; color: var(--ink); }
+.lane-mode { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; background: var(--panel-2); }
+.lane-mode:hover { border-color: var(--brand); }
+.lane-mode.selected { border-color: var(--brand); background: var(--accent-soft); }
+.lane-mode input { margin-top: 3px; accent-color: var(--brand); }
+.lane-mode span { display: flex; flex-direction: column; gap: 2px; }
+.lane-mode small { color: var(--muted); font-size: var(--fs-sm); }
+.lane-section-title { margin: 6px 0 0; font-size: var(--fs-md); }

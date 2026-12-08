@@ -1035,6 +1035,69 @@ function api_handle(string $action, array $input, array $user): void
             json_out(['ok' => true, 'id' => (int)db()->lastInsertId()]);
             break;
 
+        case 'lane.save':
+            $laneId = isset($input['id']) ? (int)$input['id'] : 0;
+            $name = trim((string)($input['name'] ?? ''));
+            $jqlText = api_jql_text($input);
+            if ($name === '' || mb_strlen($name) > 60) {
+                throw new InvalidArgumentException('Bitte einen Zeilennamen angeben (max. 60 Zeichen).');
+            }
+            if ($jqlText === '' || mb_strlen($jqlText) > 2000) {
+                throw new InvalidArgumentException('Bitte eine JQL-Abfrage angeben (max. 2000 Zeichen).');
+            }
+            try {
+                jql_parse($jqlText, board_filter_context((int)$user['id']));
+            } catch (InvalidArgumentException $e) {
+                throw new InvalidArgumentException('JQL: ' . $e->getMessage());
+            }
+            $now = date('Y-m-d H:i:s');
+            $projectId = current_project_id();
+            if ($laneId > 0) {
+                $st = db()->prepare('UPDATE board_lanes SET name = ?, jql = ?, updated_at = ? WHERE id = ? AND project_id = ?');
+                $st->execute([$name, $jqlText, $now, $laneId, $projectId]);
+                if ($st->rowCount() === 0) {
+                    throw new InvalidArgumentException('Zeile nicht gefunden.');
+                }
+                json_out(['ok' => true, 'id' => $laneId]);
+            }
+            $st = db()->prepare('SELECT COUNT(*), COALESCE(MAX(position), 0) FROM board_lanes WHERE project_id = ?');
+            $st->execute([$projectId]);
+            [$laneCount, $maxPos] = $st->fetch(PDO::FETCH_NUM);
+            if ((int)$laneCount >= 20) {
+                throw new InvalidArgumentException('Höchstens 20 eigene Zeilen.');
+            }
+            $st = db()->prepare('INSERT INTO board_lanes (project_id, name, jql, position, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
+            $st->execute([$projectId, $name, $jqlText, (int)$maxPos + 10, (int)$user['id'], $now, $now]);
+            json_out(['ok' => true, 'id' => (int)db()->lastInsertId()]);
+            break;
+
+        case 'lane.delete':
+            $st = db()->prepare('DELETE FROM board_lanes WHERE id = ? AND project_id = ?');
+            $st->execute([(int)($input['id'] ?? 0), current_project_id()]);
+            json_out(['ok' => true]);
+            break;
+
+        case 'lane.move':
+            // Reihenfolge: Zeile eine Position nach oben oder unten
+            $laneId = (int)($input['id'] ?? 0);
+            $dirUp = !empty($input['up']);
+            $rows = board_lanes_all();
+            $ids = array_map(function ($r) { return (int)$r['id']; }, $rows);
+            $pos = array_search($laneId, $ids, true);
+            if ($pos === false) {
+                throw new InvalidArgumentException('Zeile nicht gefunden.');
+            }
+            $swap = $dirUp ? $pos - 1 : $pos + 1;
+            if ($swap >= 0 && $swap < count($ids)) {
+                [$ids[$pos], $ids[$swap]] = [$ids[$swap], $ids[$pos]];
+                $up = db()->prepare('UPDATE board_lanes SET position = ? WHERE id = ?');
+                foreach ($ids as $i => $id) {
+                    $up->execute([($i + 1) * 10, $id]);
+                }
+            }
+            json_out(['ok' => true]);
+            break;
+
         case 'filter.delete':
             $filterId = (int)($input['id'] ?? 0);
             if ($filterId <= 0) {

@@ -92,6 +92,27 @@ function fts_query(string $text): ?string
     return $terms ? implode(' ', $terms) : null;
 }
 
+/** Eigene Zeilen (Swimlanes) des aktuellen Projekts. */
+function board_lanes_all(): array
+{
+    $st = db()->prepare('SELECT * FROM board_lanes WHERE project_id = ? ORDER BY position, id');
+    $st->execute([current_project_id()]);
+    return $st->fetchAll();
+}
+
+/** IDs der Aufgaben im aktuellen Projekt, auf die eine JQL-Abfrage passt (ohne Sortierung). */
+function jql_matching_ids(string $jql, int $userId): array
+{
+    $built = jql_parse($jql, board_filter_context($userId));
+    $st = db()->prepare('SELECT t.id FROM tickets t
+        JOIN buckets b ON b.id = t.bucket_id
+        LEFT JOIN users u ON u.id = t.assignee_id
+        LEFT JOIN tickets ep ON ep.id = t.epic_id
+        WHERE t.project_id = ? AND t.archived_at IS NULL AND (' . $built['where'] . ')');
+    $st->execute(array_merge([current_project_id()], $built['params']));
+    return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+}
+
 function priority_meta(string $priority): array
 {
     $map = [
