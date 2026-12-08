@@ -1349,6 +1349,7 @@
       t.bucket_id = targetId;
       save({ bucket_id: targetId });
     });
+    enhanceUserSelect($('#tAssignee'));
     $('#tAssignee').addEventListener('change', function (event) {
       save({ assignee_id: event.target.value ? Number(event.target.value) : null });
     });
@@ -1939,6 +1940,8 @@
     fields.assignee_id.innerHTML = '<option value="">Niemand</option>' + boot.users.map(function (u) {
       return '<option value="' + u.id + '">' + esc(u.display_name) + (u.is_active ? '' : ' (inaktiv)') + '</option>';
     }).join('');
+    enhanceUserSelect(fields.assignee_id);
+    fields.assignee_id.dispatchEvent(new Event('kanban:refresh'));
     fields.due_date.value = preset.due_date || '';
 
     if (fields.epic_id) {
@@ -3583,6 +3586,95 @@
     });
   }
 
+
+  /* ---------------- Personenauswahl als Suchfeld ----------------
+     Macht aus einem <select> mit Personen ein Suchfeld mit höchstens 5 Treffern.
+     Der <select> bleibt (versteckt) die Quelle: Auswahl setzt seinen Wert und löst „change“ aus. */
+  const PICKER_MAX = 5;
+  function enhanceUserSelect(select) {
+    if (!select || select.dataset.picker === '1') return;
+    select.dataset.picker = '1';
+    const wrap = document.createElement('div');
+    wrap.className = 'user-picker';
+    const input = document.createElement('input');
+    input.type = 'search';
+    input.className = 'user-picker-input' + (select.classList.contains('tk-select') ? ' tk-select' : '');
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    input.setAttribute('role', 'combobox');
+    input.setAttribute('aria-expanded', 'false');
+    input.setAttribute('aria-label', select.getAttribute('aria-label') || 'Person suchen');
+    const list = document.createElement('div');
+    list.className = 'user-picker-list';
+    list.setAttribute('role', 'listbox');
+    list.hidden = true;
+    select.parentNode.insertBefore(wrap, select);
+    wrap.appendChild(input);
+    wrap.appendChild(list);
+    wrap.appendChild(select);
+    select.hidden = true;
+    select.tabIndex = -1;
+
+    const options = function () {
+      return Array.prototype.slice.call(select.options).map(function (o) { return { value: o.value, label: o.textContent.trim() }; });
+    };
+    const currentLabel = function () {
+      const o = select.options[select.selectedIndex];
+      return o ? o.textContent.trim() : '';
+    };
+    const fold = function (s) { return String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); };
+    let active = 0;
+    let shown = [];
+
+    function render() {
+      const q = fold(input.value.trim());
+      const all = options();
+      const isCurrent = input.value.trim() === currentLabel();
+      const matches = all.filter(function (o) { return !q || isCurrent || fold(o.label).indexOf(q) !== -1; });
+      shown = matches.slice(0, PICKER_MAX);
+      if (active >= shown.length) active = 0;
+      list.innerHTML = shown.map(function (o, i) {
+        const initialsText = o.value && o.value !== 'none' ? initials(o.label) : '–';
+        return '<button type="button" class="user-picker-item' + (i === active ? ' active' : '') + (o.value === select.value ? ' selected' : '') + '" data-value="' + esc(o.value) + '" role="option">' +
+          '<span class="avatar sm">' + esc(initialsText) + '</span><span>' + esc(o.label) + '</span></button>';
+      }).join('') +
+        (matches.length > PICKER_MAX ? '<div class="user-picker-more">… ' + (matches.length - PICKER_MAX) + ' weitere – Suche verfeinern</div>' : '') +
+        (!matches.length ? '<div class="user-picker-more">Niemand gefunden</div>' : '');
+      list.hidden = false;
+      input.setAttribute('aria-expanded', 'true');
+    }
+    function close(restore) {
+      list.hidden = true;
+      input.setAttribute('aria-expanded', 'false');
+      if (restore) input.value = currentLabel();
+    }
+    function choose(value) {
+      if (select.value !== value) {
+        select.value = value;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      input.value = currentLabel();
+      close(false);
+    }
+    input.value = currentLabel();
+    input.addEventListener('focus', function () { input.select(); active = 0; render(); });
+    input.addEventListener('input', function () { active = 0; render(); });
+    input.addEventListener('keydown', function (event) {
+      if (event.key === 'ArrowDown') { event.preventDefault(); if (list.hidden) render(); active = Math.min(shown.length - 1, active + 1); render(); }
+      else if (event.key === 'ArrowUp') { event.preventDefault(); active = Math.max(0, active - 1); render(); }
+      else if (event.key === 'Enter') { if (!list.hidden && shown[active]) { event.preventDefault(); choose(shown[active].value); } }
+      else if (event.key === 'Escape') { if (!list.hidden) { event.preventDefault(); event.stopPropagation(); close(true); } }
+      else if (event.key === 'Tab') { close(true); }
+    });
+    list.addEventListener('mousedown', function (event) { event.preventDefault(); });
+    list.addEventListener('click', function (event) {
+      const item = event.target.closest('.user-picker-item');
+      if (item) choose(item.dataset.value);
+    });
+    input.addEventListener('blur', function () { window.setTimeout(function () { close(true); }, 120); });
+    select.addEventListener('kanban:refresh', function () { input.value = currentLabel(); });
+  }
+
   /* ---------------- Ersatz für Inline-Ereignisse (CSP) ---------------- */
   document.addEventListener('change', function (event) {
     const auto = event.target.closest('[data-autosubmit]');
@@ -4249,6 +4341,7 @@
     const bulkCount = $('#bulkCount');
     const bulkDialog = $('#bulkDialog');
     const bulkForm = $('#bulkEditForm');
+    if (bulkForm && bulkForm.elements.assignee_id) enhanceUserSelect(bulkForm.elements.assignee_id);
     const bulkDialogCount = $('#bulkDialogCount');
     const bulkDueWrap = $('#bulkDueWrap');
 

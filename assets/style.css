@@ -2508,3 +2508,30 @@ button.lane-head:hover { background: var(--hover); color: var(--ink); }
 .lane-mode span { display: flex; flex-direction: column; gap: 2px; }
 .lane-mode small { color: var(--muted); font-size: var(--fs-sm); }
 .lane-section-title { margin: 6px 0 0; font-size: var(--fs-md); }
+
+/* ---------- Personenauswahl als Suchfeld (08.12.2026) ---------- */
+.user-picker { position: relative; min-width: 0; }
+.user-picker-input { width: 100%; min-width: 0; }
+.field .user-picker-input { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--input); color: var(--ink); font: inherit; }
+.field .user-picker-input:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px var(--focus-ring); }
+.user-picker-list { position: absolute; z-index: 40; left: 0; right: 0; top: calc(100% + 4px); min-width: 200px; padding: 4px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); }
+.user-picker-list[hidden] { display: none; }
+.user-picker-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 8px; border: 0; border-radius: 7px; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.user-picker-item:hover, .user-picker-item.active { background: var(--hover); }
+.user-picker-item.selected { font-weight: 700; }
+.user-picker-item .avatar { background: var(--accent-soft); color: var(--brand-strong); }
+.user-picker-more { padding: 6px 8px; color: var(--muted); font-size: var(--fs-sm); }
+
+/* ---------- Swimlanes deutlicher abgrenzen (08.12.2026) ---------- */
+.has-lanes .lane {
+  margin-top: 10px; padding: 0 4px 6px; border: 1px solid var(--line); border-left: 3px solid var(--brand);
+  border-radius: 10px; background: color-mix(in srgb, var(--panel) 70%, transparent);
+}
+.has-lanes .lane:first-of-type { margin-top: 4px; }
+.has-lanes .lane:nth-of-type(even) { background: color-mix(in srgb, var(--panel-2) 85%, transparent); border-left-color: var(--brand-strong); }
+.has-lanes .lane .lane-head {
+  margin: 0 -4px 6px; padding: 7px 10px; border-radius: 8px 8px 0 0;
+  background: var(--panel-2); border-bottom: 1px solid var(--line); color: var(--ink);
+}
+.has-lanes .lane.collapsed .lane-head { margin-bottom: 0; border-bottom: 0; border-radius: 8px; }
+.has-lanes .lane.collapsed { padding-bottom: 0; }
