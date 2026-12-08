@@ -3625,20 +3625,21 @@
     const fold = function (s) { return String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); };
     let active = 0;
     let shown = [];
+    let showAll = false;
 
     function render() {
       const q = fold(input.value.trim());
       const all = options();
       const isCurrent = input.value.trim() === currentLabel();
       const matches = all.filter(function (o) { return !q || isCurrent || fold(o.label).indexOf(q) !== -1; });
-      shown = matches.slice(0, PICKER_MAX);
+      shown = showAll ? matches : matches.slice(0, PICKER_MAX);
       if (active >= shown.length) active = 0;
       list.innerHTML = shown.map(function (o, i) {
         const initialsText = o.value && o.value !== 'none' ? initials(o.label) : '–';
         return '<button type="button" class="user-picker-item' + (i === active ? ' active' : '') + (o.value === select.value ? ' selected' : '') + '" data-value="' + esc(o.value) + '" role="option">' +
           '<span class="avatar sm">' + esc(initialsText) + '</span><span>' + esc(o.label) + '</span></button>';
       }).join('') +
-        (matches.length > PICKER_MAX ? '<div class="user-picker-more">… ' + (matches.length - PICKER_MAX) + ' weitere – Suche verfeinern</div>' : '') +
+        (!showAll && matches.length > PICKER_MAX ? '<button type="button" class="user-picker-more user-picker-showall">' + (matches.length - PICKER_MAX) + ' weitere anzeigen <span>oder Suche verfeinern</span></button>' : '') +
         (!matches.length ? '<div class="user-picker-more">Niemand gefunden</div>' : '');
       list.hidden = false;
       input.setAttribute('aria-expanded', 'true');
@@ -3657,8 +3658,8 @@
       close(false);
     }
     input.value = currentLabel();
-    input.addEventListener('focus', function () { input.select(); active = 0; render(); });
-    input.addEventListener('input', function () { active = 0; render(); });
+    input.addEventListener('focus', function () { input.select(); active = 0; showAll = false; render(); });
+    input.addEventListener('input', function () { active = 0; showAll = false; render(); });
     input.addEventListener('keydown', function (event) {
       if (event.key === 'ArrowDown') { event.preventDefault(); if (list.hidden) render(); active = Math.min(shown.length - 1, active + 1); render(); }
       else if (event.key === 'ArrowUp') { event.preventDefault(); active = Math.max(0, active - 1); render(); }
@@ -3668,6 +3669,7 @@
     });
     list.addEventListener('mousedown', function (event) { event.preventDefault(); });
     list.addEventListener('click', function (event) {
+      if (event.target.closest('.user-picker-showall')) { showAll = true; render(); input.focus(); return; }
       const item = event.target.closest('.user-picker-item');
       if (item) choose(item.dataset.value);
     });

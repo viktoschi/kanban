@@ -2535,3 +2535,8 @@ button.lane-head:hover { background: var(--hover); color: var(--ink); }
 }
 .has-lanes .lane.collapsed .lane-head { margin-bottom: 0; border-bottom: 0; border-radius: 8px; }
 .has-lanes .lane.collapsed { padding-bottom: 0; }
+
+.user-picker-list { max-height: 320px; overflow-y: auto; }
+.user-picker-showall { display: block; width: 100%; border: 0; background: none; text-align: left; cursor: pointer; color: var(--brand-strong); font: inherit; font-size: var(--fs-sm); font-weight: 600; }
+.user-picker-showall span { color: var(--muted); font-weight: 400; }
+.user-picker-showall:hover { background: var(--hover); border-radius: 7px; }
