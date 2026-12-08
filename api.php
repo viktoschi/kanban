@@ -1941,6 +1941,21 @@ function api_handle(string $action, array $input, array $user): void
                 'curl' => function_exists('curl_init'),
                 'openssl' => OPENSSL_VERSION_TEXT,
                 'uri_parser' => class_exists('Uri\\Rfc3986\\Uri'),
+                'sqlite' => (string)db()->query('SELECT sqlite_version()')->fetchColumn(),
+                'fts5' => (function (): bool {
+                    try {
+                        db()->exec('CREATE VIRTUAL TABLE IF NOT EXISTS temp.fts_probe USING fts5(x)');
+                        db()->exec('DROP TABLE IF EXISTS temp.fts_probe');
+                        return true;
+                    } catch (Throwable $e) {
+                        return false;
+                    }
+                })(),
+                'intl' => extension_loaded('intl'),
+                'gd' => function_exists('gd_info') ? array_keys(array_filter(gd_info(), function ($v) { return $v === true; })) : false,
+                'imagick' => extension_loaded('imagick'),
+                'opcache' => function_exists('opcache_get_status') && is_array(@opcache_get_status(false)) ? (bool)(@opcache_get_status(false)['opcache_enabled'] ?? false) : false,
+                'extensions' => get_loaded_extensions(),
                 'curl_share' => function_exists('curl_share_init_persistent'),
                 'endpoint_checks' => [
                     'fcm' => push_endpoint_allowed('https://fcm.googleapis.com/fcm/send/abc'),
