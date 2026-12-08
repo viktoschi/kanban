@@ -86,3 +86,13 @@ damit ein anderer Agent weiß, wo was liegt. Hochladen: `python D:\ai\claude\wer
 - **2FA-Geheimnisse verschlüsselt:** `secret_seal()`/`secret_open()` in db.php (sodium secretbox, Präfix `enc:v1:`),
   Schlüssel `kanban-data/secret.key` (0600, NICHT in Backups). Schema 14 stellt Altwerte mit Gegenprobe um.
   Nach Wiederherstellung auf neuem Server ohne Schlüssel: 2FA je Konto zurücksetzen (Admin-Reset oder bin/reset-2fa.php).
+
+## Swimlanes und Personenauswahl (v1.43–1.45)
+- Zeilen einklappbar (Klick auf Zeilenkopf, `localStorage` „kanban-lanes-collapsed“), deutlich abgegrenzt.
+- **Eigene Zeilen per JQL:** Tabelle `board_lanes` (project_id, name, jql, position); API `lane.save`
+  (`jql_b64`), `lane.delete`, `lane.move`. Board-Modus `?lanes=jql`: jede Karte in die erste passende Zeile
+  (`jql_matching_ids()`), sonst „Sonstige“ (`j:0`). Ziehen zwischen JQL-Zeilen ändert nur die Spalte.
+- Knopf „Zeilen: …“ in der Board-Leiste öffnet den Dialog `#laneDialog` (Modus wählen + eigene Zeilen, JQL-Autovervollständigung).
+- **Personenauswahl als Suchfeld:** `enhanceUserSelect(select)` in app.js macht aus einem `<select>` ein Suchfeld
+  (5 Treffer, „N weitere anzeigen“, Tastatur). Der `<select>` bleibt versteckt die Quelle und löst `change` aus.
+  Eingesetzt bei `#tAssignee`, „Neue Aufgabe“ und Massenbearbeitung.
