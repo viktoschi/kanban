@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/markdown.php';
 require_once __DIR__ . '/push.php';
+require_once __DIR__ . '/images.php';
 
 function h($value): string
 {

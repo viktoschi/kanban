@@ -1814,7 +1814,7 @@
     const canDelete = boot.me && (file.user_id === boot.me.id || boot.me.is_admin || boot.me.project_admin);
     const ext = (file.name.split('.').pop() || '?').slice(0, 4).toUpperCase();
     const thumb = file.is_image
-      ? '<img src="' + esc(file.url) + '" alt="" loading="lazy">'
+      ? '<img src="' + esc(file.thumb || file.url) + '" alt="" loading="lazy">'
       : '<span class="file-icon">' + esc(ext) + '</span>';
     return '<li class="file-item" data-file-row="' + file.id + '">' +
       '<a class="file-main" href="' + esc(file.url) + '" target="_blank" rel="noopener">' +

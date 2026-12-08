@@ -291,6 +291,7 @@ function api_file_list(int $ticketId): array
             'mime' => $f['mime'],
             'is_image' => in_array((string)$f['mime'], $safeImages, true),
             'url' => 'file.php?id=' . (int)$f['id'],
+            'thumb' => is_file(image_thumb_path(file_storage_dir($ticketId) . '/' . $f['stored_name'])) ? 'file.php?id=' . (int)$f['id'] . '&thumb=1' : null,
             'user_id' => $f['user_id'] !== null ? (int)$f['user_id'] : null,
             'display_name' => $f['display_name'],
             'color' => $f['color'],
@@ -1651,8 +1652,11 @@ function api_handle(string $action, array $input, array $user): void
                 throw new InvalidArgumentException('Upload ungültig.');
             }
             $size = (int)$file['size'];
-            if ($size <= 0 || $size > 5 * 1024 * 1024) {
-                throw new InvalidArgumentException('Die Datei ist zu groß (max. 5 MB).');
+            $isPhoto = preg_match('#^image/(jpeg|png|webp)$#', (string)(new finfo(FILEINFO_MIME_TYPE))->file($tmp)) === 1;
+            // Fotos werden danach verkleinert, deshalb dürfen sie größer sein
+            $maxBytes = ($isPhoto ? 15 : 5) * 1024 * 1024;
+            if ($size <= 0 || $size > $maxBytes) {
+                throw new InvalidArgumentException('Die Datei ist zu groß (max. ' . ($isPhoto ? 15 : 5) . ' MB).');
             }
             $name = preg_replace('/[\x00-\x1F\x7F]/u', '', (string)$file['name']);
             $name = basename(str_replace('\\', '/', (string)$name));
@@ -1676,6 +1680,13 @@ function api_handle(string $action, array $input, array $user): void
             if (!@move_uploaded_file($tmp, $dest)) {
                 throw new InvalidArgumentException('Die Datei konnte nicht gespeichert werden.');
             }
+            // Fotos: richtig drehen, verkleinern, WebP, Vorschaubild
+            $optimized = image_optimize($dest, $mime);
+            if ($optimized['converted']) {
+                $mime = $optimized['mime'];
+                $size = $optimized['size'];
+                $name = preg_replace('/\.(jpe?g|png|webp)$/i', '', $name) . '.webp';
+            }
             $now = date('Y-m-d H:i:s');
             $st = db()->prepare('INSERT INTO ticket_files (ticket_id, user_id, name, stored_name, mime, size, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
             try {
@@ -1695,6 +1706,7 @@ function api_handle(string $action, array $input, array $user): void
                     'mime' => $mime,
                     'is_image' => in_array($mime, ['image/jpeg', 'image/png', 'image/gif', 'image/webp'], true),
                     'url' => 'file.php?id=' . $fileId,
+                    'thumb' => $optimized['thumb'] ? 'file.php?id=' . $fileId . '&thumb=1' : null,
                     'user_id' => (int)$user['id'],
                     'display_name' => $user['display_name'],
                     'color' => $user['color'],
@@ -1724,6 +1736,7 @@ function api_handle(string $action, array $input, array $user): void
             if (is_file($path)) {
                 @unlink($path);
             }
+            @unlink(image_thumb_path($path));
             ticket_event_log((int)$file['ticket_id'], (int)$user['id'], 'file_delete', null, null, $file['name']);
             json_out(['ok' => true]);
             break;

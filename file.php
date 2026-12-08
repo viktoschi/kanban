@@ -28,6 +28,17 @@ if (!$fileTicket || !can_access_project(current_user(), (int)$fileTicket['projec
 }
 
 $path = file_storage_dir((int)$file['ticket_id']) . '/' . $file['stored_name'];
+// Vorschaubild (WebP), wenn vorhanden
+if (!empty($_GET['thumb']) && is_file(image_thumb_path($path))) {
+    $thumbPath = image_thumb_path($path);
+    header('Content-Type: image/webp');
+    header('Content-Length: ' . (string)filesize($thumbPath));
+    header('Content-Disposition: inline; filename="vorschau.webp"');
+    header('X-Content-Type-Options: nosniff');
+    header('Cache-Control: private, max-age=86400');
+    readfile($thumbPath);
+    exit;
+}
 if (!is_file($path)) {
     http_response_code(404);
     header('Content-Type: text/plain; charset=utf-8');
