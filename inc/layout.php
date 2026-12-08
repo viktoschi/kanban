@@ -91,7 +91,7 @@ function boot_json(): string
     $epics = [];
     $projectId = current_project_id();
     $currentProject = current_project();
-    $epicStmt = db()->prepare('SELECT id, title FROM tickets WHERE is_epic = 1 AND project_id = ? AND archived_at IS NULL ORDER BY title COLLATE NOCASE');
+    $epicStmt = db()->prepare('SELECT id, title FROM tickets WHERE is_epic = 1 AND project_id = ? AND archived_at IS NULL ORDER BY title COLLATE DE');
     $epicStmt->execute([$projectId]);
     foreach ($epicStmt->fetchAll() as $epic) {
         $epics[] = ['id' => (int)$epic['id'], 'title' => $epic['title']];

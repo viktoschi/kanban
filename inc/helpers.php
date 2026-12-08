@@ -191,7 +191,7 @@ function de_weekday(int $ts): string
 
 function get_users(bool $onlyActive = false): array
 {
-    $sql = 'SELECT * FROM users' . ($onlyActive ? ' WHERE is_active = 1' : '') . ' ORDER BY display_name COLLATE NOCASE';
+    $sql = 'SELECT * FROM users' . ($onlyActive ? ' WHERE is_active = 1' : '') . ' ORDER BY display_name COLLATE DE';
     return db()->query($sql)->fetchAll();
 }
 
@@ -263,7 +263,7 @@ function project_users(int $projectId): array
     $st = db()->prepare('SELECT u.* FROM users u
         WHERE u.is_admin = 1 AND u.is_active = 1
            OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = ? AND pm.user_id = u.id)
-        ORDER BY u.display_name COLLATE NOCASE');
+        ORDER BY u.display_name COLLATE DE');
     $st->execute([$projectId]);
     return $st->fetchAll();
 }
@@ -294,7 +294,7 @@ function project_members(int $projectId): array
         FROM project_members pm
         JOIN users u ON u.id = pm.user_id
         WHERE pm.project_id = ?
-        ORDER BY u.display_name COLLATE NOCASE');
+        ORDER BY u.display_name COLLATE DE');
     $st->execute([$projectId]);
     $cache[$projectId] = $st->fetchAll();
     return $cache[$projectId];
@@ -658,7 +658,7 @@ function board_filter_context(int $userId): array
 {
     $projectId = current_project_id();
     $epics = [];
-    $st = db()->prepare('SELECT id, title FROM tickets WHERE is_epic = 1 AND project_id = ? AND archived_at IS NULL ORDER BY title COLLATE NOCASE');
+    $st = db()->prepare('SELECT id, title FROM tickets WHERE is_epic = 1 AND project_id = ? AND archived_at IS NULL ORDER BY title COLLATE DE');
     $st->execute([$projectId]);
     foreach ($st->fetchAll() as $row) {
         $epics[] = ['id' => (int)$row['id'], 'title' => (string)$row['title']];
@@ -725,7 +725,7 @@ function labels_all(): array
     $st = db()->prepare('SELECT l.*, (SELECT COUNT(*) FROM ticket_labels tl
             JOIN tickets t ON t.id = tl.ticket_id
             WHERE tl.label_id = l.id AND t.project_id = l.project_id AND t.archived_at IS NULL) AS usage_count
-        FROM labels l WHERE l.project_id = ? ORDER BY l.name COLLATE NOCASE');
+        FROM labels l WHERE l.project_id = ? ORDER BY l.name COLLATE DE');
     $st->execute([current_project_id()]);
     return $st->fetchAll();
 }
@@ -733,7 +733,7 @@ function labels_all(): array
 function ticket_labels(int $ticketId): array
 {
     $st = db()->prepare('SELECT l.* FROM ticket_labels tl JOIN labels l ON l.id = tl.label_id
-        WHERE tl.ticket_id = ? ORDER BY l.name COLLATE NOCASE');
+        WHERE tl.ticket_id = ? ORDER BY l.name COLLATE DE');
     $st->execute([$ticketId]);
     return $st->fetchAll();
 }
@@ -895,7 +895,7 @@ function get_user_by_username(string $username): ?array
 
 function ticket_watchers(int $ticketId): array
 {
-    $st = db()->prepare('SELECT u.* FROM ticket_watchers w JOIN users u ON u.id = w.user_id WHERE w.ticket_id = ? ORDER BY u.display_name COLLATE NOCASE');
+    $st = db()->prepare('SELECT u.* FROM ticket_watchers w JOIN users u ON u.id = w.user_id WHERE w.ticket_id = ? ORDER BY u.display_name COLLATE DE');
     $st->execute([$ticketId]);
     return $st->fetchAll();
 }

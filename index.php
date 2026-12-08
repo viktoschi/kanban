@@ -774,7 +774,7 @@ if ($view === 'board') {
             $checklistByTicket[(int)$item['ticket_id']][] = $item;
         }
 
-        $lst = db()->prepare('SELECT tl.ticket_id, l.id, l.name, l.color FROM ticket_labels tl JOIN labels l ON l.id = tl.label_id WHERE tl.ticket_id IN (' . $placeholders . ') ORDER BY l.name COLLATE NOCASE');
+        $lst = db()->prepare('SELECT tl.ticket_id, l.id, l.name, l.color FROM ticket_labels tl JOIN labels l ON l.id = tl.label_id WHERE tl.ticket_id IN (' . $placeholders . ') ORDER BY l.name COLLATE DE');
         $lst->execute($ticketIds);
         foreach ($lst->fetchAll() as $labelRow) {
             $labelsByTicket[(int)$labelRow['ticket_id']][] = $labelRow;
@@ -806,7 +806,7 @@ if ($view === 'relations') {
         JOIN labels l ON l.id = tl.label_id
         JOIN tickets t ON t.id = tl.ticket_id
         WHERE t.project_id = ?
-        ORDER BY l.name COLLATE NOCASE');
+        ORDER BY l.name COLLATE DE');
     $lst->execute([$projectId]);
     foreach ($lst->fetchAll() as $labelRow) {
         $nodeLabels[(int)$labelRow['ticket_id']][] = ['name' => $labelRow['name'], 'color' => $labelRow['color']];
@@ -1207,7 +1207,7 @@ if ($view === 'search') {
     $searchBuckets = get_buckets();
     $searchLabels = labels_all();
     $searchEpics = [];
-    $st = db()->prepare('SELECT id, title FROM tickets WHERE is_epic = 1 AND project_id = ? AND archived_at IS NULL ORDER BY title COLLATE NOCASE');
+    $st = db()->prepare('SELECT id, title FROM tickets WHERE is_epic = 1 AND project_id = ? AND archived_at IS NULL ORDER BY title COLLATE DE');
     $st->execute([current_project_id()]);
     $searchEpics = $st->fetchAll();
     $searchContext = [
@@ -1441,7 +1441,7 @@ if ($view === 'search') {
             $st = db()->prepare('SELECT tl.ticket_id, l.* FROM ticket_labels tl
                 JOIN labels l ON l.id = tl.label_id
                 WHERE tl.ticket_id IN (' . $placeholders . ')
-                ORDER BY l.name COLLATE NOCASE');
+                ORDER BY l.name COLLATE DE');
             $st->execute($searchIds);
             foreach ($st->fetchAll() as $labelRow) {
                 $searchLabelsByTicket[(int)$labelRow['ticket_id']][] = $labelRow;

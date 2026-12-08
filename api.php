@@ -403,7 +403,7 @@ function api_handle(string $action, array $input, array $user): void
             }
 
             $epics = [];
-            $st = db()->prepare('SELECT id, title FROM tickets WHERE is_epic = 1 AND project_id = ? AND archived_at IS NULL AND id <> ? ORDER BY title COLLATE NOCASE');
+            $st = db()->prepare('SELECT id, title FROM tickets WHERE is_epic = 1 AND project_id = ? AND archived_at IS NULL AND id <> ? ORDER BY title COLLATE DE');
             $st->execute([current_project_id(), $id]);
             foreach ($st->fetchAll() as $row) {
                 $epics[] = ['id' => (int)$row['id'], 'title' => $row['title']];

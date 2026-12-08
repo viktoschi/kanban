@@ -13,7 +13,9 @@ function db(): PDO
         exit('Der Datenordner ist nicht beschreibbar: ' . DATA_DIR);
     }
     try {
-        $pdo = new PDO('sqlite:' . DB_FILE, null, null, [
+        // PHP 8.4+: treiberspezifische Klasse Pdo\Sqlite (createCollation ohne veraltete Methode)
+        $pdoClass = class_exists('Pdo\\Sqlite') ? 'Pdo\\Sqlite' : 'PDO';
+        $pdo = new $pdoClass('sqlite:' . DB_FILE, null, null, [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         ]);
@@ -25,8 +27,38 @@ function db(): PDO
     $pdo->exec('PRAGMA foreign_keys = ON');
     $pdo->exec('PRAGMA journal_mode = WAL');
     $pdo->exec('PRAGMA busy_timeout = 5000');
+    db_register_collation($pdo);
     init_schema($pdo);
     return $pdo;
+}
+
+/**
+ * Sortierregel „DE“: Ä bei A, Ö bei O, ß wie ss, Groß/klein egal (intl Collator de_DE).
+ * Ohne intl: Umlaute umschreiben und ohne Groß/klein vergleichen.
+ */
+function db_register_collation(PDO $pdo): void
+{
+    $collator = class_exists('Collator') ? new Collator('de_DE') : null;
+    if ($collator) {
+        $collator->setStrength(Collator::SECONDARY);
+    }
+    $compare = function ($a, $b) use ($collator): int {
+        $a = (string)$a;
+        $b = (string)$b;
+        if ($collator) {
+            $r = $collator->compare($a, $b);
+            if (is_int($r)) {
+                return $r;
+            }
+        }
+        $map = ['ä' => 'a', 'ö' => 'o', 'ü' => 'u', 'Ä' => 'a', 'Ö' => 'o', 'Ü' => 'u', 'ß' => 'ss'];
+        return strcmp(mb_strtolower(strtr($a, $map)), mb_strtolower(strtr($b, $map)));
+    };
+    if (method_exists($pdo, 'createCollation')) {
+        $pdo->createCollation('DE', $compare);
+    } else {
+        $pdo->sqliteCreateCollation('DE', $compare);
+    }
 }
 
 function ensure_column(PDO $pdo, string $table, string $column, string $definition): void

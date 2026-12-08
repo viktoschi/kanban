@@ -59,13 +59,13 @@ function search_order(string $sort, string $dir = ''): array
         case 'updated':
             return ['t.updated_at ' . $sqlDir, 't.id ' . $tieDir];
         case 'title':
-            return ['t.title COLLATE NOCASE ' . $sqlDir, 't.id ASC'];
+            return ['t.title COLLATE DE ' . $sqlDir, 't.id ASC'];
         case 'assignee':
-            return ['u.display_name COLLATE NOCASE ' . $sqlDir, 't.id ASC'];
+            return ['u.display_name COLLATE DE ' . $sqlDir, 't.id ASC'];
         case 'status':
             return ['b.position ' . $sqlDir, 't.position ' . $sqlDir, 't.id ASC'];
         case 'epic':
-            return ['ep.title COLLATE NOCASE ' . $sqlDir, 't.id ASC'];
+            return ['ep.title COLLATE DE ' . $sqlDir, 't.id ASC'];
         case 'id':
             return ['t.id ' . $sqlDir];
         case 'type':
@@ -589,12 +589,12 @@ final class JqlParser
             case 'key':
                 return 't.id ' . $dir;
             case 'title':
-                return 't.title COLLATE NOCASE ' . $dir;
+                return 't.title COLLATE DE ' . $dir;
             case 'status':
             case 'bucket':
                 return 'b.position ' . $dir;
             case 'assignee':
-                return 'u.display_name COLLATE NOCASE ' . $dir;
+                return 'u.display_name COLLATE DE ' . $dir;
             case 'priority':
                 return search_priority_case() . ' ' . $dir;
             case 'score':
@@ -614,7 +614,7 @@ final class JqlParser
             case 'updated':
                 return 't.updated_at ' . $dir;
             case 'epic':
-                return 'ep.title COLLATE NOCASE ' . $dir;
+                return 'ep.title COLLATE DE ' . $dir;
             case 'type':
                 return 't.is_epic ' . $dir . ', t.issue_type ' . $dir;
         }
