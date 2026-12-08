@@ -30,10 +30,12 @@ $setupUri = totp_uri($setupSecret, (string)$pendingUser['username']);
     <div class="brand-text dark"><strong>Kanban</strong><small>Atelier</small></div>
   </div>
   <h1>Zwei-Faktor-Authentifizierung einrichten</h1>
-  <p class="muted">Das Konto <strong>@<?= h($pendingUser['username']) ?></strong> braucht eine zweite Bestätigung. Öffne eine Authenticator-App (z. B. Aegis, Google Authenticator, 1Password, Bitwarden) und füge das Konto manuell hinzu.</p>
+  <p class="muted">Das Konto <strong>@<?= h($pendingUser['username']) ?></strong> braucht eine zweite Bestätigung. Öffne eine Authenticator-App (z. B. Aegis, Google Authenticator, 1Password, Bitwarden) und scanne den QR-Code – oder gib den Schlüssel darunter manuell ein.</p>
+
+  <div class="twofa-qr" id="twofaQr" aria-label="QR-Code für die Authenticator-App"></div>
 
   <div class="twofa-setup">
-    <p class="twofa-label">Geheimer Schlüssel</p>
+    <p class="twofa-label">Geheimer Schlüssel (manuell)</p>
     <code class="twofa-secret" id="twofaSecret"><?= h($setupSecret) ?></code>
     <div class="twofa-setup-actions">
       <button type="button" class="btn small ghost" id="copySecret">Secret kopieren</button>
@@ -79,5 +81,31 @@ $setupUri = totp_uri($setupSecret, (string)$pendingUser['username']);
   </form>
   <p class="auth-hint">Ohne Authenticator geht es nicht weiter. <a href="index.php?view=login&amp;cancel=1">Abbrechen</a></p>
 </main>
+<script src="assets/qrcode.min.js?v=<?= h(APP_VERSION) ?>"></script>
+<script>
+(function () {
+  function renderQr() {
+    var el = document.getElementById('twofaQr');
+    if (!el) return;
+    if (typeof qrcode !== 'function') {
+      el.hidden = true;
+      return;
+    }
+    try {
+      var qr = qrcode(0, 'M');
+      qr.addData(<?= json_encode($setupUri, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>);
+      qr.make();
+      el.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 8, scalable: true });
+    } catch (e) {
+      el.hidden = true;
+    }
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', renderQr);
+  } else {
+    renderQr();
+  }
+})();
+</script>
 </body>
 </html>
