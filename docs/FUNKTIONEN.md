@@ -142,3 +142,10 @@ damit ein anderer Agent weiß, wo was liegt. Hochladen: `python D:\ai\claude\wer
 - Keine Ketten: Änderungen einer Regel lösen keine Regeln aus (`KANBAN_AUTOMATION_RUNNING`).
 - Zeitregeln: bei `live.poll` höchstens alle 10 Minuten je Projekt, je Regel und Karte einmal am Tag; Speichern oder Umschalten einer Regel prüft sofort neu. Läuft also nur, solange jemand das Tool offen hat.
 - Im Verlauf und bei Kommentaren steht „Automatik“ (user_id NULL).
+
+## Version 1.49 (09.12.2026) – Wenn/Sonst in Automatiken (nach Jira Automation)
+- Schritte im „dann“-Teil: Aktion, **Wenn/Sonst-Block** (Zweige „Wenn“, beliebig viele „Sonst wenn“, optional „Sonst“; der erste passende Zweig läuft; höchstens 2 Ebenen tief) und **„Weiter nur wenn“** (passt es nicht, endet die Regel an dieser Stelle).
+- Jede Bedingungsgruppe mit **alle / irgendeine** (`match_mode` an der Regel, `match` in Zweigen und Schritten).
+- Neue Bedingungen: Frist (gesetzt, überschritten, heute), Checkliste (offen, fertig, leer), Ausgelöst von (Person oder Zeitplan), **passt zu JQL** (wird beim Speichern geprüft; ausgewertet im Projekt der Karte mit der auslösenden Person als currentUser()).
+- Bedingungen innerhalb des Ablaufs sehen den Stand nach den vorherigen Aktionen.
+- Höchstens 60 Schritte je Regel. Editor als senkrechter Ablauf mit farbigen Karten (Auslöser orange, Bedingung blau, Aktion grün, Wenn/Sonst violett), Schritte mit ↑/↓ sortierbar.
