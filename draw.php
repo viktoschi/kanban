@@ -166,6 +166,7 @@ $bootData = [
   }, 6000);
 })();
 </script>
+<script nonce="<?= h(csp_nonce()) ?>">window.EXCALIDRAW_ASSET_PATH = <?= json_encode(app_base_path() . '/assets/tldraw/', JSON_HEX_TAG | JSON_UNESCAPED_SLASHES) ?>;</script>
 <script nonce="<?= h(csp_nonce()) ?>">window.KANBAN_DRAW = <?= json_encode($bootData, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?>;</script>
 <?php if ($jsExists): ?>
 <script type="module" src="<?= h($jsEntry) ?>?v=<?= h(APP_VERSION) ?>"></script>

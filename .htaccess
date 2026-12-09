@@ -1,5 +1,8 @@
 <IfModule mod_rewrite.c>
   RewriteEngine On
+  # API-Schlüssel (Authorization-Header) bis zu PHP durchreichen – manche Server verschlucken ihn sonst
+  RewriteCond %{HTTP:Authorization} .
+  RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
   RewriteCond %{HTTPS} !=on
   RewriteRule ^ https://example.com%{REQUEST_URI} [R=301,L]
   RewriteBase /kanban/

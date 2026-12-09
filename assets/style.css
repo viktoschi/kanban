@@ -2579,3 +2579,13 @@ button.lane-head:hover { background: var(--hover); color: var(--ink); }
 .user-picker-showall { display: block; width: 100%; border: 0; background: none; text-align: left; cursor: pointer; color: var(--brand-strong); font: inherit; font-size: var(--fs-sm); font-weight: 600; }
 .user-picker-showall span { color: var(--muted); font-weight: 400; }
 .user-picker-showall:hover { background: var(--hover); border-radius: 7px; }
+
+/* API-Schlüssel im Profil */
+.api-tokens code { font-size: .92em; word-break: break-all; }
+.token-list { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 8px; }
+.token-list li { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.token-scope { margin-left: 8px; font-size: .85em; padding: 2px 8px; border-radius: 999px; background: var(--surface-2, rgba(127,127,127,.15)); }
+.token-scope.write { background: rgba(231,102,36,.18); }
+.token-form { margin-top: 12px; display: grid; gap: 10px; }
+.token-new { margin-top: 12px; padding: 12px; border: 1px dashed var(--brand, #5b5fc7); border-radius: 10px; display: grid; gap: 8px; }
+.token-new code { user-select: all; padding: 8px; background: rgba(127,127,127,.12); border-radius: 6px; }

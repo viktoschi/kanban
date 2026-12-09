@@ -417,6 +417,22 @@ SQL);
         created_at TEXT NOT NULL,
         PRIMARY KEY (project_id, ticket_number)
     )');
+    $pdo->exec('CREATE TABLE IF NOT EXISTS api_tokens (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        token_hash TEXT NOT NULL UNIQUE,
+        prefix TEXT NOT NULL,
+        scope TEXT NOT NULL DEFAULT \'read\',
+        created_at TEXT NOT NULL,
+        expires_at TEXT,
+        last_used_at TEXT,
+        last_used_ip TEXT,
+        revoked_at TEXT,
+        rate_window INTEGER NOT NULL DEFAULT 0,
+        rate_count INTEGER NOT NULL DEFAULT 0
+    )');
+    $pdo->exec('CREATE INDEX IF NOT EXISTS idx_api_tokens_user ON api_tokens(user_id)');
     ensure_column($pdo, 'tickets', 'archived_at', 'TEXT');
     ensure_column($pdo, 'tickets', 'archived_by', 'INTEGER REFERENCES users(id) ON DELETE SET NULL');
     $pdo->exec('CREATE INDEX IF NOT EXISTS idx_tickets_archived ON tickets(project_id, archived_at)');

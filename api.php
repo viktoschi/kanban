@@ -10,6 +10,8 @@ require __DIR__ . '/inc/notify.php';
 
 db();
 
+// mcp.php bindet diese Datei nur für api_handle() ein
+if (!defined('KANBAN_API_EMBED')) {
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     json_out(['ok' => false, 'error' => 'Nur POST erlaubt.'], 405);
 }
@@ -41,6 +43,7 @@ try {
     json_out(['ok' => false, 'error' => 'Serverfehler.'], 500);
 }
 json_out(['ok' => false, 'error' => 'Unbekannte Aktion.'], 404);
+}
 
 function api_require_admin(array $user): void
 {
@@ -2405,6 +2408,46 @@ function api_handle(string $action, array $input, array $user): void
             }
 
             json_out(['ok' => true]);
+            break;
+
+        case 'token.create':
+            // nur mit Anmeldung im Browser, nie über einen Schlüssel selbst
+            if (defined('KANBAN_API_EMBED')) {
+                json_out(['ok' => false, 'error' => 'Nicht erlaubt.'], 403);
+            }
+            $password = (string)($input['password'] ?? '');
+            $fresh = get_user_by_id((int)$user['id']);
+            if (!$fresh || !password_verify($password, (string)$fresh['password_hash'])) {
+                throw new InvalidArgumentException('Das Passwort stimmt nicht.');
+            }
+            $name = api_text($input, 'name', 1, 60);
+            $scope = ($input['scope'] ?? '') === 'write' ? 'write' : 'read';
+            $days = (int)($input['days'] ?? 90);
+            if (!in_array($days, [7, 30, 90, 365], true)) {
+                $days = 90;
+            }
+            $st = db()->prepare('SELECT COUNT(*) FROM api_tokens WHERE user_id = ? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)');
+            $st->execute([(int)$user['id'], date('Y-m-d H:i:s')]);
+            if ((int)$st->fetchColumn() >= 10) {
+                throw new InvalidArgumentException('Höchstens 10 aktive Schlüssel. Widerrufe zuerst einen alten.');
+            }
+            $token = 'kbn_' . bin2hex(random_bytes(24));
+            $now = date('Y-m-d H:i:s');
+            $st = db()->prepare('INSERT INTO api_tokens (user_id, name, token_hash, prefix, scope, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
+            $st->execute([(int)$user['id'], $name, hash('sha256', $token), substr($token, 0, 10), $scope, $now, date('Y-m-d H:i:s', time() + $days * 86400)]);
+            notification_add((int)$user['id'], null, null, 'security',
+                'Neuer API-Schlüssel „' . $name . '“ (' . ($scope === 'write' ? 'lesen und schreiben' : 'nur lesen') . ') wurde erstellt. Warst du das nicht, widerrufe ihn sofort im Profil.');
+            json_out(['ok' => true, 'token' => $token, 'id' => (int)db()->lastInsertId()]);
+            break;
+
+        case 'token.revoke':
+            if (defined('KANBAN_API_EMBED')) {
+                json_out(['ok' => false, 'error' => 'Nicht erlaubt.'], 403);
+            }
+            $id = api_int($input, 'id');
+            $st = db()->prepare('UPDATE api_tokens SET revoked_at = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL');
+            $st->execute([date('Y-m-d H:i:s'), $id, (int)$user['id']]);
+            json_out(['ok' => true, 'revoked' => $st->rowCount()]);
             break;
 
         case 'user.delete':

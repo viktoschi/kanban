@@ -67,3 +67,38 @@ function login_throttle_record(string $username, string $ip, bool $success): voi
         $pdo->prepare('DELETE FROM login_attempts WHERE attempted_at < ?')->execute([time() - 86400]);
     }
 }
+
+/**
+ * Bremse für Konto-Anträge: höchstens 3 je IP in 24 h, höchstens 20 offene
+ * (nicht freigeschaltete) Anträge insgesamt, Formular frühestens nach 3 s.
+ * Gibt eine Fehlermeldung zurück oder null. 'silent' = still verwerfen (Bot).
+ */
+function register_throttle_check(string $ip): ?string
+{
+    $pdo = db();
+    $pdo->exec('CREATE TABLE IF NOT EXISTS register_attempts (ip TEXT NOT NULL, attempted_at INTEGER NOT NULL)');
+    $pdo->prepare('DELETE FROM register_attempts WHERE attempted_at < ?')->execute([time() - 7 * 86400]);
+
+    $shownAt = (int)($_SESSION['register_form_at'] ?? 0);
+    if ($shownAt === 0 || time() - $shownAt < 3) {
+        return 'silent';
+    }
+    $st = $pdo->prepare('SELECT COUNT(*) FROM register_attempts WHERE ip = ? AND attempted_at >= ?');
+    $st->execute([$ip, time() - 86400]);
+    if ((int)$st->fetchColumn() >= 3) {
+        return 'Von deinem Anschluss kamen heute schon mehrere Anträge. Bitte versuche es morgen wieder.';
+    }
+    $pending = $pdo->prepare('SELECT COUNT(*) FROM users WHERE is_active = 0 AND created_at >= ?');
+    $pending->execute([date('Y-m-d H:i:s', time() - 30 * 86400)]);
+    $pending = (int)$pending->fetchColumn();
+    if ($pending >= 20) {
+        return 'Gerade warten zu viele Anträge auf Freischaltung. Bitte versuche es später wieder.';
+    }
+    return null;
+}
+
+function register_throttle_record(string $ip): void
+{
+    db()->prepare('INSERT INTO register_attempts (ip, attempted_at) VALUES (?, ?)')->execute([$ip, time()]);
+}
+

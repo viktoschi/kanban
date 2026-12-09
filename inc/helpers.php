@@ -10,8 +10,20 @@ function h($value): string
     return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
 }
 
+/** Ergebnis einer API-Aktion, wenn sie von mcp.php aufgerufen wird (statt Ausgabe + exit). */
+final class ApiOutput extends RuntimeException
+{
+    public function __construct(public readonly array $data, public readonly int $status)
+    {
+        parent::__construct('api-output');
+    }
+}
+
 function json_out(array $data, int $code = 200): void
 {
+    if (defined('KANBAN_API_CAPTURE')) {
+        throw new ApiOutput($data, $code);
+    }
     http_response_code($code);
     header('Content-Type: application/json; charset=utf-8');
     echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
@@ -524,6 +536,9 @@ function ticket_url(int $ticketId, ?int $projectId = null, bool $absolute = fals
 
 function current_project_id(): int
 {
+    if (isset($GLOBALS['KANBAN_PROJECT'])) {
+        return (int)$GLOBALS['KANBAN_PROJECT'];
+    }
     static $current = null;
     if ($current !== null) {
         return $current;

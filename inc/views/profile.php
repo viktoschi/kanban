@@ -71,6 +71,51 @@
 $recoveryHashes = json_decode((string)($user['totp_recovery'] ?? ''), true);
 $recoveryCount = is_array($recoveryHashes) ? count($recoveryHashes) : 0;
 ?>
+<?php
+$tokenSt = db()->prepare('SELECT * FROM api_tokens WHERE user_id = ? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?) ORDER BY id DESC');
+$tokenSt->execute([(int)$user['id'], date('Y-m-d H:i:s')]);
+$apiTokens = $tokenSt->fetchAll();
+$mcpUrl = notify_app_url() . '/mcp.php';
+?>
+<section class="card-panel api-tokens" id="apiTokens">
+  <h2>API-Schlüssel für Agenten (MCP)</h2>
+  <p class="muted">Ein Schlüssel lässt ein Programm oder einen KI-Agenten in deinem Namen arbeiten – mit genau deinen Projektrechten. Adresse für MCP-Clients: <code><?= h($mcpUrl) ?></code>, Schlüssel als <code>Authorization: Bearer …</code>.</p>
+  <?php if ($apiTokens): ?>
+    <ul class="token-list">
+      <?php foreach ($apiTokens as $apiToken): ?>
+        <li>
+          <div>
+            <strong><?= h($apiToken['name']) ?></strong>
+            <span class="token-scope <?= $apiToken['scope'] === 'write' ? 'write' : '' ?>"><?= $apiToken['scope'] === 'write' ? 'lesen + schreiben' : 'nur lesen' ?></span>
+            <div class="hint"><code><?= h($apiToken['prefix']) ?>…</code> · erstellt <?= h(fmt_date(substr((string)$apiToken['created_at'], 0, 10))) ?> · gültig bis <?= h(fmt_date(substr((string)$apiToken['expires_at'], 0, 10))) ?> · <?= $apiToken['last_used_at'] ? 'zuletzt benutzt ' . h(fmt_date(substr((string)$apiToken['last_used_at'], 0, 10))) . ' von ' . h((string)$apiToken['last_used_ip']) : 'noch nie benutzt' ?></div>
+          </div>
+          <button type="button" class="btn small danger ghost" data-token-revoke="<?= (int)$apiToken['id'] ?>">Widerrufen</button>
+        </li>
+      <?php endforeach; ?>
+    </ul>
+  <?php else: ?>
+    <p class="muted">Noch keine Schlüssel.</p>
+  <?php endif; ?>
+  <form class="token-form" id="tokenForm">
+    <div class="grid-2">
+      <label class="field">Name <input name="name" maxlength="60" required placeholder="z. B. Claude am Laptop"></label>
+      <label class="field">Rechte
+        <select name="scope"><option value="read">nur lesen</option><option value="write">lesen + schreiben</option></select>
+      </label>
+      <label class="field">Gültig
+        <select name="days"><option value="7">7 Tage</option><option value="30">30 Tage</option><option value="90" selected>90 Tage</option><option value="365">1 Jahr</option></select>
+      </label>
+      <label class="field">Dein Passwort <input type="password" name="password" required autocomplete="current-password"></label>
+    </div>
+    <button type="submit" class="btn primary">Schlüssel erstellen</button>
+  </form>
+  <div class="token-new" id="tokenNew" hidden>
+    <p><strong>Nur jetzt sichtbar</strong> – kopiere den Schlüssel, er wird nicht gespeichert:</p>
+    <code id="tokenValue"></code>
+    <button type="button" class="btn small ghost" id="tokenCopy">Kopieren</button>
+  </div>
+</section>
+
 <section class="card-panel twofa-profile">
   <h2>Zwei-Faktor-Authentifizierung</h2>
   <?php if ((int)($user['totp_enabled'] ?? 0) === 1): ?>

@@ -5,7 +5,7 @@ date_default_timezone_set('Europe/Berlin');
 mb_internal_encoding('UTF-8');
 
 const APP_NAME = 'Kanban';
-const APP_VERSION = '1.46.0';
+const APP_VERSION = '1.47.0';
 const MAIL_FROM = 'kanban@example.com';
 const MAIL_FROM_NAME = 'Kanban';
 const SMTP_HOST = '127.0.0.1';
@@ -36,7 +36,8 @@ if (!is_dir(DATA_DIR)) {
 const SESSION_IDLE_SECONDS = 4 * 3600;
 const CSP_ENFORCE = true; // am 08.12. auf allen Seiten ohne Verstoß geprüft
 
-if (session_status() === PHP_SESSION_NONE) {
+// Schnittstellen mit API-Schlüssel (mcp.php) arbeiten ohne Cookie-Sitzung
+if (!defined('KANBAN_NO_SESSION') && session_status() === PHP_SESSION_NONE) {
     $sessionDir = rtrim(DATA_DIR, '/\\') . DIRECTORY_SEPARATOR . 'sessions';
     if (!is_dir($sessionDir)) {
         @mkdir($sessionDir, 0700, true);
@@ -84,8 +85,8 @@ function csp_send(bool $draw = false): void
         'script-src ' . $script,
         "style-src 'self' 'unsafe-inline'",
         "img-src 'self' data: blob:" . ($draw ? ' https:' : ''),
-        "font-src 'self' data:" . ($draw ? ' https://esm.sh' : ''),
-        "connect-src 'self'" . ($draw ? ' https://libraries.excalidraw.com https://esm.sh' : ''),
+        "font-src 'self' data:",
+        "connect-src 'self'" . ($draw ? ' https://libraries.excalidraw.com' : ''),
         "worker-src 'self' blob:",
         "manifest-src 'self'",
         "frame-src 'self'",

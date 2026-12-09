@@ -3,6 +3,9 @@ declare(strict_types=1);
 
 function current_user(): ?array
 {
+    if (isset($GLOBALS['KANBAN_TOKEN_USER']) && is_array($GLOBALS['KANBAN_TOKEN_USER'])) {
+        return $GLOBALS['KANBAN_TOKEN_USER'];
+    }
     static $user = false;
     if ($user === false) {
         $user = null;

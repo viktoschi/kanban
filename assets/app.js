@@ -4218,6 +4218,10 @@
             await refreshBoard();
           }
           version = res.version;
+        } else if (document.body.dataset.livePage === '1') {
+          if (version !== null && res.version !== version) pendingPage = true;
+          version = res.version;
+          if (pendingPage && !pageBusy()) reloadPage();
         }
         if (currentTicketId && res.ticket) {
           const known = Number(liveTicketEventId || 0);
@@ -4232,6 +4236,28 @@
         busy = false;
       }
     }
+
+    // Übersicht, Suche, Kalender: bei Änderungen still neu laden, Scrollstelle behalten –
+    // aber nie, solange jemand tippt, auswählt oder ein Dialog offen ist.
+    let pendingPage = false;
+    function pageBusy() {
+      if (document.querySelector('dialog[open]')) return true;
+      if (document.querySelector('.search-check:checked, input[type=checkbox][data-id]:checked')) return true;
+      const el = document.activeElement;
+      return !!(el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+    }
+    function reloadPage() {
+      try { sessionStorage.setItem('kanban-live-scroll', window.location.href + '|' + window.scrollY); } catch (e) { /* egal */ }
+      window.location.reload();
+    }
+    try {
+      const saved = sessionStorage.getItem('kanban-live-scroll');
+      if (saved) {
+        sessionStorage.removeItem('kanban-live-scroll');
+        const cut = saved.lastIndexOf('|');
+        if (saved.slice(0, cut) === window.location.href) window.scrollTo(0, Number(saved.slice(cut + 1)) || 0);
+      }
+    } catch (e) { /* egal */ }
 
     function showTicketChanged(name) {
       const body = $('#ticketBody');
@@ -4256,8 +4282,49 @@
       if (!document.hidden) poll().then(schedule);
     });
     const dlg = $('#ticketDialog');
-    if (dlg) dlg.addEventListener('close', function () { if (pendingBoard) window.setTimeout(refreshBoard, 50); });
+    if (dlg) dlg.addEventListener('close', function () {
+      if (pendingBoard) window.setTimeout(refreshBoard, 50);
+      if (pendingPage && !board) window.setTimeout(function () { if (!pageBusy()) reloadPage(); }, 300);
+    });
     poll().then(schedule);
+  })();
+
+  (function initApiTokens() {
+    const form = $('#tokenForm');
+    if (!form) return;
+    form.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      const submit = form.querySelector('button[type=submit]');
+      submit.disabled = true;
+      try {
+        const res = await api('token.create', {
+          name: form.elements.name.value, scope: form.elements.scope.value,
+          days: Number(form.elements.days.value), password: form.elements.password.value
+        });
+        form.reset();
+        $('#tokenValue').textContent = res.token;
+        $('#tokenNew').hidden = false;
+        toast('Schlüssel erstellt');
+      } catch (err) {
+        toast(err.message, 'error');
+      } finally {
+        submit.disabled = false;
+      }
+    });
+    const copy = $('#tokenCopy');
+    if (copy) copy.addEventListener('click', function () {
+      navigator.clipboard.writeText($('#tokenValue').textContent).then(function () { toast('Kopiert'); });
+    });
+    document.querySelectorAll('[data-token-revoke]').forEach(function (btn) {
+      btn.addEventListener('click', async function () {
+        if (!(await askConfirm('Schlüssel widerrufen', 'Programme mit diesem Schlüssel verlieren sofort den Zugriff.', 'Widerrufen'))) return;
+        try {
+          await api('token.revoke', { id: Number(btn.dataset.tokenRevoke) });
+          btn.closest('li').remove();
+          toast('Widerrufen');
+        } catch (err) { toast(err.message, 'error'); }
+      });
+    });
   })();
 
   window.addEventListener('message', function (event) {

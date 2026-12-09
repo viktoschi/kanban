@@ -68,9 +68,13 @@ if (!current_user()) {
             $password2 = (string)($_POST['password2'] ?? '');
             $honeypot = trim((string)($_POST['website'] ?? ''));
 
-            if ($honeypot !== '') {
+            $throttle = $honeypot !== '' ? 'silent' : register_throttle_check(login_client_ip());
+            if ($throttle === 'silent') {
                 $success = true;
+            } elseif ($throttle !== null) {
+                $error = $throttle;
             } else {
+                register_throttle_record(login_client_ip());
                 if ($display === '') {
                     $display = $username;
                 }
@@ -105,6 +109,9 @@ if (!current_user()) {
                     }
                 }
             }
+        }
+        if (!$success) {
+            $_SESSION['register_form_at'] = time();
         }
         require __DIR__ . '/inc/views/register.php';
         exit;
