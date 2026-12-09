@@ -340,31 +340,17 @@ function automation_try(array $rule, int $ticketId, ?int $actorId): string
         $GLOBALS['KANBAN_AUTOMATION_MAILS'] = [];
         $GLOBALS['KANBAN_AUTOMATION_HOOKS'] = [];
     }
-    // Nach dem Commit: Versand und Protokoll dürfen die auslösende Anfrage nie abbrechen
+    // Nach dem Commit: erst protokollieren, Webhooks und E-Mails erst nach der Antwort verschicken.
+    // Grund: Während eines langsamen Versands können andere Anfragen schreiben; danach dürfte diese
+    // Verbindung (veralteter Lesestand) nicht mehr schreiben.
+    $hooks = $GLOBALS['KANBAN_AUTOMATION_HOOKS'] ?? [];
+    $mails = $GLOBALS['KANBAN_AUTOMATION_MAILS'] ?? [];
+    $GLOBALS['KANBAN_AUTOMATION_HOOKS'] = [];
+    $GLOBALS['KANBAN_AUTOMATION_MAILS'] = [];
+    if ($error === null && $hooks) {
+        $done[] = count($hooks) === 1 ? 'Webhook wird gesendet' : count($hooks) . ' Webhooks werden gesendet';
+    }
     try {
-        $hooks = $GLOBALS['KANBAN_AUTOMATION_HOOKS'] ?? [];
-        $GLOBALS['KANBAN_AUTOMATION_HOOKS'] = [];
-        foreach ($hooks as $hook) {
-            $code = automation_webhook_send($hook['url'], $hook['payload']);
-            $done[] = 'Webhook ' . ($code >= 200 && $code < 300 ? 'ok (' . $code . ')' : 'fehlgeschlagen' . ($code ? ' (' . $code . ')' : ''));
-        }
-        // E-Mails erst nach erfolgreicher Regel (SMTP ist langsam und lässt sich nicht zurücknehmen)
-        $mails = $GLOBALS['KANBAN_AUTOMATION_MAILS'] ?? [];
-        $GLOBALS['KANBAN_AUTOMATION_MAILS'] = [];
-        if ($mails) {
-            if (!function_exists('notify_mail')) {
-                require_once __DIR__ . '/notify.php';
-            }
-            $failed = 0;
-            foreach ($mails as $mail) {
-                if (!notify_mail($mail['to'], $mail['subject'], $mail['body'])) {
-                    $failed++;
-                }
-            }
-            if ($failed > 0) {
-                $done[] = $failed . ' E-Mail' . ($failed === 1 ? '' : 's') . ' nicht zugestellt';
-            }
-        }
         $now = date('Y-m-d H:i:s');
         $pdo->prepare('UPDATE automation_rules SET run_count = run_count + ?, last_run_at = ?, last_error = ? WHERE id = ?')
             ->execute([$error === null ? 1 : 0, $now, $error, (int)$rule['id']]);
@@ -377,10 +363,13 @@ function automation_try(array $rule, int $ticketId, ?int $actorId): string
         }
     } catch (Throwable $e) {
         error_log('Kanban-Automatik ' . (int)$rule['id'] . ': ' . $e->getMessage());
-        try {
-            $pdo->prepare('UPDATE automation_rules SET last_error = ? WHERE id = ?')->execute([mb_substr('nach dem Speichern: ' . $e->getMessage(), 0, 300), (int)$rule['id']]);
-        } catch (Throwable $ignored) {
+    }
+    if ($error === null && ($hooks || $mails)) {
+        if (!isset($GLOBALS['KANBAN_AUTOMATION_DEFERRED'])) {
+            $GLOBALS['KANBAN_AUTOMATION_DEFERRED'] = [];
+            register_shutdown_function('automation_send_deferred');
         }
+        $GLOBALS['KANBAN_AUTOMATION_DEFERRED'][] = ['rule' => $rule, 'ticket_id' => $ticketId, 'hooks' => $hooks, 'mails' => $mails];
     }
     return $error !== null ? 'Fehler: ' . $error : ($done ? implode('; ', $done) : 'keine Änderung nötig');
 }
@@ -1227,5 +1216,66 @@ function automation_webhook_send(string $url, array $payload): int
     ]);
     curl_exec($ch);
     return (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+}
+
+/** Eigene, frische Verbindung für Schreibzugriffe nach langsamen Aufrufen. */
+function automation_fresh_db(): PDO
+{
+    $pdo = new PDO('sqlite:' . DB_FILE, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    $pdo->exec('PRAGMA busy_timeout = 5000');
+    $pdo->exec('PRAGMA foreign_keys = ON');
+    return $pdo;
+}
+
+/** Webhooks und E-Mails nach der Antwort senden, Ergebnis ins Protokoll der Regel. */
+function automation_send_deferred(): void
+{
+    $jobs = $GLOBALS['KANBAN_AUTOMATION_DEFERRED'] ?? [];
+    $GLOBALS['KANBAN_AUTOMATION_DEFERRED'] = [];
+    if (!$jobs) {
+        return;
+    }
+    if (function_exists('fastcgi_finish_request')) {
+        @fastcgi_finish_request(); // Antwort ist beim Browser, der Rest läuft im Hintergrund
+    }
+    if (!function_exists('notify_mail')) {
+        require_once __DIR__ . '/notify.php';
+    }
+    foreach ($jobs as $job) {
+        $notes = [];
+        $failedAny = false;
+        foreach ($job['hooks'] as $hook) {
+            $code = automation_webhook_send($hook['url'], $hook['payload']);
+            $ok = $code >= 200 && $code < 300;
+            $failedAny = $failedAny || !$ok;
+            $notes[] = 'Webhook ' . ($ok ? 'ok (' . $code . ')' : 'fehlgeschlagen' . ($code ? ' (' . $code . ')' : ''));
+        }
+        $failed = 0;
+        foreach ($job['mails'] as $mail) {
+            if (!notify_mail($mail['to'], $mail['subject'], $mail['body'])) {
+                $failed++;
+            }
+        }
+        if ($failed > 0) {
+            $failedAny = true;
+            $notes[] = $failed . ' E-Mail' . ($failed === 1 ? '' : 's') . ' nicht zugestellt';
+        }
+        if (!$notes) {
+            continue;
+        }
+        try {
+            $fresh = automation_fresh_db();
+            $now = date('Y-m-d H:i:s');
+            $fresh->prepare('INSERT INTO automation_log (rule_id, project_id, ticket_id, ok, message, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+                ->execute([(int)$job['rule']['id'], (int)$job['rule']['project_id'], (int)$job['ticket_id'], $failedAny ? 0 : 1, implode('; ', $notes), $now]);
+            if ($failedAny) {
+                $fresh->prepare('UPDATE automation_rules SET last_error = ? WHERE id = ?')->execute([mb_substr(implode('; ', $notes), 0, 300), (int)$job['rule']['id']]);
+            }
+            $fresh->prepare('INSERT INTO ticket_events (ticket_id, user_id, kind, field, old_value, new_value, created_at) VALUES (?, NULL, ?, NULL, ?, ?, ?)')
+                ->execute([(int)$job['ticket_id'], 'automation', (string)$job['rule']['name'], implode('; ', $notes), $now]);
+        } catch (Throwable $e) {
+            error_log('Kanban-Automatik Versand: ' . $e->getMessage());
+        }
+    }
 }
 
