@@ -435,7 +435,7 @@ function api_handle(string $action, array $input, array $user): void
                     $out[] = [
                         'id' => (int)$row['id'],
                         'ticket_id' => (int)$row['ticket_id'],
-                        'key' => ticket_key((int)$row['ticket_id'], current_project_id()),
+                        'key' => ticket_key((int)$row['ticket_id'], (int)$row['project_id']),
                         'title' => $row['title'],
                         'bucket_name' => $row['bucket_name'],
                         'bucket_color' => $row['bucket_color'],
@@ -886,6 +886,16 @@ function api_handle(string $action, array $input, array $user): void
                         unset($ticketChanges['epic_id']);
                     }
 
+                    // neue Spalte: unten anhängen statt die alte Position mitzunehmen
+                    if (array_key_exists('bucket_id', $ticketChanges)
+                        && (int)$ticket['bucket_id'] !== (int)$ticketChanges['bucket_id']) {
+                        $posSt = $pdo->prepare('SELECT COALESCE(MAX(position), 0) + 10 FROM tickets WHERE bucket_id = ?');
+                        $posSt->execute([(int)$ticketChanges['bucket_id']]);
+                        $ticketChanges['position'] = (int)$posSt->fetchColumn();
+                    } elseif (array_key_exists('bucket_id', $ticketChanges)) {
+                        unset($ticketChanges['bucket_id']);
+                    }
+
                     $sets = [];
                     $params = [];
                     foreach ($ticketChanges as $field => $value) {
@@ -1213,6 +1223,19 @@ function api_handle(string $action, array $input, array $user): void
                 ticket_event_log($id, (int)$user['id'], $archive ? 'archived' : 'restored');
             }
             json_out(['ok' => true, 'archived' => $archive]);
+            break;
+
+        case 'bulk.move':
+            $ids = bulk_ticket_ids($input);
+            $targetProjectId = api_int($input, 'project_id');
+            if ($targetProjectId === current_project_id()) {
+                throw new InvalidArgumentException('Die Aufgaben sind schon in diesem Projekt.');
+            }
+            if (!can_access_project($user, $targetProjectId)) {
+                throw new InvalidArgumentException('Auf das Zielprojekt hast du keinen Zugriff.');
+            }
+            $moved = tickets_move_to_project($ids, $targetProjectId, (int)$user['id']);
+            json_out(['ok' => true, 'moved' => count($moved), 'tickets' => $moved, 'project_id' => $targetProjectId]);
             break;
 
         case 'bulk.archive':

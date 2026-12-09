@@ -4517,6 +4517,35 @@
       });
     }
 
+    const bulkMoveOpen = $('#bulkMoveOpen');
+    const bulkMoveDialog = $('#bulkMoveDialog');
+    const bulkMoveForm = $('#bulkMoveForm');
+    if (bulkMoveOpen && bulkMoveDialog && bulkMoveForm) {
+      bulkMoveOpen.addEventListener('click', function () {
+        bulkMoveForm.reset();
+        const countEl = $('#bulkMoveCount');
+        if (countEl) countEl.textContent = String(selectedIds().length);
+        bulkMoveDialog.showModal();
+      });
+      bulkMoveForm.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        const ids = selectedIds();
+        const projectId = Number(bulkMoveForm.elements.project_id.value || 0);
+        if (!ids.length || !projectId) return;
+        const submit = bulkMoveForm.querySelector('button[type=submit]');
+        if (submit) submit.disabled = true;
+        try {
+          const result = await api('bulk.move', { ids: ids, project_id: projectId });
+          const sample = (result.tickets || []).slice(0, 3).map(function (t) { return t.old + ' → ' + t.new; }).join(', ');
+          toast(result.moved + ' Aufgaben verschoben' + (sample ? ': ' + sample + (result.moved > 3 ? ' …' : '') : ''));
+          window.setTimeout(function () { window.location.reload(); }, 1200);
+        } catch (err) {
+          toast(err.message, 'error');
+          if (submit) submit.disabled = false;
+        }
+      });
+    }
+
     const bulkDeleteOpen = $('#bulkDeleteOpen');
     if (bulkDeleteOpen) {
       bulkDeleteOpen.addEventListener('click', async function () {

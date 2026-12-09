@@ -441,10 +441,40 @@ $exportBase = 'index.php?' . http_build_query($exportParams);
 <div class="bulk-bar" id="bulkBar" hidden>
   <span class="bulk-count"><strong id="bulkCount">0</strong> ausgewählt</span>
   <button type="button" class="btn small primary" id="bulkEditOpen"><?= icon('dots') ?> Bearbeiten</button>
+  <?php $bulkMoveProjects = array_values(array_filter(projects_all(), static fn($p) => (int)$p['id'] !== current_project_id())); ?>
+  <?php if ($bulkMoveProjects): ?>
+  <button type="button" class="btn small ghost" id="bulkMoveOpen"><?= icon('folder') ?> Verschieben</button>
+  <?php endif; ?>
   <button type="button" class="btn small ghost" id="bulkDeleteOpen"><?= icon('archive') ?> Archivieren</button>
   <button type="button" class="icon-btn" id="bulkClear" title="Auswahl aufheben"><?= icon('x') ?></button>
 </div>
 
+<?php if (!empty($bulkMoveProjects)): ?>
+<dialog id="bulkMoveDialog" class="dialog">
+  <form class="dialog-form" id="bulkMoveForm">
+    <header class="dlg-head">
+      <h2>In anderes Projekt verschieben</h2>
+      <button type="button" class="icon-btn" data-close title="Schließen"><?= icon('x') ?></button>
+    </header>
+    <div class="dialog-body">
+      <p class="muted"><strong id="bulkMoveCount">0</strong> ausgewählt. Jede Aufgabe bekommt im Zielprojekt einen neuen Schlüssel; der alte führt weiter zur Aufgabe.</p>
+      <label class="field">Zielprojekt
+        <select name="project_id" required>
+          <option value="">– bitte wählen –</option>
+          <?php foreach ($bulkMoveProjects as $moveProject): ?>
+            <option value="<?= (int)$moveProject['id'] ?>"><?= h($moveProject['name']) ?><?= ($moveProject['short_code'] ?? '') !== '' ? ' (' . h($moveProject['short_code']) . ')' : '' ?></option>
+          <?php endforeach; ?>
+        </select>
+      </label>
+      <p class="muted">Mit wandern: Kommentare, Checkliste, Dateien, Zeichnungen, Verlauf und Verknüpfungen. Spalte und Labels werden nach Namen zugeordnet (fehlende Labels werden angelegt, sonst erste Spalte). Bearbeiter bleiben nur, wenn sie im Zielprojekt Mitglied sind; ein Epic nur, wenn es mitverschoben wird.</p>
+    </div>
+    <div class="dlg-foot">
+      <button type="button" class="btn ghost" data-close>Abbrechen</button>
+      <button type="submit" class="btn primary">Verschieben</button>
+    </div>
+  </form>
+</dialog>
+<?php endif; ?>
 <dialog id="bulkDialog" class="dialog">
   <form class="dialog-form" id="bulkEditForm">
     <header class="dlg-head">

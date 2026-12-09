@@ -486,6 +486,15 @@ function ticket_parse_key(string $key): ?array
     $st->execute([$number, $code]);
     $row = $st->fetch();
     if (!$row) {
+        // alter Schlüssel einer verschobenen Aufgabe
+        $st = db()->prepare('SELECT t.id, t.project_id FROM ticket_key_aliases a
+            JOIN projects p ON p.id = a.project_id
+            JOIN tickets t ON t.id = a.ticket_id
+            WHERE a.ticket_number = ? AND p.short_code = ? COLLATE NOCASE');
+        $st->execute([$number, $code]);
+        $row = $st->fetch();
+    }
+    if (!$row) {
         return null;
     }
     return [
@@ -620,9 +629,7 @@ function project_delete(int $projectId): void
     $pdo = db();
     $st = $pdo->prepare('SELECT id FROM tickets WHERE project_id = ?');
     $st->execute([$projectId]);
-    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $ticketId) {
-        remove_tree(file_storage_dir((int)$ticketId));
-    }
+    $ticketIds = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
 
     $pdo->beginTransaction();
     try {
@@ -637,6 +644,115 @@ function project_delete(int $projectId): void
         $pdo->rollBack();
         throw $e;
     }
+    // Dateien erst löschen, wenn die Datenbank sicher geändert ist
+    foreach ($ticketIds as $ticketId) {
+        remove_tree(file_storage_dir($ticketId));
+    }
+}
+
+/**
+ * Aufgaben in ein anderes Projekt verschieben. Jede bekommt dort die nächste Nummer;
+ * der alte Schlüssel bleibt als Weiterleitung. Verknüpfungen, Kommentare, Checkliste,
+ * Dateien, Zeichnungen und Verlauf hängen an der Aufgaben-ID und wandern mit.
+ * @return array<int, array{id:int, old:string, new:string}>
+ */
+function tickets_move_to_project(array $ids, int $targetProjectId, int $userId): array
+{
+    $pdo = db();
+    $ids = array_values(array_unique(array_map('intval', $ids)));
+    if (!$ids) {
+        return [];
+    }
+    $idSet = array_flip($ids);
+    $ph = implode(',', array_fill(0, count($ids), '?'));
+    $st = $pdo->prepare('SELECT t.*, b.name AS bucket_name FROM tickets t JOIN buckets b ON b.id = t.bucket_id WHERE t.id IN (' . $ph . ') ORDER BY t.ticket_number, t.id');
+    $st->execute($ids);
+    $tickets = $st->fetchAll();
+
+    $st = $pdo->prepare('SELECT id, name FROM buckets WHERE project_id = ? ORDER BY position, id');
+    $st->execute([$targetProjectId]);
+    $targetBuckets = $st->fetchAll();
+    if (!$targetBuckets) {
+        throw new InvalidArgumentException('Das Zielprojekt hat noch keine Spalten.');
+    }
+    $bucketByName = [];
+    foreach ($targetBuckets as $b) {
+        $bucketByName[mb_strtolower(trim((string)$b['name']))] ??= (int)$b['id'];
+    }
+    $firstBucket = (int)$targetBuckets[0]['id'];
+    $memberIds = array_flip(array_map(static fn($u) => (int)$u['id'], project_users($targetProjectId)));
+
+    $now = date('Y-m-d H:i:s');
+    $moved = [];
+    $pdo->beginTransaction();
+    try {
+        $counter = $pdo->prepare('UPDATE projects SET ticket_counter = ticket_counter + 1 WHERE id = ?');
+        $readCounter = $pdo->prepare('SELECT ticket_counter FROM projects WHERE id = ?');
+        $maxPos = $pdo->prepare('SELECT COALESCE(MAX(position), 0) + 10 FROM tickets WHERE bucket_id = ?');
+        $alias = $pdo->prepare('INSERT OR REPLACE INTO ticket_key_aliases (project_id, ticket_number, ticket_id, created_at) VALUES (?, ?, ?, ?)');
+        $update = $pdo->prepare('UPDATE tickets SET project_id = ?, ticket_number = ?, bucket_id = ?, position = ?, assignee_id = ?, epic_id = ?, updated_at = ? WHERE id = ?');
+        $ticketLabels = $pdo->prepare('SELECT l.name, l.color FROM ticket_labels tl JOIN labels l ON l.id = tl.label_id WHERE tl.ticket_id = ?');
+        $findLabel = $pdo->prepare('SELECT id FROM labels WHERE project_id = ? AND name = ? COLLATE NOCASE');
+        $makeLabel = $pdo->prepare('INSERT INTO labels (project_id, name, color, created_at) VALUES (?, ?, ?, ?)');
+        $dropLabels = $pdo->prepare('DELETE FROM ticket_labels WHERE ticket_id = ?');
+        $addLabel = $pdo->prepare('INSERT OR IGNORE INTO ticket_labels (ticket_id, label_id) VALUES (?, ?)');
+        $orphanChildren = $pdo->prepare('UPDATE tickets SET epic_id = NULL, updated_at = ? WHERE epic_id = ? AND project_id <> ?');
+
+        foreach ($tickets as $t) {
+            $id = (int)$t['id'];
+            $oldProject = (int)$t['project_id'];
+            if ($oldProject === $targetProjectId) {
+                continue;
+            }
+            $oldKey = ticket_key($id, $oldProject);
+
+            $counter->execute([$targetProjectId]);
+            $readCounter->execute([$targetProjectId]);
+            $number = (int)$readCounter->fetchColumn();
+
+            $bucketId = $bucketByName[mb_strtolower(trim((string)$t['bucket_name']))] ?? $firstBucket;
+            $maxPos->execute([$bucketId]);
+            $position = (int)$maxPos->fetchColumn();
+
+            $assignee = $t['assignee_id'] !== null && isset($memberIds[(int)$t['assignee_id']]) ? (int)$t['assignee_id'] : null;
+            $epic = $t['epic_id'] !== null && isset($idSet[(int)$t['epic_id']]) ? (int)$t['epic_id'] : null;
+
+            $ticketLabels->execute([$id]);
+            $labels = $ticketLabels->fetchAll();
+
+            $alias->execute([$oldProject, (int)$t['ticket_number'], $id, $now]);
+            $update->execute([$targetProjectId, $number, $bucketId, $position, $assignee, $epic, $now, $id]);
+
+            $dropLabels->execute([$id]);
+            foreach ($labels as $l) {
+                $findLabel->execute([$targetProjectId, (string)$l['name']]);
+                $labelId = (int)($findLabel->fetchColumn() ?: 0);
+                if ($labelId === 0) {
+                    $makeLabel->execute([$targetProjectId, (string)$l['name'], (string)$l['color'], $now]);
+                    $labelId = (int)$pdo->lastInsertId();
+                }
+                $addLabel->execute([$id, $labelId]);
+            }
+            $moved[$id] = ['id' => $id, 'old' => $oldKey, 'number' => $number];
+        }
+        // Epics, die gingen: zurückgebliebene Kinder verlieren die Zuordnung
+        foreach ($moved as $id => $_) {
+            $orphanChildren->execute([$now, $id, $targetProjectId]);
+        }
+        $pdo->commit();
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        throw $e;
+    }
+
+    $targetCode = project_code($targetProjectId);
+    $out = [];
+    foreach ($moved as $id => $m) {
+        $newKey = $targetCode !== '' ? $targetCode . '-' . $m['number'] : '#' . $m['number'];
+        ticket_event_log($id, $userId, 'update', 'project', $m['old'], $newKey);
+        $out[] = ['id' => $id, 'old' => $m['old'], 'new' => $newKey];
+    }
+    return $out;
 }
 
 function remove_tree(string $dir): void
@@ -782,27 +898,26 @@ function ticket_children(int $epicId): array
 
 function ticket_dependencies(int $ticketId): array
 {
-    $st = db()->prepare('SELECT project_id FROM tickets WHERE id = ?');
-    $st->execute([$ticketId]);
-    $projectId = (int)($st->fetchColumn() ?: 0);
-
-    $base = 'SELECT d.id, t.id AS ticket_id, t.title, t.bucket_id, t.assignee_id,
+    // Verknüpfungen gelten auch über Projekte hinweg (z. B. nach dem Verschieben);
+    // angezeigt wird nur, was die Person sehen darf.
+    $base = 'SELECT d.id, t.id AS ticket_id, t.project_id, t.title, t.bucket_id, t.assignee_id,
             b.name AS bucket_name, b.color AS bucket_color, b.is_done,
             u.display_name AS assignee_name, u.color AS assignee_color
         FROM ticket_dependencies d
         JOIN tickets t ON t.id = %s
         JOIN buckets b ON b.id = t.bucket_id
         LEFT JOIN users u ON u.id = t.assignee_id
-        WHERE %s = ? AND t.project_id = ? AND t.archived_at IS NULL
+        WHERE %s = ? AND t.archived_at IS NULL
         ORDER BY b.position, t.position, t.id';
+    $visible = static fn(array $row): bool => can_access_project(current_user(), (int)$row['project_id']);
 
     $st = db()->prepare(sprintf($base, 'd.depends_on_id', 'd.ticket_id'));
-    $st->execute([$ticketId, $projectId]);
-    $dependsOn = $st->fetchAll();
+    $st->execute([$ticketId]);
+    $dependsOn = array_values(array_filter($st->fetchAll(), $visible));
 
     $st = db()->prepare(sprintf($base, 'd.ticket_id', 'd.depends_on_id'));
-    $st->execute([$ticketId, $projectId]);
-    $blocks = $st->fetchAll();
+    $st->execute([$ticketId]);
+    $blocks = array_values(array_filter($st->fetchAll(), $visible));
 
     return ['depends_on' => $dependsOn, 'blocks' => $blocks];
 }
@@ -1082,6 +1197,8 @@ function ticket_event_text(array $e): string
                     return 'Epic: ' . ($old !== '' ? $old : '–') . ' → ' . ($new !== '' ? $new : '–');
                 case 'labels':
                     return 'Labels: ' . ($new !== '' ? $new : '–');
+                case 'project':
+                    return 'Verschoben: ' . $old . ' → ' . $new;
                 case 'issue_type':
                     return 'Typ: ' . ($old !== '' ? $old : '–') . ' → ' . ($new !== '' ? $new : '–');
             }
@@ -1360,6 +1477,10 @@ function search_csv_line(array $fields): string
     $out = [];
     foreach ($fields as $field) {
         $field = str_replace(["\r\n", "\r"], "\n", (string)$field);
+        // Formel-Einschleusung: Excel/LibreOffice führen =, +, -, @ am Zellanfang aus.
+        if ($field !== '' && strpbrk($field[0], "=+-@\t") !== false && !is_numeric($field)) {
+            $field = "'" . $field;
+        }
         if (preg_match('/[;"\n]/', $field) === 1) {
             $field = '"' . str_replace('"', '""', $field) . '"';
         }

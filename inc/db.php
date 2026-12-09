@@ -28,7 +28,14 @@ function db(): PDO
     $pdo->exec('PRAGMA journal_mode = WAL');
     $pdo->exec('PRAGMA busy_timeout = 5000');
     db_register_collation($pdo);
-    init_schema($pdo);
+    // Einrichtung nur nach einem Update oder bei neuer Datenbank, nicht bei jedem Aufruf
+    $stampFile = DATA_DIR . '/schema.stamp';
+    $stamp = APP_VERSION . '|' . (string)@filemtime(__FILE__) . '|' . (string)@fileinode(DB_FILE);
+    if (!is_file($stampFile) || @file_get_contents($stampFile) !== $stamp
+        || (int)$pdo->query('PRAGMA user_version')->fetchColumn() < 14) {
+        init_schema($pdo);
+        @file_put_contents($stampFile, $stamp, LOCK_EX);
+    }
     return $pdo;
 }
 
@@ -403,6 +410,13 @@ SQL);
         updated_at TEXT NOT NULL
     )');
     $pdo->exec('CREATE INDEX IF NOT EXISTS idx_board_lanes_project ON board_lanes(project_id, position)');
+    $pdo->exec('CREATE TABLE IF NOT EXISTS ticket_key_aliases (
+        project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        ticket_number INTEGER NOT NULL,
+        ticket_id INTEGER NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (project_id, ticket_number)
+    )');
     ensure_column($pdo, 'tickets', 'archived_at', 'TEXT');
     ensure_column($pdo, 'tickets', 'archived_by', 'INTEGER REFERENCES users(id) ON DELETE SET NULL');
     $pdo->exec('CREATE INDEX IF NOT EXISTS idx_tickets_archived ON tickets(project_id, archived_at)');
