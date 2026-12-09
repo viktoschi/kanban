@@ -9,7 +9,7 @@ declare(strict_types=1);
  *   nie mitten in einer Transaktion.
  * - Änderungen einer Regel lösen keine weiteren Regeln aus (keine Schleifen).
  * - Zeitgesteuerte Auslöser (fällig in N Tagen, überfällig) laufen höchstens stündlich
- *   bei live.poll und feuern je Regel und Karte einmal am Tag.
+ *   alle 10 Minuten bei live.poll und feuern je Regel und Karte einmal am Tag.
  * - Im Verlauf erscheinen die Änderungen ohne Person als „Automatik: <Regel>“.
  */
 
@@ -109,7 +109,7 @@ function automation_flush(): void
     }
 }
 
-/** Zeitgesteuerte Regeln eines Projekts, höchstens einmal pro Stunde. */
+/** Zeitgesteuerte Regeln eines Projekts, höchstens alle 10 Minuten (je Karte trotzdem nur einmal am Tag). */
 function automation_run_scheduled(int $projectId): void
 {
     $pdo = db();
@@ -117,11 +117,11 @@ function automation_run_scheduled(int $projectId): void
     if (!$rules) {
         return;
     }
-    $hour = date('Y-m-d H');
+    $hour = date('Y-m-d H:') . intdiv((int)date('i'), 10);
     $st = $pdo->prepare('UPDATE automation_rules SET last_scheduled = ? WHERE project_id = ? AND enabled = 1 AND (last_scheduled IS NULL OR last_scheduled <> ?)');
     $st->execute([$hour, $projectId, $hour]);
     if ($st->rowCount() === 0) {
-        return; // diese Stunde schon gelaufen
+        return; // in diesem 10-Minuten-Fenster schon gelaufen
     }
     $today = date('Y-m-d');
     $GLOBALS['KANBAN_AUTOMATION_RUNNING'] = true;

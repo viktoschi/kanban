@@ -2150,7 +2150,7 @@ function api_handle(string $action, array $input, array $user): void
             $st->execute([$liveProject]);
             $checkSig = (string)$st->fetchColumn();
             try {
-                automation_run_scheduled($liveProject); // höchstens stündlich je Projekt
+                automation_run_scheduled($liveProject); // höchstens alle 10 Minuten je Projekt
             } catch (Throwable $e) {
                 // Zeitregeln dürfen die Live-Abfrage nie stören
             }
@@ -2423,7 +2423,7 @@ function api_handle(string $action, array $input, array $user): void
             $ruleId = (int)($input['id'] ?? 0);
             $json = static fn($v) => json_encode($v, JSON_UNESCAPED_UNICODE);
             if ($ruleId > 0) {
-                $st = db()->prepare('UPDATE automation_rules SET name = ?, trigger_json = ?, conditions_json = ?, actions_json = ?, updated_at = ?, last_error = NULL WHERE id = ? AND project_id = ?');
+                $st = db()->prepare('UPDATE automation_rules SET name = ?, trigger_json = ?, conditions_json = ?, actions_json = ?, updated_at = ?, last_error = NULL, last_scheduled = NULL WHERE id = ? AND project_id = ?');
                 $st->execute([$clean['name'], $json($clean['trigger']), $json($clean['conditions']), $json($clean['actions']), $now, $ruleId, $projectId]);
                 if ($st->rowCount() === 0) {
                     throw new InvalidArgumentException('Regel nicht gefunden.');
@@ -2444,7 +2444,7 @@ function api_handle(string $action, array $input, array $user): void
 
         case 'automation.toggle':
             api_require_project_admin($user);
-            $st = db()->prepare('UPDATE automation_rules SET enabled = ?, updated_at = ? WHERE id = ? AND project_id = ?');
+            $st = db()->prepare('UPDATE automation_rules SET enabled = ?, updated_at = ?, last_scheduled = NULL WHERE id = ? AND project_id = ?');
             $st->execute([!empty($input['enabled']) ? 1 : 0, date('Y-m-d H:i:s'), api_int($input, 'id'), current_project_id()]);
             json_out(['ok' => true]);
             break;
