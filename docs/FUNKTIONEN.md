@@ -120,3 +120,15 @@ damit ein anderer Agent weiß, wo was liegt. Hochladen: `python D:\ai\claude\wer
 - **Projekt löschen:** Dateien erst nach erfolgreichem Commit.
 - **Schema-Einrichtung** läuft nur, wenn sich `kanban-data/schema.stamp` (APP_VERSION | Änderungszeit von db.php | Inode der DB) ändert – APP_VERSION bei Schemaänderungen immer erhöhen.
 - **Massenänderung Status:** Karten werden in der neuen Spalte unten angehängt.
+
+## Version 1.47.0 (09.12.2026)
+- **Registrierung gebremst** (`register_throttle_check()` in inc/security.php): Honeypot wie bisher, Formular frühestens 3 s nach Anzeige (sonst still verworfen), höchstens 3 Anträge je IP in 24 h (Tabelle `register_attempts`), höchstens 20 offene Anträge der letzten 30 Tage.
+- **Live-Aktualisierung** auch auf Übersicht, Suche und Kalender (`<body data-live-page="1">`): bei geändertem Fingerabdruck still neu laden, Scrollstelle bleibt; nie solange ein Dialog offen ist, jemand tippt oder in der Suche Karten ausgewählt sind.
+- **Excalidraw-Schriften** liegen in `assets/tldraw/fonts/` (vite.config.js kopiert sie bei jedem Build mit), `window.EXCALIDRAW_ASSET_PATH` in draw.php; esm.sh ist aus der CSP entfernt. Die CSP-Meldungen zu esm.sh in der Konsole sind die Ausweich-URLs von Excalidraw und harmlos.
+- **API-Schlüssel** (Profil → „API-Schlüssel für Agenten“): Tabelle `api_tokens` (nur SHA-256 gespeichert, Präfix zur Anzeige), Rechte `read`/`write`, Ablauf 7/30/90/365 Tage, höchstens 10 aktive je Person, Erstellen nur mit Passwort und nur aus der Browser-Sitzung (`token.create`/`token.revoke` verweigern sich über einen Schlüssel), Benachrichtigung bei jedem neuen Schlüssel.
+- **MCP-Server `mcp.php`** (Streamable HTTP, JSON-RPC, ohne SSE; Protokolle 2025-06-18/2025-03-26/2024-11-05):
+  - Anmeldung nur `Authorization: Bearer kbn_…` (.htaccess reicht den Header durch); Person muss aktiv sein und 2FA eingerichtet haben.
+  - Falsche Schlüssel zählen in die Login-Bremse der IP (`login_attempts`, Benutzer `#api`); 120 Aufrufe je Minute und Schlüssel; fremde `Origin` → 403; höchstens 1 MB und 20 Nachrichten je Anfrage.
+  - Werkzeuge rufen `api_handle()` auf (api.php mit `KANBAN_API_EMBED`, `json_out()` wirft dann `ApiOutput`), aktuelles Projekt über `$GLOBALS['KANBAN_PROJECT']`, Person über `$GLOBALS['KANBAN_TOKEN_USER']` – Rechte, Verlauf und Benachrichtigungen wie in der Oberfläche.
+  - Lesend: list_projects, list_columns, list_people, list_labels, search_tickets (JQL), get_ticket. Schreibend (nur Schlüssel „lesen + schreiben“): create_ticket, update_ticket, move_ticket, add_comment, add_checklist_item, set_checklist_item, set_labels, link_tickets, archive_ticket. Kein Löschen, keine Benutzer- oder Projektverwaltung.
+  - Test: `python D:\ai\claude\werkzeuge\kanban_mcp_test.py [PROJEKT]` (Schlüssel in kanban_mcp_token.txt daneben).
