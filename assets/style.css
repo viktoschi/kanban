@@ -2691,3 +2691,4 @@ button.lane-head:hover { background: var(--hover); color: var(--ink); }
 .auto-step-body > [data-title] { flex-basis: 100%; }
 .tk-menu-label { padding: 6px 12px 2px; font-size: var(--fs-sm, .85em); color: var(--muted, #9aa1ad); text-transform: uppercase; letter-spacing: .05em; }
 .tk-menu-sep { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
+.auto-row[hidden], .auto-step-body[hidden], .auto-test-out[hidden] { display: none !important; }
