@@ -4331,6 +4331,7 @@
         case 'checklist': return 'Checkliste';
         case 'notify': return 'benachrichtigen: ' + ({ assignee: 'Bearbeiter', creator: 'Ersteller', watchers: 'Beobachter' }[a.who] || byId(D.users, a.who));
         case 'watch': return 'Beobachter ' + byId(D.users, a.user);
+        case 'email': return 'E-Mail an ' + (a.who === 'address' ? a.to : ({ assignee: 'Bearbeiter', creator: 'Ersteller', watchers: 'Beobachter' }[a.who] || byId(D.users, a.who)));
         case 'archive': return 'archivieren';
         case 'condition': return 'weiter nur wenn ' + condsText(a.conditions, a.match);
         case 'if': return a.branches.map(function (b, i) { return (i ? 'sonst wenn ' : 'wenn ') + condsText(b.conditions, b.match) + ': ' + actionsText(b.actions); }).join(' · ') +
@@ -4465,15 +4466,25 @@
         if (t === 'notify') h = people(a.who, opt('assignee', 'Bearbeiter', a.who) + opt('creator', 'Ersteller', a.who) + opt('watchers', 'Beobachter', a.who)) +
           '<input data-text maxlength="400" placeholder="Text (optional)" value="' + esc(a.text || '') + '">';
         if (t === 'watch') h = '<select data-user>' + opts(D.users, a.user) + '</select>';
+        if (t === 'email') h = '<select data-who>' + opt('assignee', 'an Bearbeiter', a.who) + opt('creator', 'an Ersteller', a.who) + opt('watchers', 'an Beobachter', a.who) +
+          opts(D.users.map(function (u) { return { id: u.id, name: 'an ' + u.name }; }), a.who) + opt('address', 'an andere Adresse …', a.who) + '</select>' +
+          '<input data-to type="text" maxlength="400" placeholder="name@beispiel.de, …" value="' + esc(a.to || '') + '"' + (a.who === 'address' ? '' : ' hidden') + '>' +
+          '<input data-subject maxlength="200" placeholder="Betreff (leer: [{key}] {title})" value="' + esc(a.subject || '') + '">' +
+          '<textarea data-text rows="3" maxlength="5000" placeholder="Text (leer: Kurzinfo zur Aufgabe). Link zur Aufgabe wird angehängt.">' + esc(a.text || '') + '</textarea>';
         body.innerHTML = h;
         body.hidden = h === '';
+        if (t === 'email') {
+          const whoSel = body.querySelector('[data-who]');
+          whoSel.addEventListener('change', function () { body.querySelector('[data-to]').hidden = whoSel.value !== 'address'; });
+        }
       };
       fill(a);
       sel.addEventListener('change', function () { fill({}); });
       const v = function (s) { const e = body.querySelector(s); return e ? e.value : ''; };
       card.getValue = function () {
         return { type: sel.value, column: Number(v('[data-col]') || 0), who: v('[data-who]'), value: v('[data-prio]'), label: Number(v('[data-label]') || 0),
-          days: v('[data-days]'), text: v('[data-text]'), items: v('[data-items]'), user: Number(v('[data-user]') || 0) };
+          days: v('[data-days]'), text: v('[data-text]'), items: v('[data-items]'), user: Number(v('[data-user]') || 0),
+          to: v('[data-to]'), subject: v('[data-subject]') };
       };
       return card;
     }

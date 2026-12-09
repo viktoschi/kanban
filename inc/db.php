@@ -445,6 +445,12 @@ SQL);
         created_at TEXT NOT NULL
     )');
     $pdo->exec('CREATE INDEX IF NOT EXISTS idx_automation_log_project ON automation_log(project_id, id)');
+    $pdo->exec('CREATE TABLE IF NOT EXISTS automation_mail_count (
+        rule_id INTEGER NOT NULL REFERENCES automation_rules(id) ON DELETE CASCADE,
+        day TEXT NOT NULL,
+        sent INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (rule_id, day)
+    )');
     $pdo->exec('CREATE TABLE IF NOT EXISTS automation_daily (
         rule_id INTEGER NOT NULL REFERENCES automation_rules(id) ON DELETE CASCADE,
         ticket_id INTEGER NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,

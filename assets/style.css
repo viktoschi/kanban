@@ -2675,3 +2675,5 @@ button.lane-head:hover { background: var(--hover); color: var(--ink); }
 .auto-item { min-width: 0; overflow: hidden; }
 .auto-item-head { flex-wrap: wrap; }
 .auto-item-tools { margin-left: auto; }
+.auto-step-body [hidden] { display: none !important; }
+.auto-step-body [data-subject] { flex-basis: 100%; }

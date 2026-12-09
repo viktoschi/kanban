@@ -40,6 +40,7 @@ function automation_actions(): array
         'comment' => 'Kommentar schreiben',
         'checklist' => 'Checklistenpunkte anlegen',
         'notify' => 'Benachrichtigen',
+        'email' => 'E-Mail senden',
         'watch' => 'Beobachter hinzufügen',
         'archive' => 'Archivieren',
         'if' => 'Wenn / Sonst-Block',
@@ -214,6 +215,7 @@ function automation_try(array $rule, int $ticketId, ?int $actorId): void
     }
     $done = [];
     $error = null;
+    $GLOBALS['KANBAN_AUTOMATION_MAILS'] = [];
     $pdo->beginTransaction();
     try {
         automation_run_actions($rule['actions'], $ticketId, $ticket, $actorId, $rule, $done);
@@ -222,6 +224,24 @@ function automation_try(array $rule, int $ticketId, ?int $actorId): void
         $pdo->rollBack();
         $error = $e instanceof InvalidArgumentException ? $e->getMessage() : 'interner Fehler';
         $done = [];
+        $GLOBALS['KANBAN_AUTOMATION_MAILS'] = [];
+    }
+    // E-Mails erst nach erfolgreicher Regel (SMTP ist langsam und lässt sich nicht zurücknehmen)
+    $mails = $GLOBALS['KANBAN_AUTOMATION_MAILS'] ?? [];
+    $GLOBALS['KANBAN_AUTOMATION_MAILS'] = [];
+    if ($mails) {
+        if (!function_exists('notify_mail')) {
+            require_once __DIR__ . '/notify.php';
+        }
+        $failed = 0;
+        foreach ($mails as $mail) {
+            if (!notify_mail($mail['to'], $mail['subject'], $mail['body'])) {
+                $failed++;
+            }
+        }
+        if ($failed > 0) {
+            $done[] = $failed . ' E-Mail' . ($failed === 1 ? '' : 's') . ' nicht zugestellt';
+        }
     }
     $now = date('Y-m-d H:i:s');
     $pdo->prepare('UPDATE automation_rules SET run_count = run_count + ?, last_run_at = ?, last_error = ? WHERE id = ?')
@@ -522,6 +542,60 @@ function automation_apply(array $a, array $t, ?int $actorId, array $rule): ?stri
             }
             return $sent ? 'benachrichtigt (' . $sent . ')' : null;
 
+        case 'email':
+            if (!function_exists('notify_mail')) {
+                require_once __DIR__ . '/notify.php';
+            }
+            $who = (string)($a['who'] ?? 'assignee');
+            $addresses = [];
+            $userIds = match ($who) {
+                'assignee' => $t['assignee_id'] !== null ? [(int)$t['assignee_id']] : [],
+                'creator' => $t['created_by'] !== null ? [(int)$t['created_by']] : [],
+                'watchers' => array_map(static fn($u) => (int)$u['id'], ticket_watchers($id)),
+                'address' => [],
+                default => [(int)$who],
+            };
+            $members = array_map(static fn($u) => (int)$u['id'], project_users($projectId));
+            foreach (array_unique($userIds) as $uid) {
+                $u = in_array($uid, $members, true) ? get_user_by_id($uid) : null;
+                if ($u && (int)$u['is_active'] === 1 && filter_var((string)$u['email'], FILTER_VALIDATE_EMAIL)) {
+                    $addresses[] = (string)$u['email'];
+                }
+            }
+            if ($who === 'address') {
+                foreach (preg_split('/[\s,;]+/', (string)($a['to'] ?? '')) ?: [] as $addr) {
+                    if (filter_var($addr, FILTER_VALIDATE_EMAIL)) {
+                        $addresses[] = $addr;
+                    }
+                }
+            }
+            $addresses = array_slice(array_values(array_unique(array_map('strtolower', $addresses))), 0, 20);
+            if (!$addresses) {
+                return null;
+            }
+            // Bremse: höchstens 100 E-Mails je Regel und Tag
+            $day = date('Y-m-d');
+            $pdo->prepare('INSERT OR IGNORE INTO automation_mail_count (rule_id, day, sent) VALUES (?, ?, 0)')->execute([(int)$rule['id'], $day]);
+            $st = $pdo->prepare('SELECT sent FROM automation_mail_count WHERE rule_id = ? AND day = ?');
+            $st->execute([(int)$rule['id'], $day]);
+            if ((int)$st->fetchColumn() + count($addresses) > 100) {
+                throw new InvalidArgumentException('Tagesgrenze von 100 E-Mails für diese Regel erreicht.');
+            }
+            $pdo->prepare('UPDATE automation_mail_count SET sent = sent + ? WHERE rule_id = ? AND day = ?')->execute([count($addresses), (int)$rule['id'], $day]);
+            $subject = trim(automation_text((string)($a['subject'] ?? ''), $t, $actorId));
+            if ($subject === '') {
+                $subject = automation_text('[{key}] {title}', $t, $actorId);
+            }
+            $body = trim(automation_text((string)($a['text'] ?? ''), $t, $actorId));
+            if ($body === '') {
+                $body = automation_text('{key}: {title}' . "\n" . 'Spalte: {column} · Bearbeiter: {assignee} · Frist: {due}', $t, $actorId);
+            }
+            $body .= "\n\n" . ticket_url($id, $projectId, true) . "\n\n— Automatik „" . $rule['name'] . '“';
+            foreach ($addresses as $addr) {
+                $GLOBALS['KANBAN_AUTOMATION_MAILS'][] = ['to' => $addr, 'subject' => mb_substr(preg_replace('/[\r\n]+/', ' ', $subject) ?? '', 0, 200), 'body' => $body];
+            }
+            return 'E-Mail an ' . count($addresses);
+
         case 'watch':
             $target = (int)($a['user'] ?? 0);
             if (!in_array($target, array_map(static fn($u) => (int)$u['id'], project_users($projectId)), true)) {
@@ -696,6 +770,25 @@ function automation_validate_actions(mixed $list, array &$ctx, int $depth): arra
                 $ok = in_array($who, ['assignee', 'creator', 'watchers'], true) || in_array((int)$who, $ctx['users'], true);
                 $clean['who'] = $who;
                 $clean['text'] = mb_substr(trim((string)($a['text'] ?? '')), 0, 400);
+                break;
+            case 'email':
+                $who = (string)($a['who'] ?? 'assignee');
+                $ok = in_array($who, ['assignee', 'creator', 'watchers', 'address'], true) || in_array((int)$who, $ctx['users'], true);
+                $clean['who'] = $who;
+                if ($who === 'address') {
+                    $list = array_values(array_filter(preg_split('/[\s,;]+/', (string)($a['to'] ?? '')) ?: []));
+                    foreach ($list as $addr) {
+                        if (!filter_var($addr, FILTER_VALIDATE_EMAIL)) {
+                            throw new InvalidArgumentException('Ungültige E-Mail-Adresse: ' . mb_substr($addr, 0, 80));
+                        }
+                    }
+                    if (!$list || count($list) > 5) {
+                        throw new InvalidArgumentException('Bitte 1 bis 5 E-Mail-Adressen angeben.');
+                    }
+                    $clean['to'] = implode(', ', $list);
+                }
+                $clean['subject'] = mb_substr(trim((string)($a['subject'] ?? '')), 0, 200);
+                $clean['text'] = mb_substr(trim((string)($a['text'] ?? '')), 0, 5000);
                 break;
             case 'watch':
                 $ok = in_array((int)($a['user'] ?? 0), $ctx['users'], true);
