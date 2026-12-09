@@ -79,7 +79,7 @@ $mcpUrl = notify_app_url() . '/mcp.php';
 ?>
 <section class="card-panel api-tokens" id="apiTokens">
   <h2>API-Schlüssel für Agenten (MCP)</h2>
-  <p class="muted">Ein Schlüssel lässt ein Programm oder einen KI-Agenten in deinem Namen arbeiten – mit genau deinen Projektrechten. Adresse für MCP-Clients: <code><?= h($mcpUrl) ?></code>, Schlüssel als <code>Authorization: Bearer …</code>.</p>
+  <p class="muted">Ein Schlüssel lässt ein Programm oder einen KI-Agenten in deinem Namen arbeiten – mit genau deinen Projektrechten. Adresse für MCP-Clients: <code><?= h($mcpUrl) ?></code>, Schlüssel als Kopfzeile <code>X-Api-Key: kbn_…</code> (oder <code>Authorization: Bearer kbn_…</code>, falls dein Server ihn durchlässt).</p>
   <?php if ($apiTokens): ?>
     <ul class="token-list">
       <?php foreach ($apiTokens as $apiToken): ?>

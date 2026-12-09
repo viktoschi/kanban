@@ -4312,8 +4312,21 @@
       }
     });
     const copy = $('#tokenCopy');
-    if (copy) copy.addEventListener('click', function () {
-      navigator.clipboard.writeText($('#tokenValue').textContent).then(function () { toast('Kopiert'); });
+    if (copy) copy.addEventListener('click', async function () {
+      const el = $('#tokenValue');
+      const text = el.textContent;
+      // Text markieren: dann klappt notfalls Strg+C, auch wenn der Browser die Zwischenablage sperrt
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      let ok = false;
+      try { await navigator.clipboard.writeText(text); ok = true; } catch (e) { ok = false; }
+      if (!ok) {
+        try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      }
+      toast(ok ? 'Kopiert' : 'Kopieren ist hier gesperrt – der Schlüssel ist markiert, drück Strg+C.', ok ? 'ok' : 'error');
     });
     document.querySelectorAll('[data-token-revoke]').forEach(function (btn) {
       btn.addEventListener('click', async function () {
