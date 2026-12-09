@@ -132,3 +132,13 @@ damit ein anderer Agent weiß, wo was liegt. Hochladen: `python D:\ai\claude\wer
   - Werkzeuge rufen `api_handle()` auf (api.php mit `KANBAN_API_EMBED`, `json_out()` wirft dann `ApiOutput`), aktuelles Projekt über `$GLOBALS['KANBAN_PROJECT']`, Person über `$GLOBALS['KANBAN_TOKEN_USER']` – Rechte, Verlauf und Benachrichtigungen wie in der Oberfläche.
   - Lesend: list_projects, list_columns, list_people, list_labels, search_tickets (JQL), get_ticket. Schreibend (nur Schlüssel „lesen + schreiben“): create_ticket, update_ticket, move_ticket, add_comment, add_checklist_item, set_checklist_item, set_labels, link_tickets, archive_ticket. Kein Löschen, keine Benutzer- oder Projektverwaltung.
   - Test: `python D:\ai\claude\werkzeuge\kanban_mcp_test.py [PROJEKT]` (Schlüssel in kanban_mcp_token.txt daneben).
+
+## Version 1.48 (09.12.2026) – Automatik-Regeln
+- Projekt-Einstellungen → „Automatiken“ (nur Projekt-Admins): Regeln „Wenn – und – dann“, an/aus, Protokoll der letzten Ausführungen. Logik in `inc/automation.php`, Tabellen `automation_rules`, `automation_log` (300 je Projekt), `automation_daily`.
+- Auslöser: angelegt, verschoben (optional in eine bestimmte Spalte), Bearbeiter/Priorität/Labels geändert, Kommentar, Checkliste ganz abgehakt, Frist in N Tagen, überfällig.
+- Bedingungen (alle müssen passen, je „ist“/„ist nicht“): Spalte, Priorität, Bearbeiter (auch niemand), Label, Typ, Titel enthält.
+- Aktionen: verschieben, Bearbeiter (Person, Ersteller, Auslösende, niemand), Priorität, Label +/−, Frist heute + N, Kommentar, Checklistenpunkte, benachrichtigen (Bearbeiter, Ersteller, Beobachter, Person), Beobachter, archivieren. Platzhalter {key} {title} {column} {assignee} {actor} {due}.
+- Ablauf: `ticket_event_log()` → `automation_enqueue()`; `automation_flush()` in `json_out()` vor der Antwort (bzw. in mcp.php nach jedem Werkzeug, sonst shutdown-Rückfall), nie in einer offenen Transaktion. Je Regel eine eigene Transaktion; bei Fehler alles zurück, Fehler steht an der Regel und im Protokoll.
+- Keine Ketten: Änderungen einer Regel lösen keine Regeln aus (`KANBAN_AUTOMATION_RUNNING`).
+- Zeitregeln: bei `live.poll` höchstens alle 10 Minuten je Projekt, je Regel und Karte einmal am Tag; Speichern oder Umschalten einer Regel prüft sofort neu. Läuft also nur, solange jemand das Tool offen hat.
+- Im Verlauf und bei Kommentaren steht „Automatik“ (user_id NULL).
