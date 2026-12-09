@@ -2589,3 +2589,30 @@ button.lane-head:hover { background: var(--hover); color: var(--ink); }
 .token-form { margin-top: 12px; display: grid; gap: 10px; }
 .token-new { margin-top: 12px; padding: 12px; border: 1px dashed var(--brand, #5b5fc7); border-radius: 10px; display: grid; gap: 8px; }
 .token-new code { user-select: all; padding: 8px; background: rgba(127,127,127,.12); border-radius: 6px; }
+
+/* Automatiken */
+.auto-list { list-style: none; margin: 8px 0 12px; padding: 0; display: grid; gap: 8px; }
+.auto-item { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.auto-item.off { opacity: .55; }
+.auto-text { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.auto-text b { color: var(--brand, #5b5fc7); font-weight: 600; }
+.auto-err { color: #d13438; }
+.auto-switch { position: relative; width: 36px; height: 20px; flex: none; margin-top: 2px; }
+.auto-switch input { opacity: 0; width: 0; height: 0; position: absolute; }
+.auto-switch span { position: absolute; inset: 0; border-radius: 999px; background: rgba(127,127,127,.35); cursor: pointer; transition: background .15s; }
+.auto-switch span::after { content: ''; position: absolute; left: 3px; top: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.auto-switch input:checked + span { background: var(--brand, #5b5fc7); }
+.auto-switch input:checked + span::after { transform: translateX(16px); }
+.auto-switch input:focus-visible + span { outline: 2px solid var(--brand, #5b5fc7); outline-offset: 2px; }
+.auto-dialog { width: min(720px, calc(100vw - 24px)); }
+.auto-block { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin: 0; display: grid; gap: 8px; }
+.auto-block legend { padding: 0 6px; font-weight: 600; }
+.auto-rows { display: grid; gap: 8px; }
+.auto-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.auto-row [data-v] { display: contents; }
+.auto-row select, .auto-row input:not([type=number]), .auto-row textarea { flex: 1 1 160px; min-width: 0; }
+.auto-row textarea { flex-basis: 100%; }
+.auto-inline { display: inline-flex; gap: 6px; align-items: center; }
+.auto-inline input[type=number] { width: 72px; }
+.auto-log summary { cursor: pointer; margin-top: 10px; }
+.auto-log ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 4px; font-size: var(--fs-sm, .9em); }

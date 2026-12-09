@@ -417,6 +417,39 @@ SQL);
         created_at TEXT NOT NULL,
         PRIMARY KEY (project_id, ticket_number)
     )');
+    $pdo->exec('CREATE TABLE IF NOT EXISTS automation_rules (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        position INTEGER NOT NULL DEFAULT 0,
+        trigger_json TEXT NOT NULL,
+        conditions_json TEXT NOT NULL,
+        actions_json TEXT NOT NULL,
+        created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        run_count INTEGER NOT NULL DEFAULT 0,
+        last_run_at TEXT,
+        last_error TEXT,
+        last_scheduled TEXT
+    )');
+    $pdo->exec('CREATE TABLE IF NOT EXISTS automation_log (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        rule_id INTEGER NOT NULL REFERENCES automation_rules(id) ON DELETE CASCADE,
+        project_id INTEGER NOT NULL,
+        ticket_id INTEGER REFERENCES tickets(id) ON DELETE SET NULL,
+        ok INTEGER NOT NULL,
+        message TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    )');
+    $pdo->exec('CREATE INDEX IF NOT EXISTS idx_automation_log_project ON automation_log(project_id, id)');
+    $pdo->exec('CREATE TABLE IF NOT EXISTS automation_daily (
+        rule_id INTEGER NOT NULL REFERENCES automation_rules(id) ON DELETE CASCADE,
+        ticket_id INTEGER NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+        day TEXT NOT NULL,
+        PRIMARY KEY (rule_id, ticket_id, day)
+    )');
     $pdo->exec('CREATE TABLE IF NOT EXISTS api_tokens (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

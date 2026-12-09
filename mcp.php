@@ -149,6 +149,7 @@ function mcp_api(string $action, array $input): array
         if (empty($out->data['ok'])) {
             throw new McpToolError((string)($out->data['error'] ?? 'Fehler.'));
         }
+        automation_flush();
         return $out->data;
     } catch (InvalidArgumentException $e) {
         throw new McpToolError($e->getMessage());

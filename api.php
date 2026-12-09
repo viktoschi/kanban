@@ -358,8 +358,8 @@ function api_handle(string $action, array $input, array $user): void
                     'edited_at' => $comment['edited_at'] ?? null,
                     'created_at' => $comment['created_at'],
                     'user_id' => $comment['user_id'] !== null ? (int)$comment['user_id'] : null,
-                    'display_name' => $comment['display_name'],
-                    'color' => $comment['color'],
+                    'display_name' => $comment['user_id'] === null ? 'Automatik' : $comment['display_name'],
+                    'color' => $comment['user_id'] === null ? '#8a8886' : $comment['color'],
                     'ago' => time_ago($comment['created_at']),
                 ];
             }
@@ -2149,6 +2149,11 @@ function api_handle(string $action, array $input, array $user): void
             $st = db()->prepare('SELECT COUNT(*) FROM checklist_items ci JOIN tickets t ON t.id = ci.ticket_id WHERE t.project_id = ?');
             $st->execute([$liveProject]);
             $checkSig = (string)$st->fetchColumn();
+            try {
+                automation_run_scheduled($liveProject); // höchstens stündlich je Projekt
+            } catch (Throwable $e) {
+                // Zeitregeln dürfen die Live-Abfrage nie stören
+            }
             $result = [
                 'ok' => true,
                 'version' => md5($liveProject . '#' . $lastEvent . '#' . $ticketSig . '#' . $bucketSig . '#' . $checkSig),
@@ -2407,6 +2412,47 @@ function api_handle(string $action, array $input, array $user): void
                 }
             }
 
+            json_out(['ok' => true]);
+            break;
+
+        case 'automation.save':
+            api_require_project_admin($user);
+            $projectId = current_project_id();
+            $clean = automation_validate($projectId, $input);
+            $now = date('Y-m-d H:i:s');
+            $ruleId = (int)($input['id'] ?? 0);
+            $json = static fn($v) => json_encode($v, JSON_UNESCAPED_UNICODE);
+            if ($ruleId > 0) {
+                $st = db()->prepare('UPDATE automation_rules SET name = ?, trigger_json = ?, conditions_json = ?, actions_json = ?, updated_at = ?, last_error = NULL WHERE id = ? AND project_id = ?');
+                $st->execute([$clean['name'], $json($clean['trigger']), $json($clean['conditions']), $json($clean['actions']), $now, $ruleId, $projectId]);
+                if ($st->rowCount() === 0) {
+                    throw new InvalidArgumentException('Regel nicht gefunden.');
+                }
+            } else {
+                $st = db()->prepare('SELECT COUNT(*), COALESCE(MAX(position), 0) FROM automation_rules WHERE project_id = ?');
+                $st->execute([$projectId]);
+                [$count, $maxPos] = array_map('intval', $st->fetch(PDO::FETCH_NUM));
+                if ($count >= 50) {
+                    throw new InvalidArgumentException('Höchstens 50 Regeln je Projekt.');
+                }
+                $st = db()->prepare('INSERT INTO automation_rules (project_id, name, enabled, position, trigger_json, conditions_json, actions_json, created_by, created_at, updated_at) VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?)');
+                $st->execute([$projectId, $clean['name'], $maxPos + 10, $json($clean['trigger']), $json($clean['conditions']), $json($clean['actions']), (int)$user['id'], $now, $now]);
+                $ruleId = (int)db()->lastInsertId();
+            }
+            json_out(['ok' => true, 'id' => $ruleId]);
+            break;
+
+        case 'automation.toggle':
+            api_require_project_admin($user);
+            $st = db()->prepare('UPDATE automation_rules SET enabled = ?, updated_at = ? WHERE id = ? AND project_id = ?');
+            $st->execute([!empty($input['enabled']) ? 1 : 0, date('Y-m-d H:i:s'), api_int($input, 'id'), current_project_id()]);
+            json_out(['ok' => true]);
+            break;
+
+        case 'automation.delete':
+            api_require_project_admin($user);
+            $st = db()->prepare('DELETE FROM automation_rules WHERE id = ? AND project_id = ?');
+            $st->execute([api_int($input, 'id'), current_project_id()]);
             json_out(['ok' => true]);
             break;
 

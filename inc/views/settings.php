@@ -137,6 +137,80 @@ $projectCount = projects_total_count();
       <?php endif; ?>
     </section>
 
+    <?php if ($isAdmin):
+      $autoBuckets = db()->prepare('SELECT id, name FROM buckets WHERE project_id = ? ORDER BY position, id');
+      $autoBuckets->execute([$projectId]);
+      $autoLabels = db()->prepare('SELECT id, name FROM labels WHERE project_id = ? ORDER BY name COLLATE DE');
+      $autoLabels->execute([$projectId]);
+      $autoLog = db()->prepare('SELECT l.*, r.name AS rule_name FROM automation_log l JOIN automation_rules r ON r.id = l.rule_id WHERE l.project_id = ? ORDER BY l.id DESC LIMIT 15');
+      $autoLog->execute([$projectId]);
+      $autoData = [
+          'rules' => array_map(static fn($r) => [
+              'id' => (int)$r['id'], 'name' => $r['name'], 'enabled' => (int)$r['enabled'] === 1,
+              'trigger' => $r['trigger'], 'conditions' => $r['conditions'], 'actions' => $r['actions'],
+              'run_count' => (int)$r['run_count'], 'last_run' => $r['last_run_at'] ? fmt_datetime($r['last_run_at']) : null,
+              'last_error' => $r['last_error'],
+          ], automation_rules($projectId)),
+          'triggers' => automation_triggers(),
+          'actions' => automation_actions(),
+          'buckets' => array_map(static fn($b) => ['id' => (int)$b['id'], 'name' => $b['name']], $autoBuckets->fetchAll()),
+          'labels' => array_map(static fn($l) => ['id' => (int)$l['id'], 'name' => $l['name']], $autoLabels->fetchAll()),
+          'users' => array_map(static fn($u) => ['id' => (int)$u['id'], 'name' => $u['display_name']], project_users($projectId)),
+          'priorities' => priorities(),
+          'log' => array_map(static fn($l) => [
+              'rule' => $l['rule_name'], 'ok' => (int)$l['ok'] === 1, 'message' => $l['message'],
+              'key' => $l['ticket_id'] ? ticket_key((int)$l['ticket_id'], $projectId) : '', 'at' => fmt_datetime($l['created_at']),
+          ], $autoLog->fetchAll()),
+      ];
+    ?>
+    <section class="card-panel settings-section" id="automatiken">
+      <h2><?= icon('graph') ?> Automatiken <span class="settings-count"><?= count($autoData['rules']) ?></span></h2>
+      <p class="hint">Regeln nach dem Muster „Wenn … und … dann …“. Änderungen einer Regel lösen keine weiteren Regeln aus. Im Verlauf der Aufgabe stehen sie als „Automatik“.</p>
+      <script type="application/json" id="automationData"><?= json_encode($autoData, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?></script>
+      <ul class="auto-list" id="autoList"></ul>
+      <button type="button" class="btn primary small" id="autoNew"><?= icon('plus') ?> Neue Regel</button>
+      <details class="auto-log">
+        <summary>Letzte Ausführungen</summary>
+        <ul id="autoLog"></ul>
+      </details>
+    </section>
+
+    <dialog id="autoDialog" class="dialog auto-dialog">
+      <form class="dialog-form" id="autoForm">
+        <header class="dlg-head">
+          <h2 id="autoDialogTitle">Neue Regel</h2>
+          <button type="button" class="icon-btn" data-close title="Schließen"><?= icon('x') ?></button>
+        </header>
+        <div class="dialog-body">
+          <label class="field">Name <input name="name" maxlength="80" required placeholder="z. B. Erledigt → Ersteller informieren"></label>
+          <fieldset class="auto-block">
+            <legend>Wenn</legend>
+            <div class="auto-row">
+              <select name="trigger" required></select>
+              <select name="trigger_column" hidden></select>
+              <label class="auto-inline" data-days hidden><input type="number" name="trigger_days" min="0" max="60" value="1"> Tage vorher</label>
+            </div>
+          </fieldset>
+          <fieldset class="auto-block">
+            <legend>und (optional)</legend>
+            <div id="autoConditions" class="auto-rows"></div>
+            <button type="button" class="btn ghost small" id="autoAddCondition"><?= icon('plus') ?> Bedingung</button>
+          </fieldset>
+          <fieldset class="auto-block">
+            <legend>dann</legend>
+            <div id="autoActions" class="auto-rows"></div>
+            <button type="button" class="btn ghost small" id="autoAddAction"><?= icon('plus') ?> Aktion</button>
+            <p class="hint">In Texten möglich: {key} {title} {column} {assignee} {actor} {due}</p>
+          </fieldset>
+        </div>
+        <div class="dlg-foot">
+          <button type="button" class="btn ghost" data-close>Abbrechen</button>
+          <button type="submit" class="btn primary">Speichern</button>
+        </div>
+      </form>
+    </dialog>
+    <?php endif; ?>
+
     <?php if ($isAdmin): ?>
       <section class="card-panel settings-section">
         <h2><?= icon('trash') ?> Projekt löschen</h2>

@@ -4289,6 +4289,193 @@
     poll().then(schedule);
   })();
 
+  (function initAutomation() {
+    const dataEl = $('#automationData');
+    if (!dataEl) return;
+    const D = JSON.parse(dataEl.textContent);
+    const list = $('#autoList');
+    const dialog = $('#autoDialog');
+    const form = $('#autoForm');
+    let editId = 0;
+    const byId = function (arr, id) { const x = arr.find(function (e) { return String(e.id) === String(id); }); return x ? x.name : '?'; };
+    const opt = function (value, label, selected) { return '<option value="' + esc(String(value)) + '"' + (String(selected) === String(value) ? ' selected' : '') + '>' + esc(label) + '</option>'; };
+    const opts = function (arr, selected, first) { return (first || '') + arr.map(function (e) { return opt(e.id, e.name, selected); }).join(''); };
+    const prioOpts = function (sel) { return Object.keys(D.priorities).map(function (k) { return opt(k, D.priorities[k], sel); }).join(''); };
+
+    function describe(rule) {
+      const t = rule.trigger;
+      let when = D.triggers[t.type] || t.type;
+      if (t.type === 'moved' && t.column) when = 'nach „' + byId(D.buckets, t.column) + '“ verschoben';
+      if (t.type === 'due_soon') when = 'Frist in ' + t.days + ' Tag' + (t.days === 1 ? '' : 'en');
+      const cond = rule.conditions.map(function (c) {
+        const neg = c.op === 'not' ? ' nicht' : '';
+        const v = c.field === 'column' ? byId(D.buckets, c.value) : c.field === 'label' ? byId(D.labels, c.value)
+          : c.field === 'assignee' ? (c.value === 'none' ? 'niemand' : byId(D.users, c.value))
+          : c.field === 'priority' ? D.priorities[c.value] : c.value;
+        const f = { column: 'Spalte', label: 'Label', assignee: 'Bearbeiter', priority: 'Priorität', type: 'Typ', title: 'Titel enthält' }[c.field];
+        return f + neg + ' „' + v + '“';
+      });
+      const act = rule.actions.map(function (a) {
+        switch (a.type) {
+          case 'move': return '→ „' + byId(D.buckets, a.column) + '“';
+          case 'assign': return 'Bearbeiter: ' + ({ none: 'niemand', creator: 'Ersteller', actor: 'wer es ausgelöst hat' }[a.who] || byId(D.users, a.who));
+          case 'priority': return 'Priorität ' + D.priorities[a.value];
+          case 'add_label': return '+ Label „' + byId(D.labels, a.label) + '“';
+          case 'remove_label': return '− Label „' + byId(D.labels, a.label) + '“';
+          case 'due': return 'Frist heute + ' + a.days;
+          case 'comment': return 'Kommentar';
+          case 'checklist': return 'Checkliste';
+          case 'notify': return 'benachrichtigen: ' + ({ assignee: 'Bearbeiter', creator: 'Ersteller', watchers: 'Beobachter' }[a.who] || byId(D.users, a.who));
+          case 'watch': return 'Beobachter ' + byId(D.users, a.user);
+          case 'archive': return 'archivieren';
+        }
+        return a.type;
+      });
+      return '<b>Wenn</b> ' + esc(when) + (cond.length ? ' <b>und</b> ' + esc(cond.join(', ')) : '') + ' <b>dann</b> ' + esc(act.join(', '));
+    }
+
+    function renderList() {
+      list.innerHTML = D.rules.length ? '' : '<li class="muted">Noch keine Regeln.</li>';
+      D.rules.forEach(function (rule) {
+        const li = document.createElement('li');
+        li.className = 'auto-item' + (rule.enabled ? '' : ' off');
+        li.innerHTML = '<label class="auto-switch" title="An/aus"><input type="checkbox"' + (rule.enabled ? ' checked' : '') + '><span></span></label>' +
+          '<div class="auto-text"><strong>' + esc(rule.name) + '</strong><div>' + describe(rule) + '</div>' +
+          '<div class="hint">' + (rule.run_count ? rule.run_count + '× ausgeführt' + (rule.last_run ? ', zuletzt ' + esc(rule.last_run) : '') : 'noch nicht ausgeführt') +
+          (rule.last_error ? ' · <span class="auto-err">Fehler: ' + esc(rule.last_error) + '</span>' : '') + '</div></div>' +
+          '<button type="button" class="btn ghost small" data-edit>Bearbeiten</button>' +
+          '<button type="button" class="icon-btn" data-del title="Löschen">×</button>';
+        li.querySelector('input').addEventListener('change', async function (e) {
+          try { await api('automation.toggle', { id: rule.id, enabled: e.target.checked }); rule.enabled = e.target.checked; li.classList.toggle('off', !rule.enabled); }
+          catch (err) { toast(err.message, 'error'); e.target.checked = !e.target.checked; }
+        });
+        li.querySelector('[data-edit]').addEventListener('click', function () { openEditor(rule); });
+        li.querySelector('[data-del]').addEventListener('click', async function () {
+          if (!(await askConfirm('Regel löschen', '„' + rule.name + '“ endgültig löschen?', 'Löschen'))) return;
+          try { await api('automation.delete', { id: rule.id }); D.rules = D.rules.filter(function (r) { return r !== rule; }); renderList(); }
+          catch (err) { toast(err.message, 'error'); }
+        });
+        list.appendChild(li);
+      });
+      const log = $('#autoLog');
+      log.innerHTML = D.log.length ? D.log.map(function (l) {
+        return '<li class="' + (l.ok ? '' : 'auto-err') + '">' + esc(l.at) + ' · ' + esc(l.rule) + (l.key ? ' · ' + esc(l.key) : '') + ' – ' + esc(l.message) + '</li>';
+      }).join('') : '<li class="muted">Noch nichts.</li>';
+    }
+
+    function condRow(c) {
+      c = c || { field: 'column', op: 'is', value: '' };
+      const row = document.createElement('div');
+      row.className = 'auto-row';
+      row.innerHTML = '<select data-f>' + [['column', 'Spalte'], ['priority', 'Priorität'], ['assignee', 'Bearbeiter'], ['label', 'Label'], ['type', 'Typ'], ['title', 'Titel enthält']]
+        .map(function (p) { return opt(p[0], p[1], c.field); }).join('') + '</select>' +
+        '<select data-op>' + opt('is', 'ist', c.op) + opt('not', 'ist nicht', c.op) + '</select><span data-v></span>' +
+        '<button type="button" class="icon-btn" data-rm title="Entfernen">×</button>';
+      const fill = function (value) {
+        const f = row.querySelector('[data-f]').value;
+        const box = row.querySelector('[data-v]');
+        row.querySelector('[data-op]').hidden = f === 'title';
+        if (f === 'title') { box.innerHTML = '<input data-val maxlength="80" value="' + esc(value || '') + '">'; return; }
+        let o = '';
+        if (f === 'column') o = opts(D.buckets, value);
+        if (f === 'label') o = opts(D.labels, value);
+        if (f === 'assignee') o = opt('none', 'niemand', value) + opts(D.users, value);
+        if (f === 'priority') o = prioOpts(value);
+        if (f === 'type') o = opt('task', 'Aufgabe', value) + opt('story', 'Story', value) + opt('epic', 'Epic', value);
+        box.innerHTML = '<select data-val>' + o + '</select>';
+      };
+      fill(c.value);
+      row.querySelector('[data-f]').addEventListener('change', function () { fill(''); });
+      row.querySelector('[data-rm]').addEventListener('click', function () { row.remove(); });
+      return row;
+    }
+
+    function actionRow(a) {
+      a = a || { type: 'move' };
+      const row = document.createElement('div');
+      row.className = 'auto-row auto-action';
+      row.innerHTML = '<select data-t>' + Object.keys(D.actions).map(function (k) { return opt(k, D.actions[k], a.type); }).join('') + '</select><span data-v></span>' +
+        '<button type="button" class="icon-btn" data-rm title="Entfernen">×</button>';
+      const fill = function (a) {
+        const t = row.querySelector('[data-t]').value;
+        const box = row.querySelector('[data-v]');
+        const people = function (sel, extra) { return '<select data-who>' + extra + opts(D.users, sel) + '</select>'; };
+        let h = '';
+        if (t === 'move') h = '<select data-col>' + opts(D.buckets, a.column) + '</select>';
+        if (t === 'assign') h = people(a.who, opt('creator', 'Ersteller', a.who) + opt('actor', 'wer es ausgelöst hat', a.who) + opt('none', 'niemand', a.who));
+        if (t === 'priority') h = '<select data-prio>' + prioOpts(a.value) + '</select>';
+        if (t === 'add_label' || t === 'remove_label') h = '<select data-label>' + opts(D.labels, a.label) + '</select>';
+        if (t === 'due') h = '<label class="auto-inline">heute + <input type="number" data-days min="0" max="365" value="' + esc(String(a.days == null ? 3 : a.days)) + '"> Tage</label>';
+        if (t === 'comment') h = '<textarea data-text rows="2" maxlength="2000" placeholder="Text (Markdown)">' + esc(a.text || '') + '</textarea>';
+        if (t === 'checklist') h = '<textarea data-items rows="3" maxlength="3000" placeholder="Ein Punkt pro Zeile">' + esc(a.items || '') + '</textarea>';
+        if (t === 'notify') h = people(a.who, opt('assignee', 'Bearbeiter', a.who) + opt('creator', 'Ersteller', a.who) + opt('watchers', 'Beobachter', a.who)) +
+          '<input data-text maxlength="400" placeholder="Text (optional)" value="' + esc(a.text || '') + '">';
+        if (t === 'watch') h = '<select data-user>' + opts(D.users, a.user) + '</select>';
+        box.innerHTML = h;
+      };
+      fill(a);
+      row.querySelector('[data-t]').addEventListener('change', function () { fill({}); });
+      row.querySelector('[data-rm]').addEventListener('click', function () { row.remove(); });
+      return row;
+    }
+
+    const trig = form.elements.trigger;
+    const trigCol = form.elements.trigger_column;
+    trig.innerHTML = Object.keys(D.triggers).map(function (k) { return opt(k, D.triggers[k], ''); }).join('');
+    function syncTrigger() {
+      trigCol.hidden = trig.value !== 'moved';
+      form.querySelector('[data-days]').hidden = trig.value !== 'due_soon';
+    }
+    trig.addEventListener('change', syncTrigger);
+
+    function openEditor(rule) {
+      editId = rule ? rule.id : 0;
+      $('#autoDialogTitle').textContent = rule ? 'Regel bearbeiten' : 'Neue Regel';
+      form.elements.name.value = rule ? rule.name : '';
+      trig.value = rule ? rule.trigger.type : 'moved';
+      trigCol.innerHTML = opt('', 'in irgendeine Spalte', '') + opts(D.buckets, rule && rule.trigger.column ? rule.trigger.column : '');
+      form.elements.trigger_days.value = rule && rule.trigger.days != null ? rule.trigger.days : 1;
+      syncTrigger();
+      const conds = $('#autoConditions'); conds.innerHTML = '';
+      (rule ? rule.conditions : []).forEach(function (c) { conds.appendChild(condRow(c)); });
+      const acts = $('#autoActions'); acts.innerHTML = '';
+      (rule ? rule.actions : [null]).forEach(function (a) { acts.appendChild(actionRow(a)); });
+      dialog.showModal();
+    }
+    $('#autoNew').addEventListener('click', function () { openEditor(null); });
+    $('#autoAddCondition').addEventListener('click', function () { $('#autoConditions').appendChild(condRow()); });
+    $('#autoAddAction').addEventListener('click', function () { $('#autoActions').appendChild(actionRow()); });
+
+    form.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      const val = function (row, sel) { const el = row.querySelector(sel); return el ? el.value : ''; };
+      const payload = {
+        id: editId, name: form.elements.name.value,
+        trigger: { type: trig.value, column: trig.value === 'moved' ? Number(trigCol.value || 0) : 0, days: Number(form.elements.trigger_days.value || 0) },
+        conditions: $$('#autoConditions .auto-row').map(function (row) {
+          return { field: val(row, '[data-f]'), op: val(row, '[data-op]'), value: val(row, '[data-val]') };
+        }),
+        actions: $$('#autoActions .auto-row').map(function (row) {
+          const t = val(row, '[data-t]');
+          return { type: t, column: Number(val(row, '[data-col]') || 0), who: val(row, '[data-who]'), value: val(row, '[data-prio]'),
+            label: Number(val(row, '[data-label]') || 0), days: val(row, '[data-days]'), text: val(row, '[data-text]'),
+            items: val(row, '[data-items]'), user: Number(val(row, '[data-user]') || 0) };
+        })
+      };
+      const submit = form.querySelector('button[type=submit]');
+      submit.disabled = true;
+      try {
+        await api('automation.save', payload);
+        toast('Regel gespeichert');
+        window.location.reload();
+      } catch (err) {
+        toast(err.message, 'error');
+        submit.disabled = false;
+      }
+    });
+    renderList();
+  })();
+
   (function initApiTokens() {
     const form = $('#tokenForm');
     if (!form) return;

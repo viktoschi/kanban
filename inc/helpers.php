@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/markdown.php';
 require_once __DIR__ . '/push.php';
 require_once __DIR__ . '/images.php';
+require_once __DIR__ . '/automation.php';
 
 function h($value): string
 {
@@ -23,6 +24,9 @@ function json_out(array $data, int $code = 200): void
 {
     if (defined('KANBAN_API_CAPTURE')) {
         throw new ApiOutput($data, $code);
+    }
+    if (!empty($data['ok'])) {
+        automation_flush(); // Regeln vor der Antwort, damit die Oberfläche den neuen Stand sieht
     }
     http_response_code($code);
     header('Content-Type: application/json; charset=utf-8');
@@ -1175,6 +1179,7 @@ function ticket_event_log(int $ticketId, ?int $userId, string $kind, ?string $fi
 {
     $st = db()->prepare('INSERT INTO ticket_events (ticket_id, user_id, kind, field, old_value, new_value, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
     $st->execute([$ticketId, $userId, $kind, $field, $oldValue, $newValue, date('Y-m-d H:i:s')]);
+    automation_enqueue($ticketId, $userId, $kind, $field, $oldValue, $newValue);
 }
 
 function ticket_event_text(array $e): string
@@ -1218,6 +1223,8 @@ function ticket_event_text(array $e): string
                     return 'Typ: ' . ($old !== '' ? $old : '–') . ' → ' . ($new !== '' ? $new : '–');
             }
             return $noun . ' geändert';
+        case 'automation':
+            return 'Automatik „' . $old . '“: ' . $new;
         case 'dependency_add':
             return 'Abhängigkeit hinzugefügt: wartet auf ' . $new;
         case 'dependency_remove':
@@ -1267,8 +1274,8 @@ function ticket_events_list(int $ticketId, int $limit = 120): array
             'text' => ticket_event_text($row),
             'created_at' => $row['created_at'],
             'ago' => time_ago($row['created_at']),
-            'display_name' => $row['display_name'],
-            'color' => $row['color'],
+            'display_name' => $row['user_id'] === null ? 'Automatik' : $row['display_name'],
+            'color' => $row['user_id'] === null ? '#8a8886' : $row['color'],
         ];
     }
     return $out;
