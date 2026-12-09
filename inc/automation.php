@@ -340,38 +340,47 @@ function automation_try(array $rule, int $ticketId, ?int $actorId): string
         $GLOBALS['KANBAN_AUTOMATION_MAILS'] = [];
         $GLOBALS['KANBAN_AUTOMATION_HOOKS'] = [];
     }
-    $hooks = $GLOBALS['KANBAN_AUTOMATION_HOOKS'] ?? [];
-    $GLOBALS['KANBAN_AUTOMATION_HOOKS'] = [];
-    foreach ($hooks as $hook) {
-        $code = automation_webhook_send($hook['url'], $hook['payload']);
-        $done[] = 'Webhook ' . ($code >= 200 && $code < 300 ? 'ok (' . $code . ')' : 'fehlgeschlagen' . ($code ? ' (' . $code . ')' : ''));
-    }
-    // E-Mails erst nach erfolgreicher Regel (SMTP ist langsam und lässt sich nicht zurücknehmen)
-    $mails = $GLOBALS['KANBAN_AUTOMATION_MAILS'] ?? [];
-    $GLOBALS['KANBAN_AUTOMATION_MAILS'] = [];
-    if ($mails) {
-        if (!function_exists('notify_mail')) {
-            require_once __DIR__ . '/notify.php';
+    // Nach dem Commit: Versand und Protokoll dürfen die auslösende Anfrage nie abbrechen
+    try {
+        $hooks = $GLOBALS['KANBAN_AUTOMATION_HOOKS'] ?? [];
+        $GLOBALS['KANBAN_AUTOMATION_HOOKS'] = [];
+        foreach ($hooks as $hook) {
+            $code = automation_webhook_send($hook['url'], $hook['payload']);
+            $done[] = 'Webhook ' . ($code >= 200 && $code < 300 ? 'ok (' . $code . ')' : 'fehlgeschlagen' . ($code ? ' (' . $code . ')' : ''));
         }
-        $failed = 0;
-        foreach ($mails as $mail) {
-            if (!notify_mail($mail['to'], $mail['subject'], $mail['body'])) {
-                $failed++;
+        // E-Mails erst nach erfolgreicher Regel (SMTP ist langsam und lässt sich nicht zurücknehmen)
+        $mails = $GLOBALS['KANBAN_AUTOMATION_MAILS'] ?? [];
+        $GLOBALS['KANBAN_AUTOMATION_MAILS'] = [];
+        if ($mails) {
+            if (!function_exists('notify_mail')) {
+                require_once __DIR__ . '/notify.php';
+            }
+            $failed = 0;
+            foreach ($mails as $mail) {
+                if (!notify_mail($mail['to'], $mail['subject'], $mail['body'])) {
+                    $failed++;
+                }
+            }
+            if ($failed > 0) {
+                $done[] = $failed . ' E-Mail' . ($failed === 1 ? '' : 's') . ' nicht zugestellt';
             }
         }
-        if ($failed > 0) {
-            $done[] = $failed . ' E-Mail' . ($failed === 1 ? '' : 's') . ' nicht zugestellt';
+        $now = date('Y-m-d H:i:s');
+        $pdo->prepare('UPDATE automation_rules SET run_count = run_count + ?, last_run_at = ?, last_error = ? WHERE id = ?')
+            ->execute([$error === null ? 1 : 0, $now, $error, (int)$rule['id']]);
+        $pdo->prepare('INSERT INTO automation_log (rule_id, project_id, ticket_id, ok, message, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+            ->execute([(int)$rule['id'], (int)$rule['project_id'], $ticketId, $error === null ? 1 : 0, $error ?? implode('; ', $done), $now]);
+        $pdo->prepare('DELETE FROM automation_log WHERE project_id = ? AND id NOT IN (SELECT id FROM automation_log WHERE project_id = ? ORDER BY id DESC LIMIT 300)')
+            ->execute([(int)$rule['project_id'], (int)$rule['project_id']]);
+        if ($error === null && $done) {
+            ticket_event_log($ticketId, null, 'automation', null, (string)$rule['name'], implode('; ', $done));
         }
-    }
-    $now = date('Y-m-d H:i:s');
-    $pdo->prepare('UPDATE automation_rules SET run_count = run_count + ?, last_run_at = ?, last_error = ? WHERE id = ?')
-        ->execute([$error === null ? 1 : 0, $now, $error, (int)$rule['id']]);
-    $pdo->prepare('INSERT INTO automation_log (rule_id, project_id, ticket_id, ok, message, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-        ->execute([(int)$rule['id'], (int)$rule['project_id'], $ticketId, $error === null ? 1 : 0, $error ?? implode('; ', $done), $now]);
-    $pdo->prepare('DELETE FROM automation_log WHERE project_id = ? AND id NOT IN (SELECT id FROM automation_log WHERE project_id = ? ORDER BY id DESC LIMIT 300)')
-        ->execute([(int)$rule['project_id'], (int)$rule['project_id']]);
-    if ($error === null && $done) {
-        ticket_event_log($ticketId, null, 'automation', null, (string)$rule['name'], implode('; ', $done));
+    } catch (Throwable $e) {
+        error_log('Kanban-Automatik ' . (int)$rule['id'] . ': ' . $e->getMessage());
+        try {
+            $pdo->prepare('UPDATE automation_rules SET last_error = ? WHERE id = ?')->execute([mb_substr('nach dem Speichern: ' . $e->getMessage(), 0, 300), (int)$rule['id']]);
+        } catch (Throwable $ignored) {
+        }
     }
     return $error !== null ? 'Fehler: ' . $error : ($done ? implode('; ', $done) : 'keine Änderung nötig');
 }
