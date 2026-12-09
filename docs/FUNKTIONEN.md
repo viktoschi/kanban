@@ -112,3 +112,11 @@ damit ein anderer Agent weiß, wo was liegt. Hochladen: `python D:\ai\claude\wer
 - **Personenauswahl als Suchfeld:** `enhanceUserSelect(select)` in app.js macht aus einem `<select>` ein Suchfeld
   (5 Treffer, „N weitere anzeigen“, Tastatur). Der `<select>` bleibt versteckt die Quelle und löst `change` aus.
   Eingesetzt bei `#tAssignee`, „Neue Aufgabe“ und Massenbearbeitung.
+
+## Version 1.46.0 (09.12.2026)
+- **Verschieben zwischen Projekten** (Suche → Auswahl → „Verschieben“, API `bulk.move` mit `ids`, `project_id`): neue Nummer im Zielprojekt; alter Schlüssel in `ticket_key_aliases` (project_id, ticket_number → ticket_id), `ticket_parse_key()` löst ihn auf. Spalte und Labels nach Namen (fehlende Labels werden angelegt), Bearbeiter nur als Mitglied, Epic nur wenn mitverschoben. Verlauf: Feld `project`. Logik in `tickets_move_to_project()`.
+- **Verknüpfungen projektübergreifend:** `ticket_dependencies()` filtert nicht mehr nach Projekt, sondern nach Zugriff; Schlüssel mit dem Projekt der verknüpften Aufgabe.
+- **CSV:** Zellen mit `= + - @` am Anfang bekommen ein `'` davor (Formelschutz).
+- **Projekt löschen:** Dateien erst nach erfolgreichem Commit.
+- **Schema-Einrichtung** läuft nur, wenn sich `kanban-data/schema.stamp` (APP_VERSION | Änderungszeit von db.php | Inode der DB) ändert – APP_VERSION bei Schemaänderungen immer erhöhen.
+- **Massenänderung Status:** Karten werden in der neuen Spalte unten angehängt.
