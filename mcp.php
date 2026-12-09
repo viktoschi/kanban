@@ -16,6 +16,7 @@ define('KANBAN_API_CAPTURE', true);
 $_SESSION = [];
 
 require __DIR__ . '/api.php';
+require_once __DIR__ . '/inc/security.php';
 
 const MCP_PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const MCP_RATE_PER_MINUTE = 120;
