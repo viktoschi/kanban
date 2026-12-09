@@ -71,6 +71,10 @@ if ($authHeader === '' && function_exists('getallheaders')) {
         }
     }
 }
+// Ausweichweg, falls ein Server den Authorization-Kopf verschluckt
+if ($authHeader === '' && isset($_SERVER['HTTP_X_API_KEY'])) {
+    $authHeader = 'Bearer ' . (string)$_SERVER['HTTP_X_API_KEY'];
+}
 $token = '';
 if (preg_match('/^Bearer\s+(kbn_[a-f0-9]{48})$/i', trim($authHeader), $m)) {
     $token = strtolower($m[1]);

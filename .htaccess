@@ -29,3 +29,8 @@ Options -Indexes
 </FilesMatch>
 
 AddType application/manifest+json .webmanifest
+
+# API-Schlüssel: Authorization-Header an PHP-FPM weitergeben
+<IfModule mod_setenvif.c>
+  SetEnvIf Authorization "(.+)" HTTP_AUTHORIZATION=$1
+</IfModule>
