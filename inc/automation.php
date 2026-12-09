@@ -882,7 +882,7 @@ function automation_apply(array $a, array $t, ?int $actorId, array $rule): ?stri
                 ],
                 'sent_at' => date(DATE_ATOM),
             ]];
-            return null;
+            return !empty($GLOBALS['KANBAN_AUTOMATION_DRY']) ? 'Webhook an ' . (string)parse_url($url, PHP_URL_HOST) . ' (wird im Test nicht gesendet)' : null;
 
         case 'watch':
             $target = (int)($a['user'] ?? 0);
