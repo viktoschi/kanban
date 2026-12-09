@@ -2616,3 +2616,6 @@ button.lane-head:hover { background: var(--hover); color: var(--ink); }
 .auto-inline input[type=number] { width: 72px; }
 .auto-log summary { cursor: pointer; margin-top: 10px; }
 .auto-log ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 4px; font-size: var(--fs-sm, .9em); }
+.auto-row [hidden], .auto-inline[hidden] { display: none !important; }
+.auto-row select, .auto-row input:not([type=number]) { flex: 1 1 110px; }
+.auto-row > .icon-btn { flex: none; margin-left: auto; }
