@@ -2671,3 +2671,7 @@ button.lane-head:hover { background: var(--hover); color: var(--ink); }
   .auto-flow-main { padding-left: 0; }
   .auto-flow-main::before, .auto-flow-main > .auto-step::before, #autoFlowSlot .auto-step::before { display: none; }
 }
+.auto-chip { border-radius: 10px; overflow-wrap: anywhere; min-width: 0; }
+.auto-item { min-width: 0; overflow: hidden; }
+.auto-item-head { flex-wrap: wrap; }
+.auto-item-tools { margin-left: auto; }
