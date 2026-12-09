@@ -514,6 +514,8 @@ function api_handle(string $action, array $input, array $user): void
                     'blocks' => $depMap($deps['blocks']),
                 ],
                 'all_tickets' => $allTickets,
+                'manual_rules' => array_values(array_map(static fn($r) => ['id' => (int)$r['id'], 'name' => (string)$r['name']],
+                    array_filter(automation_rules(current_project_id(), true), static fn($r) => $r['trigger']['type'] === 'manual'))),
             ]);
             break;
 
@@ -2418,6 +2420,14 @@ function api_handle(string $action, array $input, array $user): void
         case 'automation.save':
             api_require_project_admin($user);
             $projectId = current_project_id();
+            // Webhook-Schlüssel einer bestehenden Regel behalten
+            if ((int)($input['id'] ?? 0) > 0) {
+                foreach (automation_rules($projectId) as $existing) {
+                    if ((int)$existing['id'] === (int)$input['id']) {
+                        $input['old_token'] = (string)($existing['trigger']['token'] ?? '');
+                    }
+                }
+            }
             $clean = automation_validate($projectId, $input);
             $now = date('Y-m-d H:i:s');
             $ruleId = (int)($input['id'] ?? 0);
@@ -2440,6 +2450,35 @@ function api_handle(string $action, array $input, array $user): void
                 $ruleId = (int)db()->lastInsertId();
             }
             json_out(['ok' => true, 'id' => $ruleId]);
+            break;
+
+        case 'automation.run':
+            // Knopf-Regel an einer Karte: jedes Projektmitglied darf sie auslösen
+            $ticket = api_ticket(api_int($input, 'ticket_id'));
+            $rule = null;
+            foreach (automation_rules(current_project_id(), true) as $candidate) {
+                if ((int)$candidate['id'] === api_int($input, 'rule_id') && $candidate['trigger']['type'] === 'manual') {
+                    $rule = $candidate;
+                }
+            }
+            if (!$rule) {
+                throw new InvalidArgumentException('Diese Knopf-Regel gibt es nicht (mehr).');
+            }
+            $result = automation_run_direct($rule, [(int)$ticket['id']], (int)$user['id']);
+            json_out(['ok' => true, 'result' => $result[0] ?? '']);
+            break;
+
+        case 'automation.test':
+            api_require_project_admin($user);
+            $projectId = current_project_id();
+            $clean = automation_validate($projectId, $input);
+            $parsed = ticket_parse_key((string)($input['key'] ?? ''));
+            if ($parsed === null || (int)$parsed['project_id'] !== $projectId) {
+                throw new InvalidArgumentException('Bitte den Schlüssel einer Aufgabe aus diesem Projekt angeben, z. B. ' . project_code($projectId) . '-1.');
+            }
+            $rule = ['id' => 0, 'project_id' => $projectId, 'name' => $clean['name'], 'match_mode' => $clean['match'], 'trigger' => $clean['trigger'],
+                'conditions' => $clean['conditions'], 'actions' => $clean['actions'], 'created_by' => (int)$user['id']];
+            json_out(['ok' => true] + automation_test($rule, (int)$parsed['id'], (int)$user['id']));
             break;
 
         case 'automation.toggle':

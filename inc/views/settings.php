@@ -154,6 +154,10 @@ $projectCount = projects_total_count();
           'triggers' => automation_triggers(),
           'actions' => automation_actions(),
           'fields' => automation_condition_fields(),
+          'projects' => array_values(array_map(static fn($p) => ['id' => (int)$p['id'], 'name' => $p['name'] . ' (' . $p['short_code'] . ')'],
+              array_filter(projects_all(), static fn($p) => (int)$p['id'] !== $projectId))),
+          'hook_url' => notify_app_url() . '/hook.php',
+          'project_code' => (string)($project['short_code'] ?? ''),
           'buckets' => array_map(static fn($b) => ['id' => (int)$b['id'], 'name' => $b['name']], $autoBuckets->fetchAll()),
           'labels' => array_map(static fn($l) => ['id' => (int)$l['id'], 'name' => $l['name']], $autoLabels->fetchAll()),
           'users' => array_map(static fn($u) => ['id' => (int)$u['id'], 'name' => $u['display_name']], project_users($projectId)),
@@ -192,6 +196,13 @@ $projectCount = projects_total_count();
                 <select name="trigger_column" hidden></select>
                 <label class="auto-inline" data-days hidden><input type="number" name="trigger_days" min="0" max="60" value="1"> Tage vorher</label>
               </div>
+              <div class="auto-row" id="autoSchedule" hidden>
+                <select name="sched_every"><option value="hourly">stündlich</option><option value="daily">täglich</option><option value="weekly">wöchentlich</option></select>
+                <select name="sched_weekday"><option value="1">Montag</option><option value="2">Dienstag</option><option value="3">Mittwoch</option><option value="4">Donnerstag</option><option value="5">Freitag</option><option value="6">Samstag</option><option value="7">Sonntag</option></select>
+                <input type="time" name="sched_time" value="08:00">
+                <input name="sched_jql" maxlength="500" placeholder='für Aufgaben mit JQL, z. B. status != "Done" AND due < now()'>
+              </div>
+              <p class="hint auto-trigger-hint" id="autoTriggerHint"></p>
             </div>
             <div class="auto-step cond">
               <div class="auto-step-head"><span class="auto-ico">◆</span><span class="auto-step-title">und nur wenn <small>(optional)</small></span></div>
@@ -199,6 +210,14 @@ $projectCount = projects_total_count();
             </div>
             <div class="auto-flow-label main">dann</div>
             <div id="autoFlowSlot"></div>
+          </div>
+          <div class="auto-test">
+            <strong>Testlauf</strong>
+            <div class="auto-row">
+              <input id="autoTestKey" maxlength="20" placeholder="Aufgabe, z. B. <?= h((string)($project['short_code'] ?? 'ALLG')) ?>-1">
+              <button type="button" class="btn ghost small" id="autoTestBtn">Testen</button>
+            </div>
+            <div id="autoTestOut" class="auto-test-out"></div>
           </div>
           <p class="hint">Platzhalter in Texten: {key} {title} {column} {assignee} {actor} {due} · Wenn/Sonst: der erste passende Zweig läuft, sonst „Sonst“ · „Weiter nur wenn“ beendet die Regel, wenn die Bedingung nicht passt.</p>
         </div>

@@ -1074,6 +1074,11 @@
           '<div class="tk-more-wrap">' +
             '<button type="button" class="icon-btn" id="ticketMore" title="Weitere Aktionen" aria-haspopup="true" aria-expanded="false">' + ICON.dots + '</button>' +
             '<div class="tk-more-menu" id="ticketMoreMenu" hidden>' +
+              (!t.archived_at && (data.manual_rules || []).length
+                ? '<div class="tk-menu-label">Automatik ausführen</div>' + data.manual_rules.map(function (r) {
+                    return '<button type="button" data-run-rule="' + r.id + '">⚡ ' + esc(r.name) + '</button>';
+                  }).join('') + '<hr class="tk-menu-sep">'
+                : '') +
               '<a href="index.php?view=poker">Im Poker bewerten</a>' +
               (t.archived_at
                 ? '<button type="button" id="restoreTicket">' + ICON.archive + 'Aus dem Archiv holen</button>' +
@@ -1323,6 +1328,21 @@
           moreMenu.hidden = true;
           moreBtn.setAttribute('aria-expanded', 'false');
         }
+      });
+      $$('[data-run-rule]', moreMenu).forEach(function (btn) {
+        btn.addEventListener('click', async function () {
+          moreMenu.hidden = true;
+          btn.disabled = true;
+          try {
+            const res = await api('automation.run', { rule_id: Number(btn.dataset.runRule), ticket_id: currentTicketId });
+            toast('Automatik: ' + (res.result || 'fertig'));
+            dirtyTicket = true;
+            await reloadTicket(currentTicketId);
+          } catch (err) {
+            toast(err.message, 'error');
+            btn.disabled = false;
+          }
+        });
       });
     }
 
@@ -4302,7 +4322,9 @@
     const opt = function (value, label, selected) { return '<option value="' + esc(String(value)) + '"' + (String(selected) === String(value) ? ' selected' : '') + '>' + esc(label) + '</option>'; };
     const opts = function (arr, selected) { return arr.map(function (e) { return opt(e.id, e.name, selected); }).join(''); };
     const prioOpts = function (sel) { return Object.keys(D.priorities).map(function (k) { return opt(k, D.priorities[k], sel); }).join(''); };
-    const ICON = { trigger: '⚡', cond: '◆', action: '▶', if: '⑂' };
+    const ICON = { trigger: '⚡', cond: '◆', action: '▶', if: '⑂', related: '⇉' };
+    const RELATIONS = { children: 'jede Aufgabe im Epic', epic: 'das Epic der Aufgabe', siblings: 'die anderen Aufgaben im selben Epic', depends_on: 'jede Aufgabe, auf die sie wartet', blocks: 'jede Aufgabe, die auf sie wartet' };
+    const WEEKDAYS = ['', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
 
     // ---------- Beschreibung (Liste) ----------
     function condText(c) {
@@ -4316,6 +4338,8 @@
       if (c.field === 'due') v = { set: 'gesetzt', overdue: 'überschritten', today: 'heute' }[c.value];
       if (c.field === 'checklist') v = { none: 'leer', open: 'hat offene Punkte', complete: 'fertig' }[c.value];
       if (c.field === 'type') v = { task: 'Aufgabe', story: 'Story', epic: 'Epic' }[c.value];
+      if (c.field === 'children') v = { none: 'keine', all_done: 'alle erledigt', open: 'noch offene' }[c.value];
+      if (c.field === 'stale') v = c.value + ' Tage';
       return (D.fields[c.field] || c.field) + neg + ' „' + v + '“';
     }
     function condsText(conds, match) { return conds.map(condText).join(match === 'any' ? ' oder ' : ' und '); }
@@ -4334,6 +4358,9 @@
         case 'email': return 'E-Mail an ' + (a.who === 'address' ? a.to : ({ assignee: 'Bearbeiter', creator: 'Ersteller', watchers: 'Beobachter' }[a.who] || byId(D.users, a.who)));
         case 'archive': return 'archivieren';
         case 'condition': return 'weiter nur wenn ' + condsText(a.conditions, a.match);
+        case 'create': return 'neue Aufgabe „' + a.title + '“' + (a.project ? ' in ' + byId(D.projects, a.project) : '');
+        case 'webhook': return 'Webhook ' + a.url.replace(/^https:\/\//, '').slice(0, 40);
+        case 'related': return 'für ' + RELATIONS[a.relation] + ': ' + actionsText(a.actions);
         case 'if': return a.branches.map(function (b, i) { return (i ? 'sonst wenn ' : 'wenn ') + condsText(b.conditions, b.match) + ': ' + actionsText(b.actions); }).join(' · ') +
           (a.else && a.else.length ? ' · sonst: ' + actionsText(a.else) : '');
       }
@@ -4343,6 +4370,7 @@
     function triggerText(t) {
       if (t.type === 'moved' && t.column) return 'nach „' + byId(D.buckets, t.column) + '“ verschoben';
       if (t.type === 'due_soon') return 'Frist in ' + t.days + ' Tag' + (t.days === 1 ? '' : 'en');
+      if (t.type === 'schedule') return (t.every === 'hourly' ? 'stündlich' : t.every === 'weekly' ? 'jeden ' + WEEKDAYS[t.weekday] + ' ' + t.time : 'täglich ' + t.time) + ' für „' + t.jql + '“';
       return D.triggers[t.type] || t.type;
     }
 
@@ -4357,7 +4385,13 @@
           '<div class="auto-chips">' +
           '<span class="auto-chip trigger">' + ICON.trigger + ' ' + esc(triggerText(rule.trigger)) + '</span>' +
           (rule.conditions.length ? '<span class="auto-chip cond">' + ICON.cond + ' ' + esc(condsText(rule.conditions, rule.match)) + '</span>' : '') +
-          rule.actions.map(function (a) { return '<span class="auto-chip ' + (a.type === 'if' ? 'if' : a.type === 'condition' ? 'cond' : 'action') + '">' + (a.type === 'if' ? ICON.if : a.type === 'condition' ? ICON.cond : ICON.action) + ' ' + esc(actionText(a)) + '</span>'; }).join('') +
+          rule.actions.map(function (a) {
+            const k = a.type === 'if' || a.type === 'related' ? 'if' : a.type === 'condition' ? 'cond' : 'action';
+            return '<span class="auto-chip ' + k + '">' + (a.type === 'related' ? ICON.related : ICON[k === 'if' ? 'if' : k === 'cond' ? 'cond' : 'action']) + ' ' + esc(actionText(a)) + '</span>';
+          }).join('') +
+          (rule.trigger.type === 'incoming' && rule.trigger.token
+            ? '<details class="auto-hook"><summary>Webhook-Adresse anzeigen</summary><code>POST ' + esc(D.hook_url) + '?rule=' + rule.id + '</code><code>X-Hook-Token: ' + esc(rule.trigger.token) + '</code><code>{"keys": ["' + esc(D.project_code) + '-1"]}  oder  {"jql": "…"}</code></details>'
+            : '') +
           '</div>' +
           '<div class="auto-meta">' + (rule.run_count ? rule.run_count + '× ausgeführt' + (rule.last_run ? ' · zuletzt ' + esc(rule.last_run) : '') : 'noch nicht ausgeführt') +
           (rule.last_error ? ' · <span class="auto-err">Fehler: ' + esc(rule.last_error) + '</span>' : '') + '</div>';
@@ -4411,6 +4445,8 @@
         row.querySelector('[data-op]').hidden = f === 'title' || f === 'jql';
         if (f === 'title') { box.innerHTML = '<input data-val maxlength="80" placeholder="Text" value="' + esc(value || '') + '">'; return; }
         if (f === 'jql') { box.innerHTML = '<input data-val maxlength="500" placeholder="z. B. priority = high AND labels = Kunde" value="' + esc(value || '') + '">'; return; }
+        row.querySelector('[data-op]').hidden = f === 'title' || f === 'jql' || f === 'stale';
+        if (f === 'stale') { box.innerHTML = '<label class="auto-inline">mehr als <input type="number" data-val min="1" max="365" value="' + esc(value || '7') + '"> Tage</label>'; return; }
         let o = '';
         if (f === 'column') o = opts(D.buckets, value);
         if (f === 'label') o = opts(D.labels, value);
@@ -4420,6 +4456,7 @@
         if (f === 'type') o = opt('task', 'Aufgabe', value) + opt('story', 'Story', value) + opt('epic', 'Epic', value);
         if (f === 'due') o = opt('set', 'gesetzt', value) + opt('overdue', 'überschritten', value) + opt('today', 'heute', value);
         if (f === 'checklist') o = opt('open', 'hat offene Punkte', value) + opt('complete', 'fertig', value) + opt('none', 'leer', value);
+        if (f === 'children') o = opt('all_done', 'alle erledigt', value) + opt('open', 'noch offene', value) + opt('none', 'keine', value);
         box.innerHTML = '<select data-val>' + o + '</select>';
       };
       fill(c.value);
@@ -4427,7 +4464,7 @@
       row.querySelector('.auto-x').addEventListener('click', function () { row.remove(); if (onRemove) onRemove(); });
       row.getValue = function () {
         const f = row.querySelector('[data-f]').value;
-        return { field: f, op: (f === 'title' || f === 'jql') ? 'is' : row.querySelector('[data-op]').value, value: row.querySelector('[data-val]').value };
+        return { field: f, op: (f === 'title' || f === 'jql' || f === 'stale') ? 'is' : row.querySelector('[data-op]').value, value: row.querySelector('[data-val]').value };
       };
       return row;
     }
@@ -4449,7 +4486,7 @@
     function actionCard(a) {
       a = a || { type: 'move' };
       const sel = el('select', 'auto-type');
-      sel.innerHTML = Object.keys(D.actions).filter(function (k) { return k !== 'if' && k !== 'condition'; }).map(function (k) { return opt(k, D.actions[k], a.type); }).join('');
+      sel.innerHTML = Object.keys(D.actions).filter(function (k) { return k !== 'if' && k !== 'condition' && k !== 'related'; }).map(function (k) { return opt(k, D.actions[k], a.type); }).join('');
       const body = el('div', 'auto-step-body');
       const card = stepCard('action', sel, body);
       const fill = function (a) {
@@ -4471,8 +4508,24 @@
           '<input data-to type="text" maxlength="400" placeholder="name@beispiel.de, …" value="' + esc(a.to || '') + '"' + (a.who === 'address' ? '' : ' hidden') + '>' +
           '<input data-subject maxlength="200" placeholder="Betreff (leer: [{key}] {title})" value="' + esc(a.subject || '') + '">' +
           '<textarea data-text rows="3" maxlength="5000" placeholder="Text (leer: Kurzinfo zur Aufgabe). Link zur Aufgabe wird angehängt.">' + esc(a.text || '') + '</textarea>';
+        if (t === 'create') h = '<input data-title maxlength="200" placeholder="Titel, z. B. Rechnung für {key} schreiben" value="' + esc(a.title || '') + '">' +
+          '<select data-project>' + opt(0, 'in diesem Projekt', a.project || 0) + opts(D.projects, a.project) + '</select>' +
+          '<select data-col>' + opt(0, 'erste Spalte', a.column || 0) + opts(D.buckets, a.column) + '</select>' +
+          '<select data-who>' + opt('none', 'ohne Bearbeiter', a.who) + opt('actor', 'Bearbeiter: Auslösende', a.who) + opt('assignee', 'Bearbeiter: wie diese Aufgabe', a.who) +
+            opt('creator', 'Bearbeiter: Ersteller', a.who) + opts(D.users.map(function (u) { return { id: u.id, name: 'Bearbeiter: ' + u.name }; }), a.who) + '</select>' +
+          '<select data-link>' + opt('none', 'nicht verknüpfen', a.link) + opt('depends_on', 'diese Aufgabe wartet auf die neue', a.link) +
+            opt('blocks', 'die neue wartet auf diese', a.link) + opt('child', 'als Aufgabe ins Epic (wenn Epic)', a.link) + '</select>' +
+          '<textarea data-text rows="2" maxlength="5000" placeholder="Beschreibung (optional, Platzhalter möglich)">' + esc(a.text || '') + '</textarea>';
+        if (t === 'webhook') h = '<input data-url type="url" maxlength="500" placeholder="https://…" value="' + esc(a.url || '') + '">' +
+          '<span class="hint">POST mit JSON: Regel, Ereignis, Auslösende und die Aufgabe (Schlüssel, Titel, Spalte, Priorität, Bearbeiter, Frist, Link). Nur https, keine internen Adressen.</span>';
         body.innerHTML = h;
         body.hidden = h === '';
+        if (t === 'create') {
+          const projSel = body.querySelector('[data-project]');
+          const syncCol = function () { body.querySelector('[data-col]').hidden = projSel.value !== '0'; };
+          projSel.addEventListener('change', syncCol);
+          syncCol();
+        }
         if (t === 'email') {
           const whoSel = body.querySelector('[data-who]');
           whoSel.addEventListener('change', function () { body.querySelector('[data-to]').hidden = whoSel.value !== 'address'; });
@@ -4484,7 +4537,8 @@
       card.getValue = function () {
         return { type: sel.value, column: Number(v('[data-col]') || 0), who: v('[data-who]'), value: v('[data-prio]'), label: Number(v('[data-label]') || 0),
           days: v('[data-days]'), text: v('[data-text]'), items: v('[data-items]'), user: Number(v('[data-user]') || 0),
-          to: v('[data-to]'), subject: v('[data-subject]') };
+          to: v('[data-to]'), subject: v('[data-subject]'), title: v('[data-title]'), project: Number(v('[data-project]') || 0),
+          link: v('[data-link]'), url: v('[data-url]') };
       };
       return card;
     }
@@ -4545,6 +4599,17 @@
       return card;
     }
 
+    function relatedCard(a, depth) {
+      a = a || { relation: 'children', actions: [] };
+      const sel = el('select', 'auto-type');
+      sel.innerHTML = Object.keys(RELATIONS).map(function (k) { return opt(k, 'Für ' + RELATIONS[k], a.relation); }).join('');
+      const flow = flowEditor(a.actions && a.actions.length ? a.actions : [{ type: 'move' }], depth + 1, 'dann jeweils');
+      const card = stepCard('related', sel, flow);
+      card.classList.add('if');
+      card.getValue = function () { return { type: 'related', relation: sel.value, actions: flow.getValue() }; };
+      return card;
+    }
+
     function flowEditor(actions, depth, label) {
       const box = el('div', 'auto-flow' + (depth ? ' nested' : ''));
       const steps = el('div', 'auto-steps');
@@ -4552,11 +4617,12 @@
       const mk = function (text, fn) { const b = el('button', 'btn ghost small', text); b.type = 'button'; b.addEventListener('click', fn); add.appendChild(b); };
       mk('+ Aktion', function () { steps.appendChild(actionCard()); });
       if (depth < 2) mk('+ Wenn / Sonst', function () { steps.appendChild(ifCard(null, depth)); });
+      if (depth < 2) mk('+ Verbundene Aufgaben', function () { steps.appendChild(relatedCard(null, depth)); });
       mk('+ Weiter nur wenn', function () { steps.appendChild(conditionCard()); });
       if (label) box.appendChild(el('div', 'auto-flow-label', label));
       box.append(steps, add);
       (actions || []).forEach(function (a) {
-        steps.appendChild(a.type === 'if' ? ifCard(a, depth) : a.type === 'condition' ? conditionCard(a) : actionCard(a));
+        steps.appendChild(a.type === 'if' ? ifCard(a, depth) : a.type === 'related' ? relatedCard(a, depth) : a.type === 'condition' ? conditionCard(a) : actionCard(a));
       });
       box.getValue = function () { return Array.prototype.map.call(steps.children, function (s) { return s.getValue(); }); };
       return box;
@@ -4566,10 +4632,21 @@
     const trig = form.elements.trigger;
     const trigCol = form.elements.trigger_column;
     trig.innerHTML = Object.keys(D.triggers).map(function (k) { return opt(k, D.triggers[k], ''); }).join('');
+    const sched = $('#autoSchedule');
     function syncTrigger() {
       trigCol.hidden = trig.value !== 'moved';
       form.querySelector('[data-days]').hidden = trig.value !== 'due_soon';
+      sched.hidden = trig.value !== 'schedule';
+      form.elements.sched_weekday.hidden = form.elements.sched_every.value !== 'weekly';
+      form.elements.sched_time.hidden = form.elements.sched_every.value === 'hourly';
+      $('#autoTriggerHint').textContent = {
+        manual: 'Die Regel erscheint im ⋯-Menü jeder Aufgabe unter „Automatik ausführen“. Jedes Projektmitglied kann sie starten.',
+        incoming: 'Nach dem Speichern steht hier in der Liste die Adresse mit Schlüssel. Ein anderes System ruft sie mit Aufgaben-Schlüsseln oder JQL auf.',
+        schedule: 'Läuft zur eingestellten Zeit für alle Aufgaben, die zur JQL passen (höchstens 200). Zuverlässig auch nachts nur mit Cronjob (cron.php).',
+        due_soon: 'Prüft täglich; je Aufgabe einmal am Tag.', overdue: 'Prüft täglich; je Aufgabe einmal am Tag.'
+      }[trig.value] || '';
     }
+    form.elements.sched_every.addEventListener('change', syncTrigger);
     trig.addEventListener('change', syncTrigger);
     let topConds = null;
     let topFlow = null;
@@ -4581,6 +4658,12 @@
       trig.value = rule ? rule.trigger.type : 'moved';
       trigCol.innerHTML = opt('', 'in irgendeine Spalte', '') + opts(D.buckets, rule && rule.trigger.column ? rule.trigger.column : '');
       form.elements.trigger_days.value = rule && rule.trigger.days != null ? rule.trigger.days : 1;
+      const tr = rule ? rule.trigger : {};
+      form.elements.sched_every.value = tr.every || 'daily';
+      form.elements.sched_time.value = tr.time || '08:00';
+      form.elements.sched_weekday.value = String(tr.weekday || 1);
+      form.elements.sched_jql.value = tr.jql || '';
+      $('#autoTestOut').innerHTML = '';
       syncTrigger();
       const condSlot = $('#autoCondSlot');
       condSlot.innerHTML = '';
@@ -4594,14 +4677,33 @@
     }
     $('#autoNew').addEventListener('click', function () { openEditor(null); });
 
-    form.addEventListener('submit', async function (event) {
-      event.preventDefault();
+    function collect() {
       const c = topConds.getValue();
-      const payload = {
-        id: editId, name: form.elements.name.value, match: c.match, conditions: c.conditions,
-        trigger: { type: trig.value, column: trig.value === 'moved' ? Number(trigCol.value || 0) : 0, days: Number(form.elements.trigger_days.value || 0) },
+      return {
+        id: editId, name: form.elements.name.value || 'Test', match: c.match, conditions: c.conditions,
+        trigger: { type: trig.value, column: trig.value === 'moved' ? Number(trigCol.value || 0) : 0, days: Number(form.elements.trigger_days.value || 0),
+          every: form.elements.sched_every.value, time: form.elements.sched_time.value, weekday: Number(form.elements.sched_weekday.value), jql: form.elements.sched_jql.value },
         actions: topFlow.getValue()
       };
+    }
+    $('#autoTestBtn').addEventListener('click', async function () {
+      const out = $('#autoTestOut');
+      const payload = collect();
+      payload.key = $('#autoTestKey').value.trim();
+      out.innerHTML = '<span class="muted">Teste …</span>';
+      try {
+        const res = await api('automation.test', payload);
+        out.innerHTML = '<ul>' + res.steps.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ul>' +
+          '<p class="hint">Nur eine Vorschau – nichts wurde geändert oder verschickt.</p>';
+      } catch (err) {
+        out.innerHTML = '<p class="auto-err">' + esc(err.message) + '</p>';
+      }
+    });
+
+    form.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      const payload = collect();
+      payload.name = form.elements.name.value;
       const submit = form.querySelector('button[type=submit]');
       submit.disabled = true;
       try {

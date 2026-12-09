@@ -2677,3 +2677,17 @@ button.lane-head:hover { background: var(--hover); color: var(--ink); }
 .auto-item-tools { margin-left: auto; }
 .auto-step-body [hidden] { display: none !important; }
 .auto-step-body [data-subject] { flex-basis: 100%; }
+
+/* Automatiken – Erweiterungen */
+.auto-step.related { --c: var(--auto-if); }
+.auto-trigger-hint:empty { display: none; }
+.auto-hook { margin-top: 2px; font-size: var(--fs-sm, .9em); }
+.auto-hook summary { cursor: pointer; color: var(--muted, #9aa1ad); }
+.auto-hook code { display: block; margin-top: 4px; padding: 4px 8px; border-radius: 6px; background: rgba(127,127,127,.12); word-break: break-all; user-select: all; }
+.auto-test { border: 1px dashed var(--border); border-radius: 12px; padding: 10px 12px; display: grid; gap: 8px; }
+.auto-test-out ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; }
+.auto-test-out:empty { display: none; }
+.auto-step-body .hint { flex-basis: 100%; }
+.auto-step-body > [data-title] { flex-basis: 100%; }
+.tk-menu-label { padding: 6px 12px 2px; font-size: var(--fs-sm, .85em); color: var(--muted, #9aa1ad); text-transform: uppercase; letter-spacing: .05em; }
+.tk-menu-sep { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }

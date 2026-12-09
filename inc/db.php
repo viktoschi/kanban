@@ -435,6 +435,9 @@ SQL);
         last_scheduled TEXT
     )');
     ensure_column($pdo, 'automation_rules', 'match_mode', "TEXT NOT NULL DEFAULT 'all'");
+    ensure_column($pdo, 'automation_rules', 'last_slot', 'TEXT');
+    ensure_column($pdo, 'automation_rules', 'hook_window', 'INTEGER NOT NULL DEFAULT 0');
+    ensure_column($pdo, 'automation_rules', 'hook_count', 'INTEGER NOT NULL DEFAULT 0');
     $pdo->exec('CREATE TABLE IF NOT EXISTS automation_log (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         rule_id INTEGER NOT NULL REFERENCES automation_rules(id) ON DELETE CASCADE,

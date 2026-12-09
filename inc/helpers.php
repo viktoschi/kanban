@@ -1283,7 +1283,7 @@ function ticket_events_list(int $ticketId, int $limit = 120): array
 
 function notification_add(int $userId, ?int $ticketId, ?int $actorId, string $kind, string $text): void
 {
-    if ($userId <= 0) {
+    if ($userId <= 0 || !empty($GLOBALS['KANBAN_AUTOMATION_DRY'])) {
         return;
     }
     $text = trim(preg_replace('/\s+/u', ' ', $text) ?? '');

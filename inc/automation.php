@@ -25,6 +25,9 @@ function automation_triggers(): array
         'checklist_complete' => 'Checkliste ganz abgehakt',
         'due_soon' => 'Frist in N Tagen (täglich)',
         'overdue' => 'Frist überschritten (täglich)',
+        'schedule' => 'Zeitplan mit JQL',
+        'manual' => 'Knopf an der Karte',
+        'incoming' => 'Webhook von außen',
     ];
 }
 
@@ -43,6 +46,9 @@ function automation_actions(): array
         'email' => 'E-Mail senden',
         'watch' => 'Beobachter hinzufügen',
         'archive' => 'Archivieren',
+        'create' => 'Aufgabe anlegen',
+        'webhook' => 'Webhook aufrufen',
+        'related' => 'Für verbundene Aufgaben …',
         'if' => 'Wenn / Sonst-Block',
         'condition' => 'Weiter nur wenn …',
     ];
@@ -61,6 +67,8 @@ function automation_condition_fields(): array
         'checklist' => 'Checkliste',
         'actor' => 'Ausgelöst von',
         'jql' => 'passt zu JQL',
+        'children' => 'Aufgaben im Epic',
+        'stale' => 'unverändert seit (Tagen)',
     ];
 }
 
@@ -132,7 +140,7 @@ function automation_flush(): void
 function automation_run_scheduled(int $projectId): void
 {
     $pdo = db();
-    $rules = array_filter(automation_rules($projectId, true), static fn($r) => in_array($r['trigger']['type'], ['due_soon', 'overdue'], true));
+    $rules = array_filter(automation_rules($projectId, true), static fn($r) => in_array($r['trigger']['type'], ['due_soon', 'overdue', 'schedule'], true));
     if (!$rules) {
         return;
     }
@@ -147,6 +155,10 @@ function automation_run_scheduled(int $projectId): void
     try {
         foreach ($rules as $rule) {
             $type = $rule['trigger']['type'];
+            if ($type === 'schedule') {
+                automation_run_schedule_rule($rule);
+                continue;
+            }
             if ($type === 'due_soon') {
                 $days = max(0, min(60, (int)($rule['trigger']['days'] ?? 1)));
                 $st = $pdo->prepare('SELECT t.id FROM tickets t JOIN buckets b ON b.id = t.bucket_id WHERE t.project_id = ? AND t.archived_at IS NULL AND b.is_done = 0 AND t.due_date = ?');
@@ -170,6 +182,106 @@ function automation_run_scheduled(int $projectId): void
     }
 }
 
+/** Zeitfenster eines Zeitplans, z. B. „2026-12-09 14“ (stündlich), „2026-12-09“ (täglich), „2026-W50“ (wöchentlich); null = noch nicht fällig. */
+function automation_schedule_slot(array $trigger, ?int $now = null): ?string
+{
+    $now ??= time();
+    $every = (string)($trigger['every'] ?? 'daily');
+    if ($every === 'hourly') {
+        return date('Y-m-d H', $now);
+    }
+    [$h, $m] = array_map('intval', explode(':', (string)($trigger['time'] ?? '08:00')) + [0, 0]);
+    if ((int)date('G', $now) * 60 + (int)date('i', $now) < $h * 60 + $m) {
+        return null;
+    }
+    if ($every === 'weekly') {
+        if ((int)date('N', $now) < (int)($trigger['weekday'] ?? 1)) {
+            return null;
+        }
+        return date('o-\WW', $now);
+    }
+    return date('Y-m-d', $now);
+}
+
+function automation_run_schedule_rule(array $rule): void
+{
+    $slot = automation_schedule_slot($rule['trigger']);
+    if ($slot === null || ($rule['last_slot'] ?? '') === $slot) {
+        return;
+    }
+    $pdo = db();
+    $st = $pdo->prepare('UPDATE automation_rules SET last_slot = ? WHERE id = ? AND (last_slot IS NULL OR last_slot <> ?)');
+    $st->execute([$slot, (int)$rule['id'], $slot]);
+    if ($st->rowCount() === 0) {
+        return; // ein anderer Aufruf war schneller
+    }
+    $jql = trim((string)($rule['trigger']['jql'] ?? ''));
+    $ids = automation_jql_ids($jql, (int)$rule['project_id'], $rule['created_by'] !== null ? (int)$rule['created_by'] : null);
+    foreach (array_slice($ids, 0, 200) as $ticketId) {
+        automation_try($rule, $ticketId, null);
+    }
+}
+
+/** Alle Projekte (für cron.php). */
+function automation_run_all_scheduled(): int
+{
+    $ids = array_map('intval', db()->query('SELECT DISTINCT project_id FROM automation_rules WHERE enabled = 1')->fetchAll(PDO::FETCH_COLUMN));
+    foreach ($ids as $projectId) {
+        db()->prepare('UPDATE automation_rules SET last_scheduled = NULL WHERE project_id = ?')->execute([$projectId]);
+        automation_run_scheduled($projectId);
+    }
+    return count($ids);
+}
+
+/** Knopf-Regel oder Webhook: eine Regel gezielt für Karten ausführen. */
+function automation_run_direct(array $rule, array $ticketIds, ?int $actorId): array
+{
+    $results = [];
+    $GLOBALS['KANBAN_AUTOMATION_RUNNING'] = true;
+    try {
+        foreach (array_slice($ticketIds, 0, 100) as $ticketId) {
+            $results[] = automation_try($rule, (int)$ticketId, $actorId);
+        }
+    } finally {
+        $GLOBALS['KANBAN_AUTOMATION_RUNNING'] = false;
+    }
+    return $results;
+}
+
+/** Testlauf: zeigt, was die Regel mit dieser Karte täte – ändert nichts, sendet nichts. */
+function automation_test(array $rule, int $ticketId, ?int $actorId): array
+{
+    $pdo = db();
+    $ticket = automation_ticket($ticketId);
+    if (!$ticket) {
+        throw new InvalidArgumentException('Aufgabe nicht gefunden.');
+    }
+    if (!automation_conditions_met($rule['conditions'], $ticket, $actorId, (string)($rule['match_mode'] ?? 'all'))) {
+        return ['ran' => false, 'steps' => ['Die Bedingungen der Regel passen nicht – sie würde nichts tun.']];
+    }
+    $done = [];
+    $GLOBALS['KANBAN_AUTOMATION_RUNNING'] = true;
+    $GLOBALS['KANBAN_AUTOMATION_DRY'] = true;
+    $GLOBALS['KANBAN_AUTOMATION_MAILS'] = [];
+    $GLOBALS['KANBAN_AUTOMATION_HOOKS'] = [];
+    $pdo->beginTransaction();
+    try {
+        $finished = automation_run_actions($rule['actions'], $ticketId, $ticket, $actorId, $rule, $done);
+        if (!$finished) {
+            $done[] = '(Regel endet hier)';
+        }
+    } catch (Throwable $e) {
+        $done[] = 'Fehler: ' . ($e instanceof InvalidArgumentException ? $e->getMessage() : 'interner Fehler');
+    } finally {
+        $pdo->rollBack();
+        $GLOBALS['KANBAN_AUTOMATION_RUNNING'] = false;
+        $GLOBALS['KANBAN_AUTOMATION_DRY'] = false;
+        $GLOBALS['KANBAN_AUTOMATION_MAILS'] = [];
+        $GLOBALS['KANBAN_AUTOMATION_HOOKS'] = [];
+    }
+    return ['ran' => true, 'steps' => $done ?: ['keine Änderung nötig']];
+}
+
 /** Regeln eines Projekts, JSON entpackt. */
 function automation_rules(int $projectId, bool $onlyEnabled = false): array
 {
@@ -190,32 +302,33 @@ function automation_rules(int $projectId, bool $onlyEnabled = false): array
     return $cache[$cacheKey] = $out;
 }
 
-function automation_try(array $rule, int $ticketId, ?int $actorId): void
+function automation_try(array $rule, int $ticketId, ?int $actorId): string
 {
     $pdo = db();
     $ticket = automation_ticket($ticketId);
     if (!$ticket) {
-        return;
+        return 'Aufgabe nicht gefunden';
     }
     // Auslöser mit Ziel: „in Spalte X verschoben“
     if ($rule['trigger']['type'] === 'moved' && !empty($rule['trigger']['column'])
         && (int)$rule['trigger']['column'] !== (int)$ticket['bucket_id']) {
-        return;
+        return 'andere Spalte';
     }
     if ($rule['trigger']['type'] === 'checklist_complete') {
         $st = $pdo->prepare('SELECT COUNT(*), COALESCE(SUM(done), 0) FROM checklist_items WHERE ticket_id = ?');
         $st->execute([$ticketId]);
         [$total, $done] = array_map('intval', $st->fetch(PDO::FETCH_NUM));
         if ($total === 0 || $done < $total) {
-            return;
+            return 'Checkliste nicht fertig';
         }
     }
     if (!automation_conditions_met($rule['conditions'], $ticket, $actorId, (string)($rule['match_mode'] ?? 'all'))) {
-        return;
+        return 'Bedingungen passen nicht';
     }
     $done = [];
     $error = null;
     $GLOBALS['KANBAN_AUTOMATION_MAILS'] = [];
+    $GLOBALS['KANBAN_AUTOMATION_HOOKS'] = [];
     $pdo->beginTransaction();
     try {
         automation_run_actions($rule['actions'], $ticketId, $ticket, $actorId, $rule, $done);
@@ -225,6 +338,13 @@ function automation_try(array $rule, int $ticketId, ?int $actorId): void
         $error = $e instanceof InvalidArgumentException ? $e->getMessage() : 'interner Fehler';
         $done = [];
         $GLOBALS['KANBAN_AUTOMATION_MAILS'] = [];
+        $GLOBALS['KANBAN_AUTOMATION_HOOKS'] = [];
+    }
+    $hooks = $GLOBALS['KANBAN_AUTOMATION_HOOKS'] ?? [];
+    $GLOBALS['KANBAN_AUTOMATION_HOOKS'] = [];
+    foreach ($hooks as $hook) {
+        $code = automation_webhook_send($hook['url'], $hook['payload']);
+        $done[] = 'Webhook ' . ($code >= 200 && $code < 300 ? 'ok (' . $code . ')' : 'fehlgeschlagen' . ($code ? ' (' . $code . ')' : ''));
     }
     // E-Mails erst nach erfolgreicher Regel (SMTP ist langsam und lässt sich nicht zurücknehmen)
     $mails = $GLOBALS['KANBAN_AUTOMATION_MAILS'] ?? [];
@@ -253,6 +373,7 @@ function automation_try(array $rule, int $ticketId, ?int $actorId): void
     if ($error === null && $done) {
         ticket_event_log($ticketId, null, 'automation', null, (string)$rule['name'], implode('; ', $done));
     }
+    return $error !== null ? 'Fehler: ' . $error : ($done ? implode('; ', $done) : 'keine Änderung nötig');
 }
 
 /**
@@ -266,17 +387,41 @@ function automation_run_actions(array $actions, int $ticketId, array &$ticket, ?
         $type = (string)($action['type'] ?? '');
         if ($type === 'condition') {
             if (!automation_conditions_met($action['conditions'] ?? [], $ticket, $actorId, (string)($action['match'] ?? 'all'))) {
+                if (!empty($GLOBALS['KANBAN_AUTOMATION_DRY'])) {
+                    $done[] = '„Weiter nur wenn“ passt nicht';
+                }
                 return false;
             }
             continue;
         }
+        if ($type === 'related') {
+            $label = automation_ticket_key($ticket);
+            foreach (automation_related_ids($ticket, (string)($action['relation'] ?? 'children')) as $relId) {
+                $rel = automation_ticket($relId);
+                if (!$rel || $rel['archived_at'] !== null) {
+                    continue;
+                }
+                $sub = [];
+                automation_run_actions($action['actions'] ?? [], $relId, $rel, $actorId, $rule, $sub);
+                foreach ($sub as $text) {
+                    $done[] = automation_ticket_key($rel) . ': ' . $text;
+                }
+            }
+            $ticket = automation_ticket($ticketId) ?? $ticket;
+            continue;
+        }
         if ($type === 'if') {
             $branchActions = $action['else'] ?? [];
-            foreach ($action['branches'] ?? [] as $branch) {
+            $branchName = 'Sonst';
+            foreach ($action['branches'] ?? [] as $i => $branch) {
                 if (automation_conditions_met($branch['conditions'] ?? [], $ticket, $actorId, (string)($branch['match'] ?? 'all'))) {
                     $branchActions = $branch['actions'] ?? [];
+                    $branchName = $i === 0 ? 'Wenn' : 'Sonst wenn ' . $i;
                     break;
                 }
+            }
+            if (!empty($GLOBALS['KANBAN_AUTOMATION_DRY'])) {
+                $done[] = '→ Zweig „' . $branchName . '“';
             }
             if (!automation_run_actions($branchActions, $ticketId, $ticket, $actorId, $rule, $done)) {
                 return false;
@@ -293,6 +438,40 @@ function automation_run_actions(array $actions, int $ticketId, array &$ticket, ?
         }
     }
     return true;
+}
+
+function automation_ticket_key(array $t): string
+{
+    return ($t['short_code'] ?? '') !== '' ? $t['short_code'] . '-' . $t['ticket_number'] : '#' . $t['id'];
+}
+
+/** IDs verbundener Aufgaben (ohne archivierte), höchstens 50. */
+function automation_related_ids(array $t, string $relation): array
+{
+    $id = (int)$t['id'];
+    $sql = match ($relation) {
+        'children' => 'SELECT id FROM tickets WHERE epic_id = ? AND archived_at IS NULL',
+        'epic' => 'SELECT epic_id FROM tickets WHERE id = ? AND epic_id IS NOT NULL',
+        'siblings' => 'SELECT s.id FROM tickets s JOIN tickets me ON me.epic_id = s.epic_id WHERE me.id = ? AND s.id <> me.id AND s.archived_at IS NULL',
+        'depends_on' => 'SELECT depends_on_id FROM ticket_dependencies WHERE ticket_id = ?',
+        'blocks' => 'SELECT ticket_id FROM ticket_dependencies WHERE depends_on_id = ?',
+        default => null,
+    };
+    if ($sql === null) {
+        return [];
+    }
+    $st = db()->prepare($sql . ' LIMIT 50');
+    $st->execute([$id]);
+    $ids = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+    // nur Projekte, die die Regel sehen darf: gleiches Projekt
+    $out = [];
+    foreach ($ids as $rid) {
+        $r = automation_ticket($rid);
+        if ($r && (int)$r['project_id'] === (int)$t['project_id']) {
+            $out[] = $rid;
+        }
+    }
+    return $out;
 }
 
 function automation_ticket(int $id): ?array
@@ -329,6 +508,8 @@ function automation_conditions_met(array $conditions, array $ticket, ?int $actor
             'checklist' => automation_checklist_state((int)$ticket['id']) === $value,
             'actor' => $value === 'automation' ? $actorId === null : (string)($actorId ?? '') === $value,
             'jql' => automation_jql_matches($value, $ticket, $actorId),
+            'children' => automation_children_state((int)$ticket['id']) === $value,
+            'stale' => (string)$ticket['updated_at'] < date('Y-m-d H:i:s', time() - max(1, (int)$value) * 86400),
             'column' => (string)$ticket['bucket_id'] === $value,
             'priority' => (string)$ticket['priority'] === $value,
             'assignee' => $value === 'none' ? $ticket['assignee_id'] === null : (string)($ticket['assignee_id'] ?? '') === $value,
@@ -346,6 +527,34 @@ function automation_conditions_met(array $conditions, array $ticket, ?int $actor
         }
     }
     return !$any;
+}
+
+/** Aufgaben eines Epics: 'none', 'all_done' oder 'open'. */
+function automation_children_state(int $ticketId): string
+{
+    $st = db()->prepare('SELECT COUNT(*), COALESCE(SUM(b.is_done), 0) FROM tickets t JOIN buckets b ON b.id = t.bucket_id WHERE t.epic_id = ? AND t.archived_at IS NULL');
+    $st->execute([$ticketId]);
+    [$total, $done] = array_map('intval', $st->fetch(PDO::FETCH_NUM));
+    return $total === 0 ? 'none' : ($done >= $total ? 'all_done' : 'open');
+}
+
+/** Treffer einer JQL in einem Projekt (für Zeitpläne und Webhooks). */
+function automation_jql_ids(string $jql, int $projectId, ?int $userId): array
+{
+    if (!function_exists('jql_parse')) {
+        require_once __DIR__ . '/jql.php';
+    }
+    $previous = $GLOBALS['KANBAN_PROJECT'] ?? null;
+    $GLOBALS['KANBAN_PROJECT'] = $projectId;
+    try {
+        return jql_matching_ids($jql, (int)($userId ?? 0));
+    } finally {
+        if ($previous === null) {
+            unset($GLOBALS['KANBAN_PROJECT']);
+        } else {
+            $GLOBALS['KANBAN_PROJECT'] = $previous;
+        }
+    }
 }
 
 /** 'none' (keine Punkte), 'complete' (alle abgehakt) oder 'open' (offene Punkte). */
@@ -596,6 +805,87 @@ function automation_apply(array $a, array $t, ?int $actorId, array $rule): ?stri
             }
             return 'E-Mail an ' . count($addresses);
 
+        case 'create':
+            $targetProject = (int)($a['project'] ?? 0) ?: $projectId;
+            $st = $pdo->prepare('SELECT id, name FROM buckets WHERE project_id = ? ORDER BY position, id');
+            $st->execute([$targetProject]);
+            $buckets = $st->fetchAll();
+            if (!$buckets) {
+                throw new InvalidArgumentException('Zielprojekt hat keine Spalten.');
+            }
+            $bucketId = (int)$buckets[0]['id'];
+            foreach ($buckets as $b) {
+                if ((int)$b['id'] === (int)($a['column'] ?? 0)) {
+                    $bucketId = (int)$b['id'];
+                }
+            }
+            $title = trim(automation_text((string)($a['title'] ?? ''), $t, $actorId));
+            if ($title === '') {
+                throw new InvalidArgumentException('Titel für die neue Aufgabe fehlt.');
+            }
+            $who = (string)($a['who'] ?? 'none');
+            $assignee = match ($who) {
+                'none' => null,
+                'actor' => $actorId,
+                'assignee' => $t['assignee_id'] !== null ? (int)$t['assignee_id'] : null,
+                'creator' => $t['created_by'] !== null ? (int)$t['created_by'] : null,
+                default => (int)$who,
+            };
+            if ($assignee !== null && !in_array($assignee, array_map(static fn($u) => (int)$u['id'], project_users($targetProject)), true)) {
+                $assignee = null;
+            }
+            $pdo->prepare('UPDATE projects SET ticket_counter = ticket_counter + 1 WHERE id = ?')->execute([$targetProject]);
+            $st = $pdo->prepare('SELECT ticket_counter, short_code FROM projects WHERE id = ?');
+            $st->execute([$targetProject]);
+            $proj = $st->fetch();
+            $st = $pdo->prepare('SELECT COALESCE(MAX(position), 0) + 10 FROM tickets WHERE bucket_id = ?');
+            $st->execute([$bucketId]);
+            $position = (int)$st->fetchColumn();
+            $link = (string)($a['link'] ?? 'none');
+            $epicId = $link === 'child' && (int)$t['is_epic'] === 1 && $targetProject === $projectId ? $id : null;
+            $creator = $actorId ?? ($rule['created_by'] !== null ? (int)$rule['created_by'] : null);
+            $pdo->prepare("INSERT INTO tickets (project_id, ticket_number, bucket_id, title, description, summary, priority, assignee_id, due_date, start_date, created_by, position, is_epic, epic_id, issue_type, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, '', 'normal', ?, NULL, NULL, ?, ?, 0, ?, 'task', ?, ?)")
+                ->execute([$targetProject, (int)$proj['ticket_counter'], $bucketId, mb_substr($title, 0, 200), mb_substr(trim(automation_text((string)($a['text'] ?? ''), $t, $actorId)), 0, 10000), $assignee, $creator, $position, $epicId, $now, $now]);
+            $newId = (int)$pdo->lastInsertId();
+            ticket_event_log($newId, null, 'created');
+            ticket_event_log($newId, null, 'automation', null, (string)$rule['name'], 'angelegt von ' . automation_ticket_key($t));
+            if ($link === 'depends_on' || $link === 'blocks') {
+                [$waiting, $on] = $link === 'depends_on' ? [$id, $newId] : [$newId, $id];
+                $pdo->prepare('INSERT OR IGNORE INTO ticket_dependencies (ticket_id, depends_on_id, created_at) VALUES (?, ?, ?)')->execute([$waiting, $on, $now]);
+            }
+            if ($assignee !== null && empty($GLOBALS['KANBAN_AUTOMATION_DRY'])) {
+                add_watcher($newId, $assignee);
+                notification_add($assignee, $newId, null, 'assigned', 'Automatik „' . $rule['name'] . '“ hat dir „' . $title . '“ zugewiesen.');
+            }
+            $newKey = ($proj['short_code'] ?? '') !== '' ? $proj['short_code'] . '-' . $proj['ticket_counter'] : '#' . $newId;
+            return 'Aufgabe ' . $newKey . ' angelegt';
+
+        case 'webhook':
+            $url = (string)($a['url'] ?? '');
+            if (!automation_url_allowed($url)) {
+                throw new InvalidArgumentException('Webhook-Adresse ist nicht erlaubt.');
+            }
+            if (!function_exists('notify_app_url')) {
+                require_once __DIR__ . '/notify.php';
+            }
+            $GLOBALS['KANBAN_AUTOMATION_HOOKS'][] = ['url' => $url, 'payload' => [
+                'rule' => (string)$rule['name'],
+                'event' => (string)($rule['trigger']['type'] ?? ''),
+                'actor' => $actorId ? (string)(get_user_by_id($actorId)['display_name'] ?? '') : null,
+                'ticket' => [
+                    'key' => automation_ticket_key($t),
+                    'title' => (string)$t['title'],
+                    'column' => (string)$t['bucket_name'],
+                    'priority' => (string)$t['priority'],
+                    'assignee' => $t['assignee_name'],
+                    'due_date' => $t['due_date'] ?: null,
+                    'url' => ticket_url($id, $projectId, true),
+                ],
+                'sent_at' => date(DATE_ATOM),
+            ]];
+            return null;
+
         case 'watch':
             $target = (int)($a['user'] ?? 0);
             if (!in_array($target, array_map(static fn($u) => (int)$u['id'], project_users($projectId)), true)) {
@@ -645,6 +935,21 @@ function automation_validate(int $projectId, array $in): array
     if ($type === 'due_soon') {
         $trigger['days'] = max(0, min(60, (int)($tr['days'] ?? 1)));
     }
+    if ($type === 'schedule') {
+        $every = (string)($tr['every'] ?? 'daily');
+        $trigger['every'] = in_array($every, ['hourly', 'daily', 'weekly'], true) ? $every : 'daily';
+        $time = (string)($tr['time'] ?? '08:00');
+        $trigger['time'] = preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $time) ? $time : '08:00';
+        $trigger['weekday'] = max(1, min(7, (int)($tr['weekday'] ?? 1)));
+        $trigger['jql'] = trim((string)($tr['jql'] ?? ''));
+        if ($trigger['jql'] === '' || !automation_jql_valid($trigger['jql'], $projectId)) {
+            throw new InvalidArgumentException('Der Zeitplan braucht eine gültige JQL, z. B. status != "Done".');
+        }
+    }
+    if ($type === 'incoming') {
+        $old = (string)($in['old_token'] ?? '');
+        $trigger['token'] = preg_match('/^[a-f0-9]{40}$/', $old) ? $old : bin2hex(random_bytes(20));
+    }
 
     $conditions = automation_validate_conditions($in['conditions'] ?? [], $ctx);
     $actions = automation_validate_actions($in['actions'] ?? [], $ctx, 0);
@@ -671,6 +976,8 @@ function automation_validate_conditions(mixed $list, array $ctx): array
             'checklist' => in_array($value, ['none', 'open', 'complete'], true),
             'actor' => $value === 'automation' || in_array((int)$value, $ctx['users'], true),
             'jql' => automation_jql_valid($value, $ctx['project']),
+            'children' => in_array($value, ['none', 'all_done', 'open'], true),
+            'stale' => ctype_digit($value) && (int)$value >= 1 && (int)$value <= 365,
             default => false,
         };
         if (!$ok) {
@@ -729,6 +1036,42 @@ function automation_validate_actions(mixed $list, array &$ctx, int $depth): arra
                 }
                 $clean['branches'] = $branches;
                 $clean['else'] = automation_validate_actions($a['else'] ?? [], $ctx, $depth + 1);
+                break;
+            case 'related':
+                if ($depth >= 2) {
+                    throw new InvalidArgumentException('Blöcke höchstens zwei Ebenen tief.');
+                }
+                $rel = (string)($a['relation'] ?? '');
+                $ok = in_array($rel, ['children', 'epic', 'siblings', 'depends_on', 'blocks'], true);
+                $clean['relation'] = $rel;
+                $clean['actions'] = automation_validate_actions($a['actions'] ?? [], $ctx, $depth + 1);
+                $ok = $ok && (bool)$clean['actions'];
+                break;
+            case 'create':
+                $target = (int)($a['project'] ?? 0);
+                if ($target !== 0 && $target !== $ctx['project']) {
+                    if (!can_access_project(current_user(), $target)) {
+                        throw new InvalidArgumentException('Auf das Zielprojekt hast du keinen Zugriff.');
+                    }
+                    $clean['project'] = $target;
+                    $clean['column'] = 0;
+                } else {
+                    $clean['project'] = 0;
+                    $clean['column'] = in_array((int)($a['column'] ?? 0), $ctx['buckets'], true) ? (int)$a['column'] : 0;
+                }
+                $clean['title'] = mb_substr(trim((string)($a['title'] ?? '')), 0, 200);
+                $clean['text'] = mb_substr(trim((string)($a['text'] ?? '')), 0, 5000);
+                $who = (string)($a['who'] ?? 'none');
+                $clean['who'] = in_array($who, ['none', 'actor', 'assignee', 'creator'], true) || in_array((int)$who, $ctx['users'], true) ? $who : 'none';
+                $link = (string)($a['link'] ?? 'none');
+                $clean['link'] = in_array($link, ['none', 'depends_on', 'blocks', 'child'], true) ? $link : 'none';
+                $ok = $clean['title'] !== '';
+                break;
+            case 'webhook':
+                $clean['url'] = trim((string)($a['url'] ?? ''));
+                if (!automation_url_allowed($clean['url'])) {
+                    throw new InvalidArgumentException('Webhook: nur https-Adressen im öffentlichen Internet.');
+                }
                 break;
             case 'condition':
                 $clean['match'] = ($a['match'] ?? 'all') === 'any' ? 'any' : 'all';
@@ -806,3 +1149,74 @@ function automation_validate_actions(mixed $list, array &$ctx, int $depth): arra
     }
     return $out;
 }
+
+/**
+ * Webhook-Ziel prüfen (Schutz gegen Anfragen ins interne Netz): nur https, kein Benutzer:Passwort,
+ * Port 443, Name löst nur auf öffentliche Adressen auf.
+ */
+function automation_url_allowed(string $url, ?array &$ips = null): bool
+{
+    $ips = [];
+    if ($url === '' || strlen($url) > 500) {
+        return false;
+    }
+    $parts = parse_url($url);
+    if (!$parts || strtolower((string)($parts['scheme'] ?? '')) !== 'https' || isset($parts['user']) || isset($parts['pass'])) {
+        return false;
+    }
+    if (isset($parts['port']) && (int)$parts['port'] !== 443) {
+        return false;
+    }
+    $host = strtolower(trim((string)($parts['host'] ?? ''), '[]'));
+    if ($host === '' || $host === 'localhost' || str_ends_with($host, '.local') || str_ends_with($host, '.internal')) {
+        return false;
+    }
+    if (filter_var($host, FILTER_VALIDATE_IP)) {
+        $ips = [$host];
+    } else {
+        foreach (@dns_get_record($host, DNS_A | DNS_AAAA) ?: [] as $rec) {
+            if (!empty($rec['ip'])) {
+                $ips[] = $rec['ip'];
+            }
+            if (!empty($rec['ipv6'])) {
+                $ips[] = $rec['ipv6'];
+            }
+        }
+    }
+    if (!$ips) {
+        return false;
+    }
+    foreach ($ips as $ip) {
+        if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/** Webhook senden (nach Commit); gibt den HTTP-Status zurück oder 0. Adresse wird auf die geprüfte IP festgenagelt. */
+function automation_webhook_send(string $url, array $payload): int
+{
+    $ips = [];
+    if (!automation_url_allowed($url, $ips) || !function_exists('curl_init')) {
+        return 0;
+    }
+    $host = (string)parse_url($url, PHP_URL_HOST);
+    $ip = $ips[0];
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'User-Agent: Kanban-Automatik/1'],
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_TIMEOUT => 5,
+        CURLOPT_CONNECTTIMEOUT => 3,
+        CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+        CURLOPT_RESOLVE => [$host . ':443:' . (str_contains($ip, ':') ? '[' . $ip . ']' : $ip)],
+        CURLOPT_MAXFILESIZE => 65536,
+    ]);
+    curl_exec($ch);
+    return (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+}
+
