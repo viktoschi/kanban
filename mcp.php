@@ -75,6 +75,10 @@ $token = '';
 if (preg_match('/^Bearer\s+(kbn_[a-f0-9]{48})$/i', trim($authHeader), $m)) {
     $token = strtolower($m[1]);
 }
+if ($token === '') {
+    // kein Rateversuch, nur fehlender oder falsch geformter Kopf: nicht in die Sperre zählen
+    mcp_http_error(401, $authHeader === '' ? 'Kein API-Schlüssel übermittelt (Authorization: Bearer kbn_…).' : 'API-Schlüssel hat das falsche Format.');
+}
 $tokenRow = null;
 if ($token !== '') {
     $st = db()->prepare('SELECT t.*, u.is_active, u.totp_enabled FROM api_tokens t JOIN users u ON u.id = t.user_id
