@@ -42,6 +42,24 @@ function automation_actions(): array
         'notify' => 'Benachrichtigen',
         'watch' => 'Beobachter hinzufügen',
         'archive' => 'Archivieren',
+        'if' => 'Wenn / Sonst-Block',
+        'condition' => 'Weiter nur wenn …',
+    ];
+}
+
+function automation_condition_fields(): array
+{
+    return [
+        'column' => 'Spalte',
+        'priority' => 'Priorität',
+        'assignee' => 'Bearbeiter',
+        'label' => 'Label',
+        'type' => 'Typ',
+        'title' => 'Titel enthält',
+        'due' => 'Frist',
+        'checklist' => 'Checkliste',
+        'actor' => 'Ausgelöst von',
+        'jql' => 'passt zu JQL',
     ];
 }
 
@@ -191,23 +209,14 @@ function automation_try(array $rule, int $ticketId, ?int $actorId): void
             return;
         }
     }
-    if (!automation_conditions_met($rule['conditions'], $ticket)) {
+    if (!automation_conditions_met($rule['conditions'], $ticket, $actorId, (string)($rule['match_mode'] ?? 'all'))) {
         return;
     }
     $done = [];
     $error = null;
     $pdo->beginTransaction();
     try {
-        foreach ($rule['actions'] as $action) {
-            $text = automation_apply($action, $ticket, $actorId, $rule);
-            if ($text !== null) {
-                $done[] = $text;
-            }
-            $ticket = automation_ticket($ticketId) ?? $ticket;
-            if ($ticket['archived_at'] !== null) {
-                break;
-            }
-        }
+        automation_run_actions($rule['actions'], $ticketId, $ticket, $actorId, $rule, $done);
         $pdo->commit();
     } catch (Throwable $e) {
         $pdo->rollBack();
@@ -226,6 +235,46 @@ function automation_try(array $rule, int $ticketId, ?int $actorId): void
     }
 }
 
+/**
+ * Aktionen der Reihe nach, mit Wenn/Sonst-Blöcken (wie Jira: erster passender Zweig, sonst „Sonst“)
+ * und „Weiter nur wenn“ (passt die Bedingung nicht, endet die Regel hier).
+ * Gibt false zurück, wenn die Regel nicht weiterlaufen soll.
+ */
+function automation_run_actions(array $actions, int $ticketId, array &$ticket, ?int $actorId, array $rule, array &$done): bool
+{
+    foreach ($actions as $action) {
+        $type = (string)($action['type'] ?? '');
+        if ($type === 'condition') {
+            if (!automation_conditions_met($action['conditions'] ?? [], $ticket, $actorId, (string)($action['match'] ?? 'all'))) {
+                return false;
+            }
+            continue;
+        }
+        if ($type === 'if') {
+            $branchActions = $action['else'] ?? [];
+            foreach ($action['branches'] ?? [] as $branch) {
+                if (automation_conditions_met($branch['conditions'] ?? [], $ticket, $actorId, (string)($branch['match'] ?? 'all'))) {
+                    $branchActions = $branch['actions'] ?? [];
+                    break;
+                }
+            }
+            if (!automation_run_actions($branchActions, $ticketId, $ticket, $actorId, $rule, $done)) {
+                return false;
+            }
+            continue;
+        }
+        $text = automation_apply($action, $ticket, $actorId, $rule);
+        if ($text !== null) {
+            $done[] = $text;
+        }
+        $ticket = automation_ticket($ticketId) ?? $ticket;
+        if ($ticket['archived_at'] !== null) {
+            return false;
+        }
+    }
+    return true;
+}
+
 function automation_ticket(int $id): ?array
 {
     $st = db()->prepare('SELECT t.*, b.name AS bucket_name, u.display_name AS assignee_name, p.short_code
@@ -242,11 +291,24 @@ function automation_ticket_label_ids(int $ticketId): array
     return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
 }
 
-function automation_conditions_met(array $conditions, array $ticket): bool
+function automation_conditions_met(array $conditions, array $ticket, ?int $actorId = null, string $match = 'all'): bool
 {
+    if (!$conditions) {
+        return true;
+    }
+    $any = $match === 'any';
     foreach ($conditions as $c) {
         $value = (string)($c['value'] ?? '');
         $is = match ((string)($c['field'] ?? '')) {
+            'due' => match ($value) {
+                'set' => (string)($ticket['due_date'] ?? '') !== '',
+                'overdue' => (string)($ticket['due_date'] ?? '') !== '' && $ticket['due_date'] < date('Y-m-d'),
+                'today' => (string)($ticket['due_date'] ?? '') === date('Y-m-d'),
+                default => false,
+            },
+            'checklist' => automation_checklist_state((int)$ticket['id']) === $value,
+            'actor' => $value === 'automation' ? $actorId === null : (string)($actorId ?? '') === $value,
+            'jql' => automation_jql_matches($value, $ticket, $actorId),
             'column' => (string)$ticket['bucket_id'] === $value,
             'priority' => (string)$ticket['priority'] === $value,
             'assignee' => $value === 'none' ? $ticket['assignee_id'] === null : (string)($ticket['assignee_id'] ?? '') === $value,
@@ -255,11 +317,42 @@ function automation_conditions_met(array $conditions, array $ticket): bool
             'title' => $value !== '' && mb_stripos((string)$ticket['title'], $value) !== false,
             default => true,
         };
-        if ((($c['op'] ?? 'is') === 'not') === $is) {
+        $ok = (($c['op'] ?? 'is') === 'not') ? !$is : $is;
+        if ($any && $ok) {
+            return true;
+        }
+        if (!$any && !$ok) {
             return false;
         }
     }
-    return true;
+    return !$any;
+}
+
+/** 'none' (keine Punkte), 'complete' (alle abgehakt) oder 'open' (offene Punkte). */
+function automation_checklist_state(int $ticketId): string
+{
+    $st = db()->prepare('SELECT COUNT(*), COALESCE(SUM(done), 0) FROM checklist_items WHERE ticket_id = ?');
+    $st->execute([$ticketId]);
+    [$total, $done] = array_map('intval', $st->fetch(PDO::FETCH_NUM));
+    return $total === 0 ? 'none' : ($done >= $total ? 'complete' : 'open');
+}
+
+function automation_jql_matches(string $jql, array $ticket, ?int $actorId): bool
+{
+    if (!function_exists('jql_parse')) {
+        require_once __DIR__ . '/jql.php';
+    }
+    $previous = $GLOBALS['KANBAN_PROJECT'] ?? null;
+    $GLOBALS['KANBAN_PROJECT'] = (int)$ticket['project_id'];
+    try {
+        return in_array((int)$ticket['id'], jql_matching_ids($jql, (int)($actorId ?? 0)), true);
+    } finally {
+        if ($previous === null) {
+            unset($GLOBALS['KANBAN_PROJECT']);
+        } else {
+            $GLOBALS['KANBAN_PROJECT'] = $previous;
+        }
+    }
 }
 
 function automation_text(string $text, array $ticket, ?int $actorId): string
@@ -448,16 +541,20 @@ function automation_apply(array $a, array $t, ?int $actorId, array $rule): ?stri
     throw new InvalidArgumentException('Unbekannte Aktion.');
 }
 
-/** Eingaben aus dem Regel-Editor prüfen und säubern. */
+/** Eingaben aus dem Regel-Editor prüfen und säubern (rekursiv für Wenn/Sonst-Blöcke). */
 function automation_validate(int $projectId, array $in): array
 {
     $name = trim((string)($in['name'] ?? ''));
     if ($name === '' || mb_strlen($name) > 80) {
         throw new InvalidArgumentException('Bitte einen Namen (bis 80 Zeichen) angeben.');
     }
-    $bucketIds = array_map('intval', db()->query('SELECT id FROM buckets WHERE project_id = ' . $projectId)->fetchAll(PDO::FETCH_COLUMN));
-    $labelIds = array_map('intval', db()->query('SELECT id FROM labels WHERE project_id = ' . $projectId)->fetchAll(PDO::FETCH_COLUMN));
-    $userIds = array_map(static fn($u) => (int)$u['id'], project_users($projectId));
+    $ctx = [
+        'project' => $projectId,
+        'buckets' => array_map('intval', db()->query('SELECT id FROM buckets WHERE project_id = ' . $projectId)->fetchAll(PDO::FETCH_COLUMN)),
+        'labels' => array_map('intval', db()->query('SELECT id FROM labels WHERE project_id = ' . $projectId)->fetchAll(PDO::FETCH_COLUMN)),
+        'users' => array_map(static fn($u) => (int)$u['id'], project_users($projectId)),
+        'count' => 0,
+    ];
 
     $tr = is_array($in['trigger'] ?? null) ? $in['trigger'] : [];
     $type = (string)($tr['type'] ?? '');
@@ -466,7 +563,7 @@ function automation_validate(int $projectId, array $in): array
     }
     $trigger = ['type' => $type];
     if ($type === 'moved' && !empty($tr['column'])) {
-        if (!in_array((int)$tr['column'], $bucketIds, true)) {
+        if (!in_array((int)$tr['column'], $ctx['buckets'], true)) {
             throw new InvalidArgumentException('Unbekannte Spalte im Auslöser.');
         }
         $trigger['column'] = (int)$tr['column'];
@@ -475,37 +572,102 @@ function automation_validate(int $projectId, array $in): array
         $trigger['days'] = max(0, min(60, (int)($tr['days'] ?? 1)));
     }
 
-    $conditions = [];
-    foreach (array_slice(is_array($in['conditions'] ?? null) ? $in['conditions'] : [], 0, 10) as $c) {
+    $conditions = automation_validate_conditions($in['conditions'] ?? [], $ctx);
+    $actions = automation_validate_actions($in['actions'] ?? [], $ctx, 0);
+    if (!$actions) {
+        throw new InvalidArgumentException('Bitte mindestens eine Aktion angeben.');
+    }
+    return ['name' => $name, 'match' => ($in['match'] ?? 'all') === 'any' ? 'any' : 'all', 'trigger' => $trigger, 'conditions' => $conditions, 'actions' => $actions];
+}
+
+function automation_validate_conditions(mixed $list, array $ctx): array
+{
+    $out = [];
+    foreach (array_slice(is_array($list) ? $list : [], 0, 10) as $c) {
         $field = (string)($c['field'] ?? '');
         $value = trim((string)($c['value'] ?? ''));
         $ok = match ($field) {
-            'column' => in_array((int)$value, $bucketIds, true),
+            'column' => in_array((int)$value, $ctx['buckets'], true),
             'priority' => isset(priorities()[$value]),
-            'assignee' => $value === 'none' || in_array((int)$value, $userIds, true),
-            'label' => in_array((int)$value, $labelIds, true),
+            'assignee' => $value === 'none' || in_array((int)$value, $ctx['users'], true),
+            'label' => in_array((int)$value, $ctx['labels'], true),
             'type' => in_array($value, ['task', 'story', 'epic'], true),
             'title' => $value !== '' && mb_strlen($value) <= 80,
+            'due' => in_array($value, ['set', 'overdue', 'today'], true),
+            'checklist' => in_array($value, ['none', 'open', 'complete'], true),
+            'actor' => $value === 'automation' || in_array((int)$value, $ctx['users'], true),
+            'jql' => automation_jql_valid($value, $ctx['project']),
             default => false,
         };
         if (!$ok) {
-            throw new InvalidArgumentException('Eine Bedingung ist unvollständig.');
+            throw new InvalidArgumentException($field === 'jql' ? 'Die JQL-Bedingung ist ungültig.' : 'Eine Bedingung ist unvollständig.');
         }
-        $conditions[] = ['field' => $field, 'op' => ($c['op'] ?? 'is') === 'not' ? 'not' : 'is', 'value' => $value];
+        $out[] = ['field' => $field, 'op' => ($c['op'] ?? 'is') === 'not' ? 'not' : 'is', 'value' => $value];
     }
+    return $out;
+}
 
-    $actions = [];
-    foreach (array_slice(is_array($in['actions'] ?? null) ? $in['actions'] : [], 0, 10) as $a) {
+function automation_jql_valid(string $jql, int $projectId): bool
+{
+    if ($jql === '' || mb_strlen($jql) > 500) {
+        return false;
+    }
+    if (!function_exists('jql_parse')) {
+        require_once __DIR__ . '/jql.php';
+    }
+    try {
+        jql_parse($jql, board_filter_context((int)(current_user()['id'] ?? 0)));
+        return true;
+    } catch (Throwable $e) {
+        return false;
+    }
+}
+
+function automation_validate_actions(mixed $list, array &$ctx, int $depth): array
+{
+    $out = [];
+    foreach (array_slice(is_array($list) ? $list : [], 0, 15) as $a) {
+        if (++$ctx['count'] > 60) {
+            throw new InvalidArgumentException('Zu viele Schritte in einer Regel (höchstens 60).');
+        }
         $t = (string)($a['type'] ?? '');
         $clean = ['type' => $t];
+        $ok = true;
         switch ($t) {
+            case 'if':
+                if ($depth >= 2) {
+                    throw new InvalidArgumentException('Wenn/Sonst-Blöcke höchstens zwei Ebenen tief.');
+                }
+                $branches = [];
+                foreach (array_slice(is_array($a['branches'] ?? null) ? $a['branches'] : [], 0, 6) as $b) {
+                    $conds = automation_validate_conditions($b['conditions'] ?? [], $ctx);
+                    if (!$conds) {
+                        throw new InvalidArgumentException('Jeder Wenn-Zweig braucht mindestens eine Bedingung.');
+                    }
+                    $branches[] = [
+                        'match' => ($b['match'] ?? 'all') === 'any' ? 'any' : 'all',
+                        'conditions' => $conds,
+                        'actions' => automation_validate_actions($b['actions'] ?? [], $ctx, $depth + 1),
+                    ];
+                }
+                if (!$branches) {
+                    throw new InvalidArgumentException('Ein Wenn/Sonst-Block braucht mindestens einen Wenn-Zweig.');
+                }
+                $clean['branches'] = $branches;
+                $clean['else'] = automation_validate_actions($a['else'] ?? [], $ctx, $depth + 1);
+                break;
+            case 'condition':
+                $clean['match'] = ($a['match'] ?? 'all') === 'any' ? 'any' : 'all';
+                $clean['conditions'] = automation_validate_conditions($a['conditions'] ?? [], $ctx);
+                $ok = (bool)$clean['conditions'];
+                break;
             case 'move':
-                $ok = in_array((int)($a['column'] ?? 0), $bucketIds, true);
+                $ok = in_array((int)($a['column'] ?? 0), $ctx['buckets'], true);
                 $clean['column'] = (int)($a['column'] ?? 0);
                 break;
             case 'assign':
                 $who = (string)($a['who'] ?? '');
-                $ok = in_array($who, ['none', 'creator', 'actor'], true) || in_array((int)$who, $userIds, true);
+                $ok = in_array($who, ['none', 'creator', 'actor'], true) || in_array((int)$who, $ctx['users'], true);
                 $clean['who'] = $who;
                 break;
             case 'priority':
@@ -514,7 +676,7 @@ function automation_validate(int $projectId, array $in): array
                 break;
             case 'add_label':
             case 'remove_label':
-                $ok = in_array((int)($a['label'] ?? 0), $labelIds, true);
+                $ok = in_array((int)($a['label'] ?? 0), $ctx['labels'], true);
                 $clean['label'] = (int)($a['label'] ?? 0);
                 break;
             case 'due':
@@ -531,16 +693,15 @@ function automation_validate(int $projectId, array $in): array
                 break;
             case 'notify':
                 $who = (string)($a['who'] ?? 'assignee');
-                $ok = in_array($who, ['assignee', 'creator', 'watchers'], true) || in_array((int)$who, $userIds, true);
+                $ok = in_array($who, ['assignee', 'creator', 'watchers'], true) || in_array((int)$who, $ctx['users'], true);
                 $clean['who'] = $who;
                 $clean['text'] = mb_substr(trim((string)($a['text'] ?? '')), 0, 400);
                 break;
             case 'watch':
-                $ok = in_array((int)($a['user'] ?? 0), $userIds, true);
+                $ok = in_array((int)($a['user'] ?? 0), $ctx['users'], true);
                 $clean['user'] = (int)($a['user'] ?? 0);
                 break;
             case 'archive':
-                $ok = true;
                 break;
             default:
                 $ok = false;
@@ -548,10 +709,7 @@ function automation_validate(int $projectId, array $in): array
         if (!$ok) {
             throw new InvalidArgumentException('Eine Aktion ist unvollständig.');
         }
-        $actions[] = $clean;
+        $out[] = $clean;
     }
-    if (!$actions) {
-        throw new InvalidArgumentException('Bitte mindestens eine Aktion angeben.');
-    }
-    return ['name' => $name, 'trigger' => $trigger, 'conditions' => $conditions, 'actions' => $actions];
+    return $out;
 }

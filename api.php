@@ -2423,8 +2423,8 @@ function api_handle(string $action, array $input, array $user): void
             $ruleId = (int)($input['id'] ?? 0);
             $json = static fn($v) => json_encode($v, JSON_UNESCAPED_UNICODE);
             if ($ruleId > 0) {
-                $st = db()->prepare('UPDATE automation_rules SET name = ?, trigger_json = ?, conditions_json = ?, actions_json = ?, updated_at = ?, last_error = NULL, last_scheduled = NULL WHERE id = ? AND project_id = ?');
-                $st->execute([$clean['name'], $json($clean['trigger']), $json($clean['conditions']), $json($clean['actions']), $now, $ruleId, $projectId]);
+                $st = db()->prepare('UPDATE automation_rules SET name = ?, match_mode = ?, trigger_json = ?, conditions_json = ?, actions_json = ?, updated_at = ?, last_error = NULL, last_scheduled = NULL WHERE id = ? AND project_id = ?');
+                $st->execute([$clean['name'], $clean['match'], $json($clean['trigger']), $json($clean['conditions']), $json($clean['actions']), $now, $ruleId, $projectId]);
                 if ($st->rowCount() === 0) {
                     throw new InvalidArgumentException('Regel nicht gefunden.');
                 }
@@ -2435,8 +2435,8 @@ function api_handle(string $action, array $input, array $user): void
                 if ($count >= 50) {
                     throw new InvalidArgumentException('Höchstens 50 Regeln je Projekt.');
                 }
-                $st = db()->prepare('INSERT INTO automation_rules (project_id, name, enabled, position, trigger_json, conditions_json, actions_json, created_by, created_at, updated_at) VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?)');
-                $st->execute([$projectId, $clean['name'], $maxPos + 10, $json($clean['trigger']), $json($clean['conditions']), $json($clean['actions']), (int)$user['id'], $now, $now]);
+                $st = db()->prepare('INSERT INTO automation_rules (project_id, name, match_mode, enabled, position, trigger_json, conditions_json, actions_json, created_by, created_at, updated_at) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)');
+                $st->execute([$projectId, $clean['name'], $clean['match'], $maxPos + 10, $json($clean['trigger']), $json($clean['conditions']), $json($clean['actions']), (int)$user['id'], $now, $now]);
                 $ruleId = (int)db()->lastInsertId();
             }
             json_out(['ok' => true, 'id' => $ruleId]);

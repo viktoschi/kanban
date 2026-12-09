@@ -4297,54 +4297,69 @@
     const dialog = $('#autoDialog');
     const form = $('#autoForm');
     let editId = 0;
+    const el = function (tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
     const byId = function (arr, id) { const x = arr.find(function (e) { return String(e.id) === String(id); }); return x ? x.name : '?'; };
     const opt = function (value, label, selected) { return '<option value="' + esc(String(value)) + '"' + (String(selected) === String(value) ? ' selected' : '') + '>' + esc(label) + '</option>'; };
-    const opts = function (arr, selected, first) { return (first || '') + arr.map(function (e) { return opt(e.id, e.name, selected); }).join(''); };
+    const opts = function (arr, selected) { return arr.map(function (e) { return opt(e.id, e.name, selected); }).join(''); };
     const prioOpts = function (sel) { return Object.keys(D.priorities).map(function (k) { return opt(k, D.priorities[k], sel); }).join(''); };
+    const ICON = { trigger: '⚡', cond: '◆', action: '▶', if: '⑂' };
 
-    function describe(rule) {
-      const t = rule.trigger;
-      let when = D.triggers[t.type] || t.type;
-      if (t.type === 'moved' && t.column) when = 'nach „' + byId(D.buckets, t.column) + '“ verschoben';
-      if (t.type === 'due_soon') when = 'Frist in ' + t.days + ' Tag' + (t.days === 1 ? '' : 'en');
-      const cond = rule.conditions.map(function (c) {
-        const neg = c.op === 'not' ? ' nicht' : '';
-        const v = c.field === 'column' ? byId(D.buckets, c.value) : c.field === 'label' ? byId(D.labels, c.value)
-          : c.field === 'assignee' ? (c.value === 'none' ? 'niemand' : byId(D.users, c.value))
-          : c.field === 'priority' ? D.priorities[c.value] : c.value;
-        const f = { column: 'Spalte', label: 'Label', assignee: 'Bearbeiter', priority: 'Priorität', type: 'Typ', title: 'Titel enthält' }[c.field];
-        return f + neg + ' „' + v + '“';
-      });
-      const act = rule.actions.map(function (a) {
-        switch (a.type) {
-          case 'move': return '→ „' + byId(D.buckets, a.column) + '“';
-          case 'assign': return 'Bearbeiter: ' + ({ none: 'niemand', creator: 'Ersteller', actor: 'wer es ausgelöst hat' }[a.who] || byId(D.users, a.who));
-          case 'priority': return 'Priorität ' + D.priorities[a.value];
-          case 'add_label': return '+ Label „' + byId(D.labels, a.label) + '“';
-          case 'remove_label': return '− Label „' + byId(D.labels, a.label) + '“';
-          case 'due': return 'Frist heute + ' + a.days;
-          case 'comment': return 'Kommentar';
-          case 'checklist': return 'Checkliste';
-          case 'notify': return 'benachrichtigen: ' + ({ assignee: 'Bearbeiter', creator: 'Ersteller', watchers: 'Beobachter' }[a.who] || byId(D.users, a.who));
-          case 'watch': return 'Beobachter ' + byId(D.users, a.user);
-          case 'archive': return 'archivieren';
-        }
-        return a.type;
-      });
-      return '<b>Wenn</b> ' + esc(when) + (cond.length ? ' <b>und</b> ' + esc(cond.join(', ')) : '') + ' <b>dann</b> ' + esc(act.join(', '));
+    // ---------- Beschreibung (Liste) ----------
+    function condText(c) {
+      const neg = c.op === 'not' ? ' nicht' : '';
+      let v = c.value;
+      if (c.field === 'column') v = byId(D.buckets, c.value);
+      if (c.field === 'label') v = byId(D.labels, c.value);
+      if (c.field === 'assignee') v = c.value === 'none' ? 'niemand' : byId(D.users, c.value);
+      if (c.field === 'actor') v = c.value === 'automation' ? 'Zeitplan' : byId(D.users, c.value);
+      if (c.field === 'priority') v = D.priorities[c.value];
+      if (c.field === 'due') v = { set: 'gesetzt', overdue: 'überschritten', today: 'heute' }[c.value];
+      if (c.field === 'checklist') v = { none: 'leer', open: 'hat offene Punkte', complete: 'fertig' }[c.value];
+      if (c.field === 'type') v = { task: 'Aufgabe', story: 'Story', epic: 'Epic' }[c.value];
+      return (D.fields[c.field] || c.field) + neg + ' „' + v + '“';
+    }
+    function condsText(conds, match) { return conds.map(condText).join(match === 'any' ? ' oder ' : ' und '); }
+    function actionText(a) {
+      switch (a.type) {
+        case 'move': return '→ „' + byId(D.buckets, a.column) + '“';
+        case 'assign': return 'Bearbeiter: ' + ({ none: 'niemand', creator: 'Ersteller', actor: 'Auslösende' }[a.who] || byId(D.users, a.who));
+        case 'priority': return 'Priorität ' + D.priorities[a.value];
+        case 'add_label': return '+ Label „' + byId(D.labels, a.label) + '“';
+        case 'remove_label': return '− Label „' + byId(D.labels, a.label) + '“';
+        case 'due': return 'Frist heute + ' + a.days;
+        case 'comment': return 'Kommentar';
+        case 'checklist': return 'Checkliste';
+        case 'notify': return 'benachrichtigen: ' + ({ assignee: 'Bearbeiter', creator: 'Ersteller', watchers: 'Beobachter' }[a.who] || byId(D.users, a.who));
+        case 'watch': return 'Beobachter ' + byId(D.users, a.user);
+        case 'archive': return 'archivieren';
+        case 'condition': return 'weiter nur wenn ' + condsText(a.conditions, a.match);
+        case 'if': return a.branches.map(function (b, i) { return (i ? 'sonst wenn ' : 'wenn ') + condsText(b.conditions, b.match) + ': ' + actionsText(b.actions); }).join(' · ') +
+          (a.else && a.else.length ? ' · sonst: ' + actionsText(a.else) : '');
+      }
+      return a.type;
+    }
+    function actionsText(actions) { return actions.length ? actions.map(actionText).join(', ') : 'nichts'; }
+    function triggerText(t) {
+      if (t.type === 'moved' && t.column) return 'nach „' + byId(D.buckets, t.column) + '“ verschoben';
+      if (t.type === 'due_soon') return 'Frist in ' + t.days + ' Tag' + (t.days === 1 ? '' : 'en');
+      return D.triggers[t.type] || t.type;
     }
 
     function renderList() {
-      list.innerHTML = D.rules.length ? '' : '<li class="muted">Noch keine Regeln.</li>';
+      list.innerHTML = '';
+      if (!D.rules.length) list.appendChild(el('li', 'auto-empty', 'Noch keine Regeln. Eine Regel reagiert auf ein Ereignis und erledigt dann Routinearbeit – zum Beispiel „Wenn nach Erledigt verschoben, dann Ersteller benachrichtigen“.'));
       D.rules.forEach(function (rule) {
-        const li = document.createElement('li');
-        li.className = 'auto-item' + (rule.enabled ? '' : ' off');
-        li.innerHTML = '<label class="auto-switch" title="An/aus"><input type="checkbox"' + (rule.enabled ? ' checked' : '') + '><span></span></label>' +
-          '<div class="auto-text"><strong>' + esc(rule.name) + '</strong><div>' + describe(rule) + '</div>' +
-          '<div class="hint">' + (rule.run_count ? rule.run_count + '× ausgeführt' + (rule.last_run ? ', zuletzt ' + esc(rule.last_run) : '') : 'noch nicht ausgeführt') +
-          (rule.last_error ? ' · <span class="auto-err">Fehler: ' + esc(rule.last_error) + '</span>' : '') + '</div></div>' +
-          '<button type="button" class="btn ghost small" data-edit>Bearbeiten</button>' +
-          '<button type="button" class="icon-btn" data-del title="Löschen">×</button>';
+        const li = el('li', 'auto-item' + (rule.enabled ? '' : ' off'));
+        li.innerHTML = '<div class="auto-item-head"><label class="auto-switch" title="An/aus"><input type="checkbox"' + (rule.enabled ? ' checked' : '') + '><span></span></label>' +
+          '<strong>' + esc(rule.name) + '</strong>' +
+          '<span class="auto-item-tools"><button type="button" class="btn ghost small" data-edit>Bearbeiten</button><button type="button" class="icon-btn" data-del title="Löschen">×</button></span></div>' +
+          '<div class="auto-chips">' +
+          '<span class="auto-chip trigger">' + ICON.trigger + ' ' + esc(triggerText(rule.trigger)) + '</span>' +
+          (rule.conditions.length ? '<span class="auto-chip cond">' + ICON.cond + ' ' + esc(condsText(rule.conditions, rule.match)) + '</span>' : '') +
+          rule.actions.map(function (a) { return '<span class="auto-chip ' + (a.type === 'if' ? 'if' : a.type === 'condition' ? 'cond' : 'action') + '">' + (a.type === 'if' ? ICON.if : a.type === 'condition' ? ICON.cond : ICON.action) + ' ' + esc(actionText(a)) + '</span>'; }).join('') +
+          '</div>' +
+          '<div class="auto-meta">' + (rule.run_count ? rule.run_count + '× ausgeführt' + (rule.last_run ? ' · zuletzt ' + esc(rule.last_run) : '') : 'noch nicht ausgeführt') +
+          (rule.last_error ? ' · <span class="auto-err">Fehler: ' + esc(rule.last_error) + '</span>' : '') + '</div>';
         li.querySelector('input').addEventListener('change', async function (e) {
           try { await api('automation.toggle', { id: rule.id, enabled: e.target.checked }); rule.enabled = e.target.checked; li.classList.toggle('off', !rule.enabled); }
           catch (err) { toast(err.message, 'error'); e.target.checked = !e.target.checked; }
@@ -4359,47 +4374,86 @@
       });
       const log = $('#autoLog');
       log.innerHTML = D.log.length ? D.log.map(function (l) {
-        return '<li class="' + (l.ok ? '' : 'auto-err') + '">' + esc(l.at) + ' · ' + esc(l.rule) + (l.key ? ' · ' + esc(l.key) : '') + ' – ' + esc(l.message) + '</li>';
+        return '<li class="' + (l.ok ? '' : 'auto-err') + '"><span class="auto-log-at">' + esc(l.at) + '</span> <b>' + esc(l.rule) + '</b>' + (l.key ? ' · ' + esc(l.key) : '') + ' – ' + esc(l.message) + '</li>';
       }).join('') : '<li class="muted">Noch nichts.</li>';
     }
 
-    function condRow(c) {
+    // ---------- Editor-Bausteine ----------
+    function condEditor(conds, match, required) {
+      const box = el('div', 'auto-conds');
+      const head = el('div', 'auto-match', '<span>trifft zu, wenn</span><select data-match>' + opt('all', 'alle', match) + opt('any', 'irgendeine', match) + '</select><span>der Bedingungen passen</span>');
+      const rows = el('div', 'auto-rows');
+      const add = el('button', 'btn ghost small auto-add', '+ Bedingung');
+      add.type = 'button';
+      box.append(head, rows, add);
+      const sync = function () { head.hidden = rows.children.length < 2; };
+      const addRow = function (c) { rows.appendChild(condRow(c, sync)); sync(); };
+      add.addEventListener('click', function () { addRow(); });
+      (conds || []).forEach(addRow);
+      if (required && !rows.children.length) addRow();
+      sync();
+      box.getValue = function () {
+        return { match: head.querySelector('[data-match]').value, conditions: Array.prototype.map.call(rows.children, function (r) { return r.getValue(); }) };
+      };
+      return box;
+    }
+
+    function condRow(c, onRemove) {
       c = c || { field: 'column', op: 'is', value: '' };
-      const row = document.createElement('div');
-      row.className = 'auto-row';
-      row.innerHTML = '<select data-f>' + [['column', 'Spalte'], ['priority', 'Priorität'], ['assignee', 'Bearbeiter'], ['label', 'Label'], ['type', 'Typ'], ['title', 'Titel enthält']]
-        .map(function (p) { return opt(p[0], p[1], c.field); }).join('') + '</select>' +
-        '<select data-op>' + opt('is', 'ist', c.op) + opt('not', 'ist nicht', c.op) + '</select><span data-v></span>' +
-        '<button type="button" class="icon-btn" data-rm title="Entfernen">×</button>';
+      const row = el('div', 'auto-row');
+      row.innerHTML = '<select data-f>' + Object.keys(D.fields).map(function (k) { return opt(k, D.fields[k], c.field); }).join('') + '</select>' +
+        '<select data-op>' + opt('is', 'ist', c.op) + opt('not', 'ist nicht', c.op) + '</select><span class="auto-val"></span>' +
+        '<button type="button" class="icon-btn auto-x" title="Entfernen">×</button>';
       const fill = function (value) {
         const f = row.querySelector('[data-f]').value;
-        const box = row.querySelector('[data-v]');
-        row.querySelector('[data-op]').hidden = f === 'title';
-        if (f === 'title') { box.innerHTML = '<input data-val maxlength="80" value="' + esc(value || '') + '">'; return; }
+        const box = row.querySelector('.auto-val');
+        row.querySelector('[data-op]').hidden = f === 'title' || f === 'jql';
+        if (f === 'title') { box.innerHTML = '<input data-val maxlength="80" placeholder="Text" value="' + esc(value || '') + '">'; return; }
+        if (f === 'jql') { box.innerHTML = '<input data-val maxlength="500" placeholder="z. B. priority = high AND labels = Kunde" value="' + esc(value || '') + '">'; return; }
         let o = '';
         if (f === 'column') o = opts(D.buckets, value);
         if (f === 'label') o = opts(D.labels, value);
         if (f === 'assignee') o = opt('none', 'niemand', value) + opts(D.users, value);
+        if (f === 'actor') o = opt('automation', 'Zeitplan (keine Person)', value) + opts(D.users, value);
         if (f === 'priority') o = prioOpts(value);
         if (f === 'type') o = opt('task', 'Aufgabe', value) + opt('story', 'Story', value) + opt('epic', 'Epic', value);
+        if (f === 'due') o = opt('set', 'gesetzt', value) + opt('overdue', 'überschritten', value) + opt('today', 'heute', value);
+        if (f === 'checklist') o = opt('open', 'hat offene Punkte', value) + opt('complete', 'fertig', value) + opt('none', 'leer', value);
         box.innerHTML = '<select data-val>' + o + '</select>';
       };
       fill(c.value);
       row.querySelector('[data-f]').addEventListener('change', function () { fill(''); });
-      row.querySelector('[data-rm]').addEventListener('click', function () { row.remove(); });
+      row.querySelector('.auto-x').addEventListener('click', function () { row.remove(); if (onRemove) onRemove(); });
+      row.getValue = function () {
+        const f = row.querySelector('[data-f]').value;
+        return { field: f, op: (f === 'title' || f === 'jql') ? 'is' : row.querySelector('[data-op]').value, value: row.querySelector('[data-val]').value };
+      };
       return row;
     }
 
-    function actionRow(a) {
+    function stepCard(kind, title, body) {
+      const card = el('div', 'auto-step ' + kind);
+      card.innerHTML = '<div class="auto-step-head"><span class="auto-ico">' + ICON[kind] + '</span><span class="auto-step-title"></span>' +
+        '<span class="auto-step-tools"><button type="button" class="icon-btn" data-up title="Nach oben">↑</button><button type="button" class="icon-btn" data-down title="Nach unten">↓</button>' +
+        '<button type="button" class="icon-btn" data-rm title="Entfernen">×</button></span></div>';
+      card.querySelector('.auto-step-title').append(title);
+      card.appendChild(body);
+      const head = card.firstElementChild;
+      head.querySelector('[data-rm]').addEventListener('click', function () { card.remove(); });
+      head.querySelector('[data-up]').addEventListener('click', function () { if (card.previousElementSibling) card.parentNode.insertBefore(card, card.previousElementSibling); });
+      head.querySelector('[data-down]').addEventListener('click', function () { if (card.nextElementSibling) card.parentNode.insertBefore(card.nextElementSibling, card); });
+      return card;
+    }
+
+    function actionCard(a) {
       a = a || { type: 'move' };
-      const row = document.createElement('div');
-      row.className = 'auto-row auto-action';
-      row.innerHTML = '<select data-t>' + Object.keys(D.actions).map(function (k) { return opt(k, D.actions[k], a.type); }).join('') + '</select><span data-v></span>' +
-        '<button type="button" class="icon-btn" data-rm title="Entfernen">×</button>';
+      const sel = el('select', 'auto-type');
+      sel.innerHTML = Object.keys(D.actions).filter(function (k) { return k !== 'if' && k !== 'condition'; }).map(function (k) { return opt(k, D.actions[k], a.type); }).join('');
+      const body = el('div', 'auto-step-body');
+      const card = stepCard('action', sel, body);
       const fill = function (a) {
-        const t = row.querySelector('[data-t]').value;
-        const box = row.querySelector('[data-v]');
-        const people = function (sel, extra) { return '<select data-who>' + extra + opts(D.users, sel) + '</select>'; };
+        const t = sel.value;
+        const people = function (selv, extra) { return '<select data-who>' + extra + opts(D.users, selv) + '</select>'; };
         let h = '';
         if (t === 'move') h = '<select data-col>' + opts(D.buckets, a.column) + '</select>';
         if (t === 'assign') h = people(a.who, opt('creator', 'Ersteller', a.who) + opt('actor', 'wer es ausgelöst hat', a.who) + opt('none', 'niemand', a.who));
@@ -4411,14 +4465,93 @@
         if (t === 'notify') h = people(a.who, opt('assignee', 'Bearbeiter', a.who) + opt('creator', 'Ersteller', a.who) + opt('watchers', 'Beobachter', a.who)) +
           '<input data-text maxlength="400" placeholder="Text (optional)" value="' + esc(a.text || '') + '">';
         if (t === 'watch') h = '<select data-user>' + opts(D.users, a.user) + '</select>';
-        box.innerHTML = h;
+        body.innerHTML = h;
+        body.hidden = h === '';
       };
       fill(a);
-      row.querySelector('[data-t]').addEventListener('change', function () { fill({}); });
-      row.querySelector('[data-rm]').addEventListener('click', function () { row.remove(); });
-      return row;
+      sel.addEventListener('change', function () { fill({}); });
+      const v = function (s) { const e = body.querySelector(s); return e ? e.value : ''; };
+      card.getValue = function () {
+        return { type: sel.value, column: Number(v('[data-col]') || 0), who: v('[data-who]'), value: v('[data-prio]'), label: Number(v('[data-label]') || 0),
+          days: v('[data-days]'), text: v('[data-text]'), items: v('[data-items]'), user: Number(v('[data-user]') || 0) };
+      };
+      return card;
     }
 
+    function conditionCard(a) {
+      a = a || { match: 'all', conditions: [] };
+      const conds = condEditor(a.conditions, a.match, true);
+      const card = stepCard('cond', document.createTextNode('Weiter nur wenn …'), conds);
+      card.getValue = function () { const c = conds.getValue(); return { type: 'condition', match: c.match, conditions: c.conditions }; };
+      return card;
+    }
+
+    function ifCard(a, depth) {
+      a = a || { branches: [{ match: 'all', conditions: [], actions: [] }], else: [] };
+      const body = el('div', 'auto-if');
+      const card = stepCard('if', document.createTextNode('Wenn / Sonst'), body);
+      const branchesBox = el('div', 'auto-branches');
+      const tools = el('div', 'auto-if-tools');
+      const addElseIf = el('button', 'btn ghost small', '+ Sonst wenn'); addElseIf.type = 'button';
+      const addElse = el('button', 'btn ghost small', '+ Sonst'); addElse.type = 'button';
+      tools.append(addElseIf, addElse);
+      let elseBox = null;
+      body.append(branchesBox, tools);
+      const relabel = function () {
+        Array.prototype.forEach.call(branchesBox.children, function (b, i) { b.querySelector('.auto-branch-label').textContent = i ? 'Sonst wenn' : 'Wenn'; });
+      };
+      const addBranch = function (b) {
+        b = b || { match: 'all', conditions: [], actions: [] };
+        const br = el('div', 'auto-branch');
+        const head = el('div', 'auto-branch-head', '<span class="auto-branch-label"></span><button type="button" class="icon-btn" title="Zweig entfernen">×</button>');
+        const conds = condEditor(b.conditions, b.match, true);
+        const flow = flowEditor(b.actions, depth + 1, 'dann');
+        br.append(head, conds, flow);
+        head.querySelector('button').addEventListener('click', function () { if (branchesBox.children.length > 1) { br.remove(); relabel(); } });
+        br.getValue = function () { const c = conds.getValue(); return { match: c.match, conditions: c.conditions, actions: flow.getValue() }; };
+        branchesBox.appendChild(br);
+        relabel();
+      };
+      const setElse = function (actions) {
+        if (elseBox) return;
+        elseBox = el('div', 'auto-branch else');
+        const head = el('div', 'auto-branch-head', '<span class="auto-branch-label">Sonst</span><button type="button" class="icon-btn" title="Sonst entfernen">×</button>');
+        const flow = flowEditor(actions || [], depth + 1, 'dann');
+        elseBox.append(head, flow);
+        elseBox.getValue = flow.getValue;
+        head.querySelector('button').addEventListener('click', function () { elseBox.remove(); elseBox = null; addElse.hidden = false; });
+        body.insertBefore(elseBox, tools);
+        addElse.hidden = true;
+      };
+      (a.branches || []).forEach(addBranch);
+      if (!branchesBox.children.length) addBranch();
+      if (a.else && a.else.length) setElse(a.else);
+      addElseIf.addEventListener('click', function () { addBranch(); });
+      addElse.addEventListener('click', function () { setElse([]); });
+      card.getValue = function () {
+        return { type: 'if', branches: Array.prototype.map.call(branchesBox.children, function (b) { return b.getValue(); }), else: elseBox ? elseBox.getValue() : [] };
+      };
+      return card;
+    }
+
+    function flowEditor(actions, depth, label) {
+      const box = el('div', 'auto-flow' + (depth ? ' nested' : ''));
+      const steps = el('div', 'auto-steps');
+      const add = el('div', 'auto-add-row');
+      const mk = function (text, fn) { const b = el('button', 'btn ghost small', text); b.type = 'button'; b.addEventListener('click', fn); add.appendChild(b); };
+      mk('+ Aktion', function () { steps.appendChild(actionCard()); });
+      if (depth < 2) mk('+ Wenn / Sonst', function () { steps.appendChild(ifCard(null, depth)); });
+      mk('+ Weiter nur wenn', function () { steps.appendChild(conditionCard()); });
+      if (label) box.appendChild(el('div', 'auto-flow-label', label));
+      box.append(steps, add);
+      (actions || []).forEach(function (a) {
+        steps.appendChild(a.type === 'if' ? ifCard(a, depth) : a.type === 'condition' ? conditionCard(a) : actionCard(a));
+      });
+      box.getValue = function () { return Array.prototype.map.call(steps.children, function (s) { return s.getValue(); }); };
+      return box;
+    }
+
+    // ---------- Dialog ----------
     const trig = form.elements.trigger;
     const trigCol = form.elements.trigger_column;
     trig.innerHTML = Object.keys(D.triggers).map(function (k) { return opt(k, D.triggers[k], ''); }).join('');
@@ -4427,6 +4560,8 @@
       form.querySelector('[data-days]').hidden = trig.value !== 'due_soon';
     }
     trig.addEventListener('change', syncTrigger);
+    let topConds = null;
+    let topFlow = null;
 
     function openEditor(rule) {
       editId = rule ? rule.id : 0;
@@ -4436,31 +4571,25 @@
       trigCol.innerHTML = opt('', 'in irgendeine Spalte', '') + opts(D.buckets, rule && rule.trigger.column ? rule.trigger.column : '');
       form.elements.trigger_days.value = rule && rule.trigger.days != null ? rule.trigger.days : 1;
       syncTrigger();
-      const conds = $('#autoConditions'); conds.innerHTML = '';
-      (rule ? rule.conditions : []).forEach(function (c) { conds.appendChild(condRow(c)); });
-      const acts = $('#autoActions'); acts.innerHTML = '';
-      (rule ? rule.actions : [null]).forEach(function (a) { acts.appendChild(actionRow(a)); });
+      const condSlot = $('#autoCondSlot');
+      condSlot.innerHTML = '';
+      topConds = condEditor(rule ? rule.conditions : [], rule ? rule.match : 'all', false);
+      condSlot.appendChild(topConds);
+      const flowSlot = $('#autoFlowSlot');
+      flowSlot.innerHTML = '';
+      topFlow = flowEditor(rule ? rule.actions : [{ type: 'move' }], 0, '');
+      flowSlot.appendChild(topFlow);
       dialog.showModal();
     }
     $('#autoNew').addEventListener('click', function () { openEditor(null); });
-    $('#autoAddCondition').addEventListener('click', function () { $('#autoConditions').appendChild(condRow()); });
-    $('#autoAddAction').addEventListener('click', function () { $('#autoActions').appendChild(actionRow()); });
 
     form.addEventListener('submit', async function (event) {
       event.preventDefault();
-      const val = function (row, sel) { const el = row.querySelector(sel); return el ? el.value : ''; };
+      const c = topConds.getValue();
       const payload = {
-        id: editId, name: form.elements.name.value,
+        id: editId, name: form.elements.name.value, match: c.match, conditions: c.conditions,
         trigger: { type: trig.value, column: trig.value === 'moved' ? Number(trigCol.value || 0) : 0, days: Number(form.elements.trigger_days.value || 0) },
-        conditions: $$('#autoConditions .auto-row').map(function (row) {
-          return { field: val(row, '[data-f]'), op: val(row, '[data-op]'), value: val(row, '[data-val]') };
-        }),
-        actions: $$('#autoActions .auto-row').map(function (row) {
-          const t = val(row, '[data-t]');
-          return { type: t, column: Number(val(row, '[data-col]') || 0), who: val(row, '[data-who]'), value: val(row, '[data-prio]'),
-            label: Number(val(row, '[data-label]') || 0), days: val(row, '[data-days]'), text: val(row, '[data-text]'),
-            items: val(row, '[data-items]'), user: Number(val(row, '[data-user]') || 0) };
-        })
+        actions: topFlow.getValue()
       };
       const submit = form.querySelector('button[type=submit]');
       submit.disabled = true;

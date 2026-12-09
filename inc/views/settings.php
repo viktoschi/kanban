@@ -146,13 +146,14 @@ $projectCount = projects_total_count();
       $autoLog->execute([$projectId]);
       $autoData = [
           'rules' => array_map(static fn($r) => [
-              'id' => (int)$r['id'], 'name' => $r['name'], 'enabled' => (int)$r['enabled'] === 1,
+              'id' => (int)$r['id'], 'name' => $r['name'], 'enabled' => (int)$r['enabled'] === 1, 'match' => $r['match_mode'] ?? 'all',
               'trigger' => $r['trigger'], 'conditions' => $r['conditions'], 'actions' => $r['actions'],
               'run_count' => (int)$r['run_count'], 'last_run' => $r['last_run_at'] ? fmt_datetime($r['last_run_at']) : null,
               'last_error' => $r['last_error'],
           ], automation_rules($projectId)),
           'triggers' => automation_triggers(),
           'actions' => automation_actions(),
+          'fields' => automation_condition_fields(),
           'buckets' => array_map(static fn($b) => ['id' => (int)$b['id'], 'name' => $b['name']], $autoBuckets->fetchAll()),
           'labels' => array_map(static fn($l) => ['id' => (int)$l['id'], 'name' => $l['name']], $autoLabels->fetchAll()),
           'users' => array_map(static fn($u) => ['id' => (int)$u['id'], 'name' => $u['display_name']], project_users($projectId)),
@@ -167,8 +168,8 @@ $projectCount = projects_total_count();
       <h2><?= icon('graph') ?> Automatiken <span class="settings-count"><?= count($autoData['rules']) ?></span></h2>
       <p class="hint">Regeln nach dem Muster „Wenn … und … dann …“. Änderungen einer Regel lösen keine weiteren Regeln aus. Im Verlauf der Aufgabe stehen sie als „Automatik“.</p>
       <script type="application/json" id="automationData"><?= json_encode($autoData, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?></script>
+      <button type="button" class="btn primary small auto-new" id="autoNew"><?= icon('plus') ?> Neue Regel</button>
       <ul class="auto-list" id="autoList"></ul>
-      <button type="button" class="btn primary small" id="autoNew"><?= icon('plus') ?> Neue Regel</button>
       <details class="auto-log">
         <summary>Letzte Ausführungen</summary>
         <ul id="autoLog"></ul>
@@ -183,25 +184,23 @@ $projectCount = projects_total_count();
         </header>
         <div class="dialog-body">
           <label class="field">Name <input name="name" maxlength="80" required placeholder="z. B. Erledigt → Ersteller informieren"></label>
-          <fieldset class="auto-block">
-            <legend>Wenn</legend>
-            <div class="auto-row">
-              <select name="trigger" required></select>
-              <select name="trigger_column" hidden></select>
-              <label class="auto-inline" data-days hidden><input type="number" name="trigger_days" min="0" max="60" value="1"> Tage vorher</label>
+          <div class="auto-flow-main">
+            <div class="auto-step trigger">
+              <div class="auto-step-head"><span class="auto-ico">⚡</span><span class="auto-step-title">Wenn</span></div>
+              <div class="auto-row">
+                <select name="trigger" required></select>
+                <select name="trigger_column" hidden></select>
+                <label class="auto-inline" data-days hidden><input type="number" name="trigger_days" min="0" max="60" value="1"> Tage vorher</label>
+              </div>
             </div>
-          </fieldset>
-          <fieldset class="auto-block">
-            <legend>und (optional)</legend>
-            <div id="autoConditions" class="auto-rows"></div>
-            <button type="button" class="btn ghost small" id="autoAddCondition"><?= icon('plus') ?> Bedingung</button>
-          </fieldset>
-          <fieldset class="auto-block">
-            <legend>dann</legend>
-            <div id="autoActions" class="auto-rows"></div>
-            <button type="button" class="btn ghost small" id="autoAddAction"><?= icon('plus') ?> Aktion</button>
-            <p class="hint">In Texten möglich: {key} {title} {column} {assignee} {actor} {due}</p>
-          </fieldset>
+            <div class="auto-step cond">
+              <div class="auto-step-head"><span class="auto-ico">◆</span><span class="auto-step-title">und nur wenn <small>(optional)</small></span></div>
+              <div id="autoCondSlot"></div>
+            </div>
+            <div class="auto-flow-label main">dann</div>
+            <div id="autoFlowSlot"></div>
+          </div>
+          <p class="hint">Platzhalter in Texten: {key} {title} {column} {assignee} {actor} {due} · Wenn/Sonst: der erste passende Zweig läuft, sonst „Sonst“ · „Weiter nur wenn“ beendet die Regel, wenn die Bedingung nicht passt.</p>
         </div>
         <div class="dlg-foot">
           <button type="button" class="btn ghost" data-close>Abbrechen</button>
