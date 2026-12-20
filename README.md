@@ -7,8 +7,8 @@ Node auf dem Server.
 
 ## Sicherheit
 
-Login-Bremse, Zwei-Faktor-Authentifizierung (Pflicht für alle Konten), Backups
-und offene Punkte: **[docs/security/PLAN.md](docs/security/PLAN.md)**.
+Login-Bremse, Zwei-Faktor-Authentifizierung (Pflicht für alle Konten), Backups;
+Details im Abschnitt „Sicherheit“ unten.
 
 ## Funktionen
 
@@ -84,7 +84,7 @@ und offene Punkte: **[docs/security/PLAN.md](docs/security/PLAN.md)**.
    Der Ordner wird automatisch erkannt, wenn er unter dem Home-Verzeichnis
    neben `public_html` liegt. Alternativ Umgebungsvariable `KANBAN_DATA`
    setzen oder den Ordner `data/` im App-Verzeichnis beschreibbar machen.
-3. `https://example.com/kanban/` aufrufen und das Admin-Konto anlegen.
+3. Die App im Browser aufrufen (z. B. `https://<deine-domain>/kanban/`) und das Admin-Konto anlegen.
 4. Weitere Benutzer legt der Admin unter „Benutzer“ an.
 
 ## Konten
@@ -127,7 +127,7 @@ neu angelegte Zeichnungen.
 Im Profil lässt sich ein persönlicher Link erzeugen:
 
 ```
-https://example.com/kanban/calendar.php?token=<32 Hexzeichen>
+https://<deine-domain>/kanban/calendar.php?token=<32 Hexzeichen>
 ```
 
 Der Feed enthält alle Aufgaben mit Fälligkeitsdatum als ganztägige Termine.
@@ -195,6 +195,6 @@ Datei kopieren = Backup. Für ein laufendes System zusätzlich die
 
 ## Hinweis PHP-Version
 
-Auf example.com läuft derzeit PHP 7.4 (Ende des Supports). Das Board läuft
-damit, für Sicherheitsupdates empfiehlt sich in cPanel unter
-„MultiPHP Manager“ ein Wechsel auf PHP 8.2 oder 8.3.
+Auf Shared-Hostern läuft teils noch PHP 7.4 (Ende des Supports). Das Board läuft
+damit, für Sicherheitsupdates empfiehlt sich ein Wechsel auf PHP 8.2 oder 8.3
+(beim Hoster unter „MultiPHP Manager“ oder Äquivalent).

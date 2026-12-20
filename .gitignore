@@ -3,9 +3,13 @@
 /frontend/node_modules/
 /backups/
 /error_log
+*.log
+kanban-data/
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
 /inc/local.php
+# Betriebs-Doku mit Server-Details: bleibt lokal, kommt nicht ins Repo
+/docs/security/PLAN.md
 .DS_Store
 Thumbs.db
