@@ -5,7 +5,7 @@ date_default_timezone_set('Europe/Berlin');
 mb_internal_encoding('UTF-8');
 
 const APP_NAME = 'Kanban';
-const APP_VERSION = '1.52.0';
+const APP_VERSION = '1.53.0';
 const MAIL_FROM_NAME = 'Kanban';
 const SMTP_HOST = '127.0.0.1';
 const SMTP_PORT = 25;
@@ -42,6 +42,10 @@ define('MAIL_FROM', (string)($local['mail_from'] ?? ('kanban@' . APP_HOST)));
 define('AI_URL', (string)($local['ai_url'] ?? (getenv('KANBAN_AI_URL') ?: '')));
 define('AI_KEY', (string)($local['ai_key'] ?? (getenv('KANBAN_AI_KEY') ?: '')));
 define('AI_MODEL', (string)($local['ai_model'] ?? (getenv('KANBAN_AI_MODEL') ?: '')));
+// Folio-Wiki (REST, Token folio_pat_…): Basis-URL, Token und optional Standard-Space
+define('FOLIO_URL', rtrim((string)($local['folio_url'] ?? (getenv('KANBAN_FOLIO_URL') ?: '')), '/'));
+define('FOLIO_TOKEN', (string)($local['folio_token'] ?? (getenv('KANBAN_FOLIO_TOKEN') ?: '')));
+define('FOLIO_SPACE', (string)($local['folio_space'] ?? (getenv('KANBAN_FOLIO_SPACE') ?: '')));
 
 if (!is_dir(DATA_DIR)) {
     @mkdir(DATA_DIR, 0775, true);

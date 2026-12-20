@@ -7,6 +7,7 @@ require __DIR__ . '/inc/helpers.php';
 require __DIR__ . '/inc/jql.php';
 require __DIR__ . '/inc/auth.php';
 require __DIR__ . '/inc/notify.php';
+require __DIR__ . '/inc/folio.php';
 
 db();
 
@@ -504,6 +505,8 @@ function api_handle(string $action, array $input, array $user): void
                 ],
                 'checklist' => $checklist,
                 'comments' => $comments,
+                'wiki_links' => wiki_ticket_links($id),
+                'folio_configured' => folio_configured(),
                 'files' => api_file_list($id),
                 'events' => ticket_events_list($id),
                 'users' => $users,
@@ -1801,6 +1804,46 @@ function api_handle(string $action, array $input, array $user): void
                     ->execute([$id, (int)$user['id'], $emoji, date('Y-m-d H:i:s')]);
             }
             json_out(['ok' => true, 'comment_id' => $id, 'reactions' => comment_reactions_list($id, (int)$user['id'])]);
+            break;
+
+        case 'wiki.search':
+            $query = trim((string)($input['q'] ?? ''));
+            if ($query === '') {
+                json_out(['ok' => true, 'hits' => []]);
+            }
+            $res = folio_search(mb_substr($query, 0, 200), 15);
+            if (empty($res['ok'])) {
+                throw new InvalidArgumentException((string)($res['error'] ?? 'Wiki-Suche fehlgeschlagen.'));
+            }
+            json_out(['ok' => true, 'hits' => $res['hits']]);
+            break;
+
+        case 'wiki.link.add':
+            $ticketId = api_int($input, 'ticket_id');
+            api_ticket($ticketId);
+            $url = trim((string)($input['url'] ?? ''));
+            $title = trim((string)($input['title'] ?? ''));
+            if ($url === '' || strlen($url) > 500 || strtolower((string)parse_url($url, PHP_URL_SCHEME)) !== 'https') {
+                throw new InvalidArgumentException('Ungültige Wiki-Adresse.');
+            }
+            if (FOLIO_URL !== '' && strcasecmp((string)parse_url($url, PHP_URL_HOST), (string)parse_url(FOLIO_URL, PHP_URL_HOST)) !== 0) {
+                throw new InvalidArgumentException('Wiki-Adresse muss zur verbundenen Folio-Instanz gehören.');
+            }
+            $now = date('Y-m-d H:i:s');
+            db()->prepare('INSERT INTO ticket_wiki_links (ticket_id, url, title, created_by, created_at) VALUES (?, ?, ?, ?, ?)')
+                ->execute([$ticketId, $url, mb_substr($title, 0, 200), (int)$user['id'], $now]);
+            json_out(['ok' => true, 'link' => ['id' => (int)db()->lastInsertId(), 'url' => $url, 'title' => mb_substr($title, 0, 200), 'created_at' => $now]]);
+            break;
+
+        case 'wiki.link.remove':
+            $id = api_int($input, 'id');
+            $st = db()->prepare('SELECT l.id FROM ticket_wiki_links l JOIN tickets t ON t.id = l.ticket_id WHERE l.id = ? AND t.project_id = ?');
+            $st->execute([$id, current_project_id()]);
+            if (!$st->fetch()) {
+                throw new InvalidArgumentException('Wiki-Verknüpfung nicht gefunden.');
+            }
+            db()->prepare('DELETE FROM ticket_wiki_links WHERE id = ?')->execute([$id]);
+            json_out(['ok' => true]);
             break;
 
         case 'sketch.list':

@@ -100,6 +100,9 @@ return [
     'ai_url'    => 'https://…/v1/chat/completions',   // optional: KI-Aktionen (OpenAI-kompatibel)
     'ai_model'  => '…',                               // Modellname für die KI-Aktionen
     'ai_key'    => '…',                               // API-Schlüssel, falls der Endpunkt einen braucht
+    'folio_url'   => 'https://wiki.example.com',      // optional: Folio-Wiki (REST), z. B. https://wiki.example.com
+    'folio_token' => 'folio_pat_…',                   // persönliches Folio-API-Token (Folio → API tokens)
+    'folio_space' => '…',                             // optional: Folio-Space, in dem gesucht wird
 ];
 ```
 

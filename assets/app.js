@@ -904,6 +904,13 @@
     }).join('');
   }
 
+  function wikiLinkHTML(link) {
+    return '<div class="wiki-link" data-wiki-link="' + link.id + '">' +
+      '<a href="' + esc(link.url) + '" target="_blank" rel="noopener">' + esc(link.title || link.url) + '</a>' +
+      '<button type="button" class="icon-btn" data-wiki-remove="' + link.id + '" title="Verknüpfung entfernen">' + ICON.x + '</button>' +
+      '</div>';
+  }
+
   function refreshChecklist() {
     const items = $$('#checklist .cl-item');
     const done = items.filter(function (li) { return $('input', li).checked; }).length;
@@ -1058,6 +1065,7 @@
     const buckets = data.buckets;
     const checklist = data.checklist;
     const comments = data.comments;
+    const wikiLinks = data.wiki_links || [];
     const done = checklist.filter(function (i) { return i.done; }).length;
     const percent = checklist.length ? Math.round(done / checklist.length * 100) : 0;
     const bucketName = (buckets.find(function (b) { return b.id === t.bucket_id; }) || {}).name || '';
@@ -1170,6 +1178,7 @@
             tabBtn('comments', 'Kommentare', 'commentCount', comments.length) +
             tabBtn('files', 'Dateien', 'attachCount', (data.files || []).length) +
             tabBtn('links', 'Verknüpfungen', 'depCount', depCount) +
+            tabBtn('wiki', 'Wiki', 'wikiCount', wikiLinks.length) +
             tabBtn('history', 'Verlauf', 'eventCount', (data.events || []).length) +
           '</nav>' +
           '<div class="tk-pane" data-tk-pane="comments"' + (ticketTab === 'comments' ? '' : ' hidden') + '>' +
@@ -1189,6 +1198,15 @@
           '</div>' +
           '<div class="tk-pane deps-panel" data-tk-pane="links"' + (ticketTab === 'links' ? '' : ' hidden') + '>' +
             dependenciesPaneHTML(t, deps, allTickets) +
+          '</div>' +
+          '<div class="tk-pane" data-tk-pane="wiki"' + (ticketTab === 'wiki' ? '' : ' hidden') + '>' +
+            '<div class="wiki-links" id="wikiLinks">' + (wikiLinks.length ? wikiLinks.map(wikiLinkHTML).join('') : '<p class="muted">Noch keine Wiki-Seite verknüpft.</p>') + '</div>' +
+            '<form id="wikiSearchForm" class="wiki-search">' +
+              '<input name="q" class="tk-select" type="search" maxlength="200" placeholder="In Folio suchen (Ticket-Schlüssel oder Begriff)" value="' + esc(ticketKey(t.id)) + '">' +
+              '<button type="submit" class="btn small ghost">Suchen</button>' +
+            '</form>' +
+            '<div class="wiki-results" id="wikiResults"></div>' +
+            (data.folio_configured ? '' : '<p class="hint">Folio ist noch nicht verbunden (folio_url/folio_token in inc/local.php). Verknüpfungen gehen trotzdem, die Suche erst nach dem Eintragen.</p>') +
           '</div>' +
           '<div class="tk-pane" data-tk-pane="history"' + (ticketTab === 'history' ? '' : ' hidden') + '>' +
             '<ul class="events" id="events"></ul>' +
@@ -1897,6 +1915,72 @@
         toast(err.message, 'error');
       }
     });
+
+    const wikiLinksEl = $('#wikiLinks');
+    const wikiSearchForm = $('#wikiSearchForm');
+    const wikiResultsEl = $('#wikiResults');
+    const refreshWikiCount = function () {
+      const el = $('#wikiCount');
+      if (el && wikiLinksEl) el.textContent = String(wikiLinksEl.querySelectorAll('.wiki-link').length);
+    };
+    if (wikiSearchForm && wikiResultsEl) {
+      wikiSearchForm.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        const q = wikiSearchForm.elements.q.value.trim();
+        if (!q) return;
+        wikiResultsEl.innerHTML = '<p class="muted">Suche …</p>';
+        try {
+          const result = await api('wiki.search', { q: q });
+          if (!result.hits || !result.hits.length) {
+            wikiResultsEl.innerHTML = '<p class="muted">Keine Treffer.</p>';
+            return;
+          }
+          wikiResultsEl.innerHTML = result.hits.map(function (h) {
+            return '<div class="wiki-hit"><div class="wiki-hit-top"><a href="' + esc(h.url) + '" target="_blank" rel="noopener">' + esc(h.title || h.path || h.id) + '</a>' +
+              '<button type="button" class="btn small ghost" data-wiki-add data-url="' + esc(h.url) + '" data-title="' + esc(h.title || h.path || '') + '">Verknüpfen</button></div>' +
+              '<span class="wiki-hit-path">' + esc((h.space || '') + (h.path ? ' / ' + h.path : '')) + '</span>' +
+              (h.snippet ? '<span class="wiki-hit-snippet">' + esc(h.snippet) + '</span>' : '') + '</div>';
+          }).join('');
+        } catch (err) {
+          wikiResultsEl.innerHTML = '<p class="muted">' + esc(err.message) + '</p>';
+        }
+      });
+    }
+    if (wikiResultsEl) {
+      wikiResultsEl.addEventListener('click', async function (event) {
+        const btn = event.target.closest('[data-wiki-add]');
+        if (!btn) return;
+        btn.disabled = true;
+        try {
+          const result = await api('wiki.link.add', { ticket_id: t.id, url: btn.dataset.url, title: btn.dataset.title || '' });
+          if (wikiLinksEl) {
+            const empty = wikiLinksEl.querySelector('p.muted');
+            if (empty) empty.remove();
+            wikiLinksEl.insertAdjacentHTML('beforeend', wikiLinkHTML(result.link));
+            refreshWikiCount();
+          }
+          btn.textContent = 'Verknüpft';
+        } catch (err) {
+          btn.disabled = false;
+          toast(err.message, 'error');
+        }
+      });
+    }
+    if (wikiLinksEl) {
+      wikiLinksEl.addEventListener('click', async function (event) {
+        const btn = event.target.closest('[data-wiki-remove]');
+        if (!btn) return;
+        try {
+          await api('wiki.link.remove', { id: Number(btn.dataset.wikiRemove) });
+          const row = btn.closest('.wiki-link');
+          if (row) row.remove();
+          if (!wikiLinksEl.querySelector('.wiki-link')) wikiLinksEl.innerHTML = '<p class="muted">Noch keine Wiki-Seite verknüpft.</p>';
+          refreshWikiCount();
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+    }
 
     const setArchived = async function (archive) {
       try {

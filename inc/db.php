@@ -487,6 +487,15 @@ SQL);
         created_at TEXT NOT NULL,
         PRIMARY KEY (comment_id, user_id, emoji)
     )');
+    $pdo->exec('CREATE TABLE IF NOT EXISTS ticket_wiki_links (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ticket_id INTEGER NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+        url TEXT NOT NULL,
+        title TEXT NOT NULL DEFAULT \'\',
+        created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        created_at TEXT NOT NULL
+    )');
+    $pdo->exec('CREATE INDEX IF NOT EXISTS idx_ticket_wiki_ticket ON ticket_wiki_links(ticket_id)');
 
     $schemaVersion = (int)$pdo->query('PRAGMA user_version')->fetchColumn();
     if ($schemaVersion < 1) {

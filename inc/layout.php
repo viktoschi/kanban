@@ -39,6 +39,7 @@ function icon(string $name, string $class = ''): string
         'story' => '<path d="M6 3h12v18l-6-4.2L6 21V3Z"/>',
         'chart' => '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
         'archive' => '<rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/>',
+        'wiki' => '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/>',
     ];
     return '<svg class="icon ' . $class . '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . ($paths[$name] ?? '') . '</svg>';
 }
@@ -240,6 +241,7 @@ function layout_top(string $title, string $active, array $user): void
       </div>
       <div class="nav-group">
         <div class="nav-group-label">Allgemein</div>
+        <a class="nav-item <?= $active === 'wiki' ? 'active' : '' ?>" href="index.php?view=wiki"><?= icon('wiki') ?><span>Wiki</span></a>
         <a class="nav-item <?= $active === 'projects' ? 'active' : '' ?>" href="index.php?view=projects"><?= icon('folder') ?><span>Projekte</span></a>
         <a class="nav-item <?= $active === 'notifications' ? 'active' : '' ?>" href="index.php?view=notifications"><?= icon('bell') ?><span>Benachrichtigungen</span><?php if ($unreadNotifications > 0): ?><span class="nav-badge"><?= h($notificationBadge) ?></span><?php endif; ?></a>
         <?php if ($admin): ?>

@@ -8,6 +8,7 @@ require __DIR__ . '/inc/jql.php';
 require __DIR__ . '/inc/auth.php';
 require __DIR__ . '/inc/layout.php';
 require __DIR__ . '/inc/notify.php';
+require __DIR__ . '/inc/folio.php';
 require __DIR__ . '/inc/totp.php';
 require __DIR__ . '/inc/security.php';
 require __DIR__ . '/inc/twofa_flow.php';
@@ -500,7 +501,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 if ($view === 'login' || $view === 'setup' || $view === 'register') {
     redirect('index.php');
 }
-if (!in_array($view, ['home', 'board', 'projects', 'calendar', 'poker', 'users', 'profile', 'tags', 'relations', 'notifications', 'search', 'searches', 'settings', '2fa_recovery', 'archive', 'reports'], true)) {
+if (!in_array($view, ['home', 'board', 'projects', 'calendar', 'poker', 'users', 'profile', 'tags', 'relations', 'notifications', 'search', 'searches', 'settings', '2fa_recovery', 'archive', 'reports', 'wiki'], true)) {
     $view = 'board';
 }
 if ($view === 'users' && !is_admin($user)) {
@@ -1457,7 +1458,7 @@ if ($view === 'search') {
     }
 }
 
-$titles = ['home' => 'Übersicht', 'board' => 'Board', 'projects' => 'Projekte', 'search' => 'Suche', 'searches' => 'Gespeicherte Suchen', 'calendar' => 'Kalender', 'tags' => 'Tags', 'relations' => 'Beziehungen', 'notifications' => 'Benachrichtigungen', 'poker' => 'Poker', 'users' => 'Benutzer', 'profile' => 'Profil', 'settings' => 'Projekt-Einstellungen', '2fa_recovery' => 'Wiederherstellungscodes', 'archive' => 'Archiv', 'reports' => 'Berichte'];
+$titles = ['home' => 'Übersicht', 'board' => 'Board', 'projects' => 'Projekte', 'search' => 'Suche', 'searches' => 'Gespeicherte Suchen', 'calendar' => 'Kalender', 'tags' => 'Tags', 'relations' => 'Beziehungen', 'notifications' => 'Benachrichtigungen', 'poker' => 'Poker', 'users' => 'Benutzer', 'profile' => 'Profil', 'settings' => 'Projekt-Einstellungen', '2fa_recovery' => 'Wiederherstellungscodes', 'archive' => 'Archiv', 'reports' => 'Berichte', 'wiki' => 'Wiki'];
 
 layout_top($titles[$view], $view, $user);
 require __DIR__ . '/inc/views/' . $view . '.php';
