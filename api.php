@@ -349,6 +349,7 @@ function api_handle(string $action, array $input, array $user): void
                 ];
             }
 
+            $commentReactions = comment_reactions_for_ticket($id, (int)$user['id']);
             $comments = [];
             foreach (ticket_comments($id) as $comment) {
                 $comments[] = [
@@ -361,6 +362,8 @@ function api_handle(string $action, array $input, array $user): void
                     'display_name' => $comment['user_id'] === null ? 'Automatik' : $comment['display_name'],
                     'color' => $comment['user_id'] === null ? '#8a8886' : $comment['color'],
                     'ago' => time_ago($comment['created_at']),
+                    'parent_id' => !empty($comment['parent_id']) ? (int)$comment['parent_id'] : null,
+                    'reactions' => $commentReactions[(int)$comment['id']] ?? [],
                 ];
             }
 
@@ -1681,13 +1684,32 @@ function api_handle(string $action, array $input, array $user): void
             $ticketId = api_int($input, 'ticket_id');
             api_ticket($ticketId);
             $text = api_text($input, 'text', 1, 5000);
+            $parentId = isset($input['parent_id']) && $input['parent_id'] !== null && $input['parent_id'] !== ''
+                ? api_int($input, 'parent_id') : null;
+            $parent = null;
+            if ($parentId !== null) {
+                $st = db()->prepare('SELECT id, parent_id, user_id FROM comments WHERE id = ? AND ticket_id = ?');
+                $st->execute([$parentId, $ticketId]);
+                $parent = $st->fetch();
+                if (!$parent) {
+                    throw new InvalidArgumentException('Elternkommentar nicht gefunden.');
+                }
+                // Antworten auf Antworten landen bei der obersten Ebene (eine Ebene tief)
+                if ($parent['parent_id'] !== null) {
+                    $parentId = (int)$parent['parent_id'];
+                }
+            }
             $now = date('Y-m-d H:i:s');
-            $st = db()->prepare('INSERT INTO comments (ticket_id, user_id, text, created_at) VALUES (?, ?, ?, ?)');
-            $st->execute([$ticketId, (int)$user['id'], $text, $now]);
+            $st = db()->prepare('INSERT INTO comments (ticket_id, user_id, text, parent_id, created_at) VALUES (?, ?, ?, ?, ?)');
+            $st->execute([$ticketId, (int)$user['id'], $text, $parentId, $now]);
             $commentId = (int)db()->lastInsertId();
             add_watcher($ticketId, (int)$user['id']);
             ticket_event_log($ticketId, (int)$user['id'], 'comment', null, null, $text);
             $mentionIds = mention_user_ids($text);
+            if ($parent && $parent['user_id'] !== null && (int)$parent['user_id'] !== (int)$user['id']) {
+                $mentionIds[] = (int)$parent['user_id'];
+            }
+            $mentionIds = array_values(array_unique($mentionIds));
             notify_ticket_event($ticketId, (int)$user['id'], 'comment', $text, $mentionIds);
             json_out([
                 'ok' => true,
@@ -1701,6 +1723,8 @@ function api_handle(string $action, array $input, array $user): void
                     'display_name' => $user['display_name'],
                     'color' => $user['color'],
                     'ago' => 'gerade eben',
+                    'parent_id' => $parentId,
+                    'reactions' => [],
                 ],
             ]);
             break;
@@ -1756,6 +1780,27 @@ function api_handle(string $action, array $input, array $user): void
             $st->execute([$id]);
             ticket_event_log((int)$comment['ticket_id'], (int)$user['id'], 'comment_delete');
             json_out(['ok' => true]);
+            break;
+
+        case 'comment.react':
+            $id = api_int($input, 'id');
+            $emoji = trim((string)($input['emoji'] ?? ''));
+            $allowedEmoji = ['👍', '❤️', '😄', '🎉', '😮', '😢', '🚀', '👀', '✅', '🔥'];
+            if (!in_array($emoji, $allowedEmoji, true)) {
+                throw new InvalidArgumentException('Unbekanntes Emoji.');
+            }
+            $st = db()->prepare('SELECT c.id FROM comments c JOIN tickets t ON t.id = c.ticket_id WHERE c.id = ? AND t.project_id = ?');
+            $st->execute([$id, current_project_id()]);
+            if (!$st->fetch()) {
+                throw new InvalidArgumentException('Kommentar nicht gefunden.');
+            }
+            $del = db()->prepare('DELETE FROM comment_reactions WHERE comment_id = ? AND user_id = ? AND emoji = ?');
+            $del->execute([$id, (int)$user['id'], $emoji]);
+            if ($del->rowCount() === 0) {
+                db()->prepare('INSERT OR IGNORE INTO comment_reactions (comment_id, user_id, emoji, created_at) VALUES (?, ?, ?, ?)')
+                    ->execute([$id, (int)$user['id'], $emoji, date('Y-m-d H:i:s')]);
+            }
+            json_out(['ok' => true, 'comment_id' => $id, 'reactions' => comment_reactions_list($id, (int)$user['id'])]);
             break;
 
         case 'sketch.list':

@@ -170,3 +170,9 @@ damit ein anderer Agent weiß, wo was liegt. Hochladen: `python D:\coding\repos\
 - **Doku**: Werkzeug-Pfade auf `_intern\werkzeuge` aktualisiert, README verlangt jetzt PHP 8.0+ (Code nutzt `match`, `str_contains`).
 - **Backup-Holer** warnt im Protokoll, wenn das neueste Server-Backup älter als 36 Stunden ist.
 - `kanban_deploy.py` lädt `.github/` nie auf den Webserver.
+
+## Version 1.52.0 (20.12.2026) – Zusammenarbeit & KI
+- **Kommentar-Threads:** `comments.parent_id` (eine Ebene; Antworten auf Antworten landen beim obersten Kommentar, FK mit ON DELETE CASCADE). `comment.add` nimmt optional `parent_id`; der Autor des Elternkommentars wird benachrichtigt. Antworten werden im Aufgabenfenster eingerückt angezeigt, mit „Antworten“-Knopf und Formular.
+- **Emoji-Reaktionen:** Tabelle `comment_reactions` (comment_id, user_id, emoji). Aktion `comment.react` schaltet eine Reaktion um und liefert `[{emoji, count, mine}]`; `ticket.get` liefert die Reaktionen je Kommentar. Erlaubt: 👍 ❤️ 😄 🎉 😮 😢 🚀 👀 ✅ 🔥.
+- **Automatik-Aktion „Teams/Slack-Nachricht senden“ (`chat`):** schickt `{"text": "Nachricht + Link zur Aufgabe"}` an einen Incoming-Webhook (nur https, öffentliche Adressen, gleiche Prüfung wie Webhook; Versand nach der Antwort).
+- **Automatik-Aktion „KI schreibt Kommentar“ (`ai`):** Anweisung mit Platzhaltern (neu auch `{description}`), Antwort wird als Kommentar von „Automatik“ gespeichert. OpenAI-kompatibler Chat-Completions-Endpunkt aus `inc/local.php` (`ai_url`, `ai_model`, `ai_key`) oder Umgebung (`KANBAN_AI_URL`, `KANBAN_AI_MODEL`, `KANBAN_AI_KEY`); läuft nach der Antwort, Fehler stehen im Regel-Protokoll. Testlauf ruft die KI nicht auf.

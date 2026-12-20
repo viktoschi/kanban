@@ -5,7 +5,7 @@ date_default_timezone_set('Europe/Berlin');
 mb_internal_encoding('UTF-8');
 
 const APP_NAME = 'Kanban';
-const APP_VERSION = '1.51.4';
+const APP_VERSION = '1.52.0';
 const MAIL_FROM_NAME = 'Kanban';
 const SMTP_HOST = '127.0.0.1';
 const SMTP_PORT = 25;
@@ -37,6 +37,11 @@ define('DB_FILE', rtrim(DATA_DIR, '/\\') . DIRECTORY_SEPARATOR . 'kanban.sqlite'
 // Domain der Instanz (fuer CLI-Laeufe und absolute Links) und Absenderadresse
 define('APP_HOST', (string)($local['host'] ?? (getenv('KANBAN_HOST') ?: 'localhost')));
 define('MAIL_FROM', (string)($local['mail_from'] ?? ('kanban@' . APP_HOST)));
+// Optionale KI fuer Automatik-Aktionen: OpenAI-kompatibler Chat-Completions-Endpunkt
+// (z. B. lokales Llama Control oder ein Cloud-Anbieter); ai_url = volle Endpunkt-Adresse.
+define('AI_URL', (string)($local['ai_url'] ?? (getenv('KANBAN_AI_URL') ?: '')));
+define('AI_KEY', (string)($local['ai_key'] ?? (getenv('KANBAN_AI_KEY') ?: '')));
+define('AI_MODEL', (string)($local['ai_model'] ?? (getenv('KANBAN_AI_MODEL') ?: '')));
 
 if (!is_dir(DATA_DIR)) {
     @mkdir(DATA_DIR, 0775, true);

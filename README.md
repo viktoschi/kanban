@@ -97,10 +97,14 @@ return [
     'data_dir'  => '/home/<cpanel-user>/kanban-data', // sonst automatisch erkannt
     'host'      => '<deine-domain>',                  // Domain für den CLI-Cronjob und absolute Links
     'mail_from' => 'kanban@<deine-domain>',           // sonst kanban@<host>
+    'ai_url'    => 'https://…/v1/chat/completions',   // optional: KI-Aktionen (OpenAI-kompatibel)
+    'ai_model'  => '…',                               // Modellname für die KI-Aktionen
+    'ai_key'    => '…',                               // API-Schlüssel, falls der Endpunkt einen braucht
 ];
 ```
 
-Ohne `host` verwendet der Cronjob `localhost` für Links und Absender.
+Ohne `host` verwendet der Cronjob `localhost` für Links und Absender. Die KI-Angaben sind optional;
+ohne sie meldet eine KI-Aktion in einer Automatik einen Fehler ins Regel-Protokoll.
 
 ## Konten
 

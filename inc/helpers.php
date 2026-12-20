@@ -998,6 +998,33 @@ function ticket_comments(int $ticketId): array
     return $st->fetchAll();
 }
 
+/** Reaktionen eines Kommentars: [['emoji'=>…, 'count'=>n, 'mine'=>bool], …] */
+function comment_reactions_list(int $commentId, int $viewerId): array
+{
+    $st = db()->prepare('SELECT emoji, COUNT(*) AS n, MAX(CASE WHEN user_id = ? THEN 1 ELSE 0 END) AS mine
+        FROM comment_reactions WHERE comment_id = ? GROUP BY emoji ORDER BY MIN(created_at), emoji');
+    $st->execute([$viewerId, $commentId]);
+    $out = [];
+    foreach ($st->fetchAll() as $row) {
+        $out[] = ['emoji' => (string)$row['emoji'], 'count' => (int)$row['n'], 'mine' => (int)$row['mine'] === 1];
+    }
+    return $out;
+}
+
+/** Reaktionen aller Kommentare einer Aufgabe, nach Kommentar-ID gruppiert. */
+function comment_reactions_for_ticket(int $ticketId, int $viewerId): array
+{
+    $st = db()->prepare('SELECT r.comment_id, r.emoji, COUNT(*) AS n, MAX(CASE WHEN r.user_id = ? THEN 1 ELSE 0 END) AS mine, MIN(r.created_at) AS first_at
+        FROM comment_reactions r JOIN comments c ON c.id = r.comment_id
+        WHERE c.ticket_id = ? GROUP BY r.comment_id, r.emoji ORDER BY first_at, r.emoji');
+    $st->execute([$viewerId, $ticketId]);
+    $out = [];
+    foreach ($st->fetchAll() as $row) {
+        $out[(int)$row['comment_id']][] = ['emoji' => (string)$row['emoji'], 'count' => (int)$row['n'], 'mine' => (int)$row['mine'] === 1];
+    }
+    return $out;
+}
+
 function flash(string $type, string $text): void
 {
     $_SESSION['flash'][] = ['type' => $type, 'text' => $text];

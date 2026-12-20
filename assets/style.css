@@ -2692,3 +2692,22 @@ button.lane-head:hover { background: var(--hover); color: var(--ink); }
 .tk-menu-label { padding: 6px 12px 2px; font-size: var(--fs-sm, .85em); color: var(--muted, #9aa1ad); text-transform: uppercase; letter-spacing: .05em; }
 .tk-menu-sep { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
 .auto-row[hidden], .auto-step-body[hidden], .auto-test-out[hidden] { display: none !important; }
+
+/* Kommentar-Threads + Reaktionen */
+.comment-thread { display: flex; flex-direction: column; gap: 10px; }
+.comment-replies { display: flex; flex-direction: column; gap: 10px; margin-left: 38px; padding-left: 12px; border-left: 2px solid var(--border); }
+.comment-replies[hidden] { display: none; }
+.comment-tools { display: flex; gap: 2px; }
+.comment-tools .icon-btn { opacity: 0; }
+.comment:hover .comment-tools .icon-btn, .comment-tools .icon-btn:focus-visible { opacity: 1; }
+.comment-reactions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 6px; position: relative; }
+.react-chip, .react-add { border: 1px solid var(--border); background: transparent; border-radius: 999px; padding: 1px 8px; font-size: var(--fs-sm); line-height: 1.6; cursor: pointer; color: inherit; display: inline-flex; gap: 4px; align-items: center; }
+.react-chip span { font-size: .8em; opacity: .8; }
+.react-chip.mine { border-color: var(--brand); background: var(--hover); }
+.react-picker { display: inline-flex; gap: 2px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); box-shadow: 0 2px 8px rgba(0, 0, 0, .25); position: absolute; top: 100%; left: 0; z-index: 5; }
+.react-picker[hidden] { display: none; }
+.react-picker button { border: 0; background: none; cursor: pointer; font-size: 1.1em; padding: 2px 4px; border-radius: 6px; color: inherit; }
+.react-picker button:hover { background: var(--hover); }
+.comment-reply-form { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.comment-reply-form[hidden] { display: none; }
+.comment-reply-actions { display: flex; gap: 6px; justify-content: flex-end; }

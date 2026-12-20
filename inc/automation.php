@@ -48,6 +48,8 @@ function automation_actions(): array
         'archive' => 'Archivieren',
         'create' => 'Aufgabe anlegen',
         'webhook' => 'Webhook aufrufen',
+        'chat' => 'Teams/Slack-Nachricht senden',
+        'ai' => 'KI schreibt Kommentar (KI-Aktion)',
         'related' => 'Für verbundene Aufgaben …',
         'if' => 'Wenn / Sonst-Block',
         'condition' => 'Weiter nur wenn …',
@@ -264,6 +266,7 @@ function automation_test(array $rule, int $ticketId, ?int $actorId): array
     $GLOBALS['KANBAN_AUTOMATION_DRY'] = true;
     $GLOBALS['KANBAN_AUTOMATION_MAILS'] = [];
     $GLOBALS['KANBAN_AUTOMATION_HOOKS'] = [];
+    $GLOBALS['KANBAN_AUTOMATION_AI'] = [];
     $pdo->beginTransaction();
     try {
         $finished = automation_run_actions($rule['actions'], $ticketId, $ticket, $actorId, $rule, $done);
@@ -278,6 +281,7 @@ function automation_test(array $rule, int $ticketId, ?int $actorId): array
         $GLOBALS['KANBAN_AUTOMATION_DRY'] = false;
         $GLOBALS['KANBAN_AUTOMATION_MAILS'] = [];
         $GLOBALS['KANBAN_AUTOMATION_HOOKS'] = [];
+        $GLOBALS['KANBAN_AUTOMATION_AI'] = [];
     }
     return ['ran' => true, 'steps' => $done ?: ['keine Änderung nötig']];
 }
@@ -329,6 +333,7 @@ function automation_try(array $rule, int $ticketId, ?int $actorId): string
     $error = null;
     $GLOBALS['KANBAN_AUTOMATION_MAILS'] = [];
     $GLOBALS['KANBAN_AUTOMATION_HOOKS'] = [];
+    $GLOBALS['KANBAN_AUTOMATION_AI'] = [];
     $pdo->beginTransaction();
     try {
         automation_run_actions($rule['actions'], $ticketId, $ticket, $actorId, $rule, $done);
@@ -339,16 +344,22 @@ function automation_try(array $rule, int $ticketId, ?int $actorId): string
         $done = [];
         $GLOBALS['KANBAN_AUTOMATION_MAILS'] = [];
         $GLOBALS['KANBAN_AUTOMATION_HOOKS'] = [];
+        $GLOBALS['KANBAN_AUTOMATION_AI'] = [];
     }
     // Nach dem Commit: erst protokollieren, Webhooks und E-Mails erst nach der Antwort verschicken.
     // Grund: Während eines langsamen Versands können andere Anfragen schreiben; danach dürfte diese
     // Verbindung (veralteter Lesestand) nicht mehr schreiben.
     $hooks = $GLOBALS['KANBAN_AUTOMATION_HOOKS'] ?? [];
     $mails = $GLOBALS['KANBAN_AUTOMATION_MAILS'] ?? [];
+    $aiJobs = $GLOBALS['KANBAN_AUTOMATION_AI'] ?? [];
     $GLOBALS['KANBAN_AUTOMATION_HOOKS'] = [];
     $GLOBALS['KANBAN_AUTOMATION_MAILS'] = [];
+    $GLOBALS['KANBAN_AUTOMATION_AI'] = [];
     if ($error === null && $hooks) {
         $done[] = count($hooks) === 1 ? 'Webhook wird gesendet' : count($hooks) . ' Webhooks werden gesendet';
+    }
+    if ($error === null && $aiJobs) {
+        $done[] = count($aiJobs) === 1 ? 'KI-Kommentar wird geschrieben' : count($aiJobs) . ' KI-Kommentare werden geschrieben';
     }
     try {
         $now = date('Y-m-d H:i:s');
@@ -364,12 +375,12 @@ function automation_try(array $rule, int $ticketId, ?int $actorId): string
     } catch (Throwable $e) {
         error_log('Kanban-Automatik ' . (int)$rule['id'] . ': ' . $e->getMessage());
     }
-    if ($error === null && ($hooks || $mails)) {
+    if ($error === null && ($hooks || $mails || $aiJobs)) {
         if (!isset($GLOBALS['KANBAN_AUTOMATION_DEFERRED'])) {
             $GLOBALS['KANBAN_AUTOMATION_DEFERRED'] = [];
             register_shutdown_function('automation_send_deferred');
         }
-        $GLOBALS['KANBAN_AUTOMATION_DEFERRED'][] = ['rule' => $rule, 'ticket_id' => $ticketId, 'hooks' => $hooks, 'mails' => $mails];
+        $GLOBALS['KANBAN_AUTOMATION_DEFERRED'][] = ['rule' => $rule, 'ticket_id' => $ticketId, 'hooks' => $hooks, 'mails' => $mails, 'ai' => $aiJobs];
     }
     return $error !== null ? 'Fehler: ' . $error : ($done ? implode('; ', $done) : 'keine Änderung nötig');
 }
@@ -593,6 +604,7 @@ function automation_text(string $text, array $ticket, ?int $actorId): string
         '{assignee}' => (string)($ticket['assignee_name'] ?? 'niemand'),
         '{actor}' => $actor ? (string)$actor['display_name'] : 'Automatik',
         '{due}' => $ticket['due_date'] ? fmt_date((string)$ticket['due_date']) : '–',
+        '{description}' => (string)($ticket['description'] ?? ''),
     ]);
 }
 
@@ -884,6 +896,30 @@ function automation_apply(array $a, array $t, ?int $actorId, array $rule): ?stri
             ]];
             return !empty($GLOBALS['KANBAN_AUTOMATION_DRY']) ? 'Webhook an ' . (string)parse_url($url, PHP_URL_HOST) . ' (wird im Test nicht gesendet)' : null;
 
+        case 'chat':
+            $url = (string)($a['url'] ?? '');
+            if (!automation_url_allowed($url)) {
+                throw new InvalidArgumentException('Webhook-Adresse ist nicht erlaubt.');
+            }
+            $text = trim(automation_text((string)($a['text'] ?? ''), $t, $actorId));
+            if ($text === '') {
+                throw new InvalidArgumentException('Nachricht fehlt.');
+            }
+            $link = ticket_url($id, $projectId, true);
+            $GLOBALS['KANBAN_AUTOMATION_HOOKS'][] = ['url' => $url, 'payload' => ['text' => mb_substr($text . "\n\n" . $link, 0, 4000)]];
+            return !empty($GLOBALS['KANBAN_AUTOMATION_DRY']) ? 'Teams/Slack-Nachricht an ' . (string)parse_url($url, PHP_URL_HOST) . ' (wird im Test nicht gesendet)' : null;
+
+        case 'ai':
+            $prompt = trim(automation_text((string)($a['prompt'] ?? ''), $t, $actorId));
+            if ($prompt === '') {
+                throw new InvalidArgumentException('KI-Anweisung fehlt.');
+            }
+            if (!empty($GLOBALS['KANBAN_AUTOMATION_DRY'])) {
+                return 'KI-Kommentar (wird im Test nicht erzeugt)';
+            }
+            $GLOBALS['KANBAN_AUTOMATION_AI'][] = ['ticket_id' => $id, 'prompt' => mb_substr($prompt, 0, 4000)];
+            return null;
+
         case 'watch':
             $target = (int)($a['user'] ?? 0);
             if (!in_array($target, array_map(static fn($u) => (int)$u['id'], project_users($projectId)), true)) {
@@ -1071,6 +1107,18 @@ function automation_validate_actions(mixed $list, array &$ctx, int $depth): arra
                     throw new InvalidArgumentException('Webhook: nur https-Adressen im öffentlichen Internet.');
                 }
                 break;
+            case 'chat':
+                $clean['url'] = trim((string)($a['url'] ?? ''));
+                if (!automation_url_allowed($clean['url'])) {
+                    throw new InvalidArgumentException('Teams/Slack: nur https-Adressen im öffentlichen Internet.');
+                }
+                $clean['text'] = mb_substr(trim((string)($a['text'] ?? '')), 0, 2000);
+                $ok = $clean['text'] !== '';
+                break;
+            case 'ai':
+                $clean['prompt'] = mb_substr(trim((string)($a['prompt'] ?? '')), 0, 4000);
+                $ok = $clean['prompt'] !== '';
+                break;
             case 'condition':
                 $clean['match'] = ($a['match'] ?? 'all') === 'any' ? 'any' : 'all';
                 $clean['conditions'] = automation_validate_conditions($a['conditions'] ?? [], $ctx);
@@ -1218,6 +1266,47 @@ function automation_webhook_send(string $url, array $payload): int
     return (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
 }
 
+/** KI-Aufruf (OpenAI-kompatibel, Chat Completions): ['ok'=>true,'text'=>…] oder ['ok'=>false,'error'=>…]. */
+function automation_ai_complete(string $prompt): array
+{
+    if (AI_URL === '' || AI_MODEL === '' || !function_exists('curl_init')) {
+        return ['ok' => false, 'error' => 'KI nicht konfiguriert (ai_url/ai_model in inc/local.php)'];
+    }
+    $payload = json_encode([
+        'model' => AI_MODEL,
+        'messages' => [
+            ['role' => 'system', 'content' => 'Du bist ein hilfreicher Assistent in einem Kanban-Board. Antworte auf Deutsch, kurz und sachlich in Markdown.'],
+            ['role' => 'user', 'content' => $prompt],
+        ],
+        'temperature' => 0.3,
+    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $headers = ['Content-Type: application/json', 'User-Agent: Kanban-Automatik/1'];
+    if (AI_KEY !== '') {
+        $headers[] = 'Authorization: Bearer ' . AI_KEY;
+    }
+    $ch = curl_init(AI_URL);
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => $payload,
+        CURLOPT_HTTPHEADER => $headers,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_TIMEOUT => 45,
+        CURLOPT_CONNECTTIMEOUT => 5,
+    ]);
+    $body = curl_exec($ch);
+    $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    if (!is_string($body) || $code < 200 || $code >= 300) {
+        return ['ok' => false, 'error' => 'KI-Aufruf fehlgeschlagen (HTTP ' . $code . ')'];
+    }
+    $data = json_decode($body, true);
+    $text = trim((string)($data['choices'][0]['message']['content'] ?? ''));
+    if ($text === '') {
+        return ['ok' => false, 'error' => 'KI-Antwort leer'];
+    }
+    return ['ok' => true, 'text' => mb_substr($text, 0, 5000)];
+}
+
 /** Eigene, frische Verbindung für Schreibzugriffe nach langsamen Aufrufen. */
 function automation_fresh_db(): PDO
 {
@@ -1259,6 +1348,25 @@ function automation_send_deferred(): void
         if ($failed > 0) {
             $failedAny = true;
             $notes[] = $failed . ' E-Mail' . ($failed === 1 ? '' : 's') . ' nicht zugestellt';
+        }
+        foreach ($job['ai'] ?? [] as $aiJob) {
+            $ai = automation_ai_complete((string)$aiJob['prompt']);
+            if (empty($ai['ok'])) {
+                $failedAny = true;
+                $notes[] = 'KI fehlgeschlagen: ' . (string)($ai['error'] ?? 'unbekannt');
+                continue;
+            }
+            try {
+                $freshAi = automation_fresh_db();
+                $nowAi = date('Y-m-d H:i:s');
+                $freshAi->prepare('INSERT INTO comments (ticket_id, user_id, text, created_at) VALUES (?, NULL, ?, ?)')
+                    ->execute([(int)$aiJob['ticket_id'], mb_substr((string)$ai['text'], 0, 5000), $nowAi]);
+                $freshAi->prepare('UPDATE tickets SET updated_at = ? WHERE id = ?')->execute([$nowAi, (int)$aiJob['ticket_id']]);
+                $notes[] = 'KI-Kommentar geschrieben';
+            } catch (Throwable $e) {
+                $failedAny = true;
+                $notes[] = 'KI-Kommentar nicht gespeichert: ' . $e->getMessage();
+            }
         }
         if (!$notes) {
             continue;

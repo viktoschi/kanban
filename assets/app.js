@@ -839,25 +839,69 @@
       '</li>';
   }
 
-  function commentHTML(comment) {
+  const COMMENT_EMOJIS = ['👍', '❤️', '😄', '🎉', '😮', '😢', '🚀', '👀', '✅', '🔥'];
+
+  function reactionsHTML(reactions, commentId) {
+    const chips = (reactions || []).map(function (r) {
+      return '<button type="button" class="react-chip' + (r.mine ? ' mine' : '') + '" data-react="' + commentId + '" data-emoji="' + esc(r.emoji) + '" title="' + (r.mine ? 'Reaktion entfernen' : 'Reagieren') + '">' + esc(r.emoji) + '<span>' + r.count + '</span></button>';
+    }).join('');
+    const picks = COMMENT_EMOJIS.map(function (e) {
+      return '<button type="button" data-react-pick="' + commentId + '" data-emoji="' + esc(e) + '">' + esc(e) + '</button>';
+    }).join('');
+    return '<div class="comment-reactions">' + chips +
+      '<button type="button" class="react-add" data-react-picker-toggle title="Reaktion hinzufügen" aria-label="Reaktion hinzufügen">☺+</button>' +
+      '<span class="react-picker" data-react-picker hidden>' + picks + '</span></div>';
+  }
+
+  function updateCommentReactions(commentId, reactions) {
+    const node = document.querySelector('#comments .comment[data-id="' + Number(commentId) + '"]');
+    if (!node) return;
+    const box = node.querySelector('.comment-reactions');
+    if (box) box.outerHTML = reactionsHTML(reactions, commentId);
+  }
+
+  function commentHTML(comment, rootId) {
     const canDelete = me && (comment.user_id === me.id || me.is_admin || me.project_admin);
     const name = comment.display_name || 'Gelöschter Nutzer';
     const canEdit = me && comment.user_id === me.id;
     const body = comment.html ? comment.html : '<p>' + esc(comment.text).replace(/\n/g, '<br>') + '</p>';
-    return '<div class="comment" data-id="' + comment.id + '">' +
+    const root = rootId || comment.id;
+    const cls = comment.parent_id ? 'comment reply' : 'comment';
+    return '<div class="' + cls + '" data-id="' + comment.id + '" data-root="' + root + '">' +
       '<span class="avatar sm" style="--c:' + esc(comment.color || '#8a8886') + '">' + esc(initials(name)) + '</span>' +
       '<div class="comment-body">' +
         '<div class="comment-head"><strong>' + esc(name) + '</strong><time>' + esc(comment.ago || '') + '</time>' +
           (comment.edited_at ? '<span class="comment-edited" title="Bearbeitet am ' + esc(fmtDateTime(comment.edited_at)) + '">bearbeitet</span>' : '') + '</div>' +
         '<div class="comment-text md">' + body + '</div>' +
+        reactionsHTML(comment.reactions, comment.id) +
         '<textarea class="comment-edit-area" hidden maxlength="5000"></textarea>' +
         '<div class="comment-edit-actions" hidden><button type="button" class="btn small ghost" data-comment-cancel>Abbrechen</button><button type="button" class="btn small primary" data-comment-save>Speichern</button></div>' +
+        '<form class="comment-reply-form" data-reply-form hidden>' +
+          '<textarea name="text" rows="2" maxlength="5000" placeholder="Antworten … (@name erwähnt)" required></textarea>' +
+          '<div class="comment-reply-actions"><button type="button" class="btn small ghost" data-reply-cancel>Abbrechen</button><button type="submit" class="btn small primary">Antworten</button></div>' +
+        '</form>' +
       '</div>' +
       '<div class="comment-tools">' +
+        '<button type="button" class="icon-btn" data-comment-reply title="Antworten" aria-label="Antworten">↩</button>' +
         (canEdit ? '<button type="button" class="icon-btn" data-comment-edit title="Kommentar bearbeiten">' + ICON.pen + '</button>' : '') +
         (canDelete ? '<button type="button" class="icon-btn" data-comment-delete title="Kommentar löschen">' + ICON.x + '</button>' : '') +
       '</div>' +
       '</div>';
+  }
+
+  function commentsTreeHTML(comments) {
+    const roots = comments.filter(function (c) { return !c.parent_id; });
+    const byParent = {};
+    comments.forEach(function (c) {
+      if (!c.parent_id) return;
+      (byParent[c.parent_id] = byParent[c.parent_id] || []).push(c);
+    });
+    return roots.map(function (c) {
+      const replies = byParent[c.id] || [];
+      return '<div class="comment-thread">' + commentHTML(c) +
+        '<div class="comment-replies"' + (replies.length ? '' : ' hidden') + '>' +
+        replies.map(function (r) { return commentHTML(r, c.id); }).join('') + '</div></div>';
+    }).join('');
   }
 
   function refreshChecklist() {
@@ -1129,7 +1173,7 @@
             tabBtn('history', 'Verlauf', 'eventCount', (data.events || []).length) +
           '</nav>' +
           '<div class="tk-pane" data-tk-pane="comments"' + (ticketTab === 'comments' ? '' : ' hidden') + '>' +
-            '<div class="comments" id="comments">' + (comments.length ? comments.map(commentHTML).join('') : '<p class="muted">Noch keine Kommentare.</p>') + '</div>' +
+            '<div class="comments" id="comments">' + (comments.length ? commentsTreeHTML(comments) : '<p class="muted">Noch keine Kommentare.</p>') + '</div>' +
             '<form id="commentForm" class="comment-add">' +
               '<textarea name="text" rows="2" maxlength="5000" placeholder="Kommentar schreiben … (@name erwähnt)" required></textarea>' +
               '<button type="submit" class="btn primary small">Senden</button>' +
@@ -1705,6 +1749,49 @@
 
     const commentsEl = $('#comments');
     commentsEl.addEventListener('click', async function (event) {
+      const reactBtn = event.target.closest('[data-react]');
+      if (reactBtn) {
+        try {
+          const result = await api('comment.react', { id: Number(reactBtn.dataset.react), emoji: reactBtn.dataset.emoji });
+          updateCommentReactions(result.comment_id, result.reactions);
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+        return;
+      }
+      const pickBtn = event.target.closest('[data-react-pick]');
+      if (pickBtn) {
+        try {
+          const result = await api('comment.react', { id: Number(pickBtn.dataset.reactPick), emoji: pickBtn.dataset.emoji });
+          updateCommentReactions(result.comment_id, result.reactions);
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+        return;
+      }
+      const pickerToggle = event.target.closest('[data-react-picker-toggle]');
+      if (pickerToggle) {
+        const picker = pickerToggle.parentNode.querySelector('[data-react-picker]');
+        if (picker) picker.hidden = !picker.hidden;
+        return;
+      }
+      const replyBtn = event.target.closest('[data-comment-reply]');
+      if (replyBtn) {
+        const node = replyBtn.closest('.comment');
+        const form = node.querySelector('.comment-reply-form');
+        if (form) {
+          form.hidden = false;
+          const ta = form.querySelector('textarea');
+          if (ta) ta.focus();
+        }
+        return;
+      }
+      const replyCancel = event.target.closest('[data-reply-cancel]');
+      if (replyCancel) {
+        const form = replyCancel.closest('.comment-reply-form');
+        if (form) { form.hidden = true; form.reset(); }
+        return;
+      }
       const editBtn = event.target.closest('[data-comment-edit]');
       const cancelBtn = event.target.closest('[data-comment-cancel]');
       const saveBtn = event.target.closest('[data-comment-save]');
@@ -1770,6 +1857,39 @@
         if (empty) empty.remove();
         commentsEl.insertAdjacentHTML('beforeend', commentHTML(result.comment));
         area.value = '';
+        const commentCount = $('#commentCount');
+        if (commentCount) commentCount.textContent = String(commentsEl.querySelectorAll('.comment').length);
+        setWatchState(true);
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+
+    commentsEl.addEventListener('submit', async function (event) {
+      const form = event.target.closest('.comment-reply-form');
+      if (!form) return;
+      event.preventDefault();
+      const area = form.elements.text;
+      const value = area.value.trim();
+      if (!value) return;
+      const parentNode = form.closest('.comment');
+      const rootId = Number(parentNode.dataset.root || parentNode.dataset.id);
+      const rootNode = commentsEl.querySelector('.comment:not(.reply)[data-id="' + rootId + '"]');
+      try {
+        const result = await api('comment.add', { ticket_id: t.id, text: value, parent_id: rootId });
+        if (rootNode) {
+          let box = rootNode.nextElementSibling;
+          if (!box || !box.classList.contains('comment-replies')) {
+            box = document.createElement('div');
+            box.className = 'comment-replies';
+            rootNode.insertAdjacentElement('afterend', box);
+          }
+          box.hidden = false;
+          box.insertAdjacentHTML('beforeend', commentHTML(result.comment, rootId));
+        }
+        form.reset();
+        form.hidden = true;
+        dirtyTicket = true;
         const commentCount = $('#commentCount');
         if (commentCount) commentCount.textContent = String(commentsEl.querySelectorAll('.comment').length);
         setWatchState(true);
@@ -4360,6 +4480,8 @@
         case 'condition': return 'weiter nur wenn ' + condsText(a.conditions, a.match);
         case 'create': return 'neue Aufgabe „' + a.title + '“' + (a.project ? ' in ' + byId(D.projects, a.project) : '');
         case 'webhook': return 'Webhook ' + a.url.replace(/^https:\/\//, '').slice(0, 40);
+        case 'chat': return 'Teams/Slack ' + (a.url || '').replace(/^https:\/\//, '').slice(0, 40);
+        case 'ai': return 'KI-Kommentar';
         case 'related': return 'für ' + RELATIONS[a.relation] + ': ' + actionsText(a.actions);
         case 'if': return a.branches.map(function (b, i) { return (i ? 'sonst wenn ' : 'wenn ') + condsText(b.conditions, b.match) + ': ' + actionsText(b.actions); }).join(' · ') +
           (a.else && a.else.length ? ' · sonst: ' + actionsText(a.else) : '');
@@ -4518,6 +4640,11 @@
           '<textarea data-text rows="2" maxlength="5000" placeholder="Beschreibung (optional, Platzhalter möglich)">' + esc(a.text || '') + '</textarea>';
         if (t === 'webhook') h = '<input data-url type="url" maxlength="500" placeholder="https://…" value="' + esc(a.url || '') + '">' +
           '<span class="hint">POST mit JSON: Regel, Ereignis, Auslösende und die Aufgabe (Schlüssel, Titel, Spalte, Priorität, Bearbeiter, Frist, Link). Nur https, keine internen Adressen.</span>';
+        if (t === 'chat') h = '<input data-url type="url" maxlength="500" placeholder="https://… (Teams- oder Slack-Incoming-Webhook)" value="' + esc(a.url || '') + '">' +
+          '<textarea data-text rows="2" maxlength="2000" placeholder="Nachricht (Platzhalter möglich)">' + esc(a.text || '') + '</textarea>' +
+          '<span class="hint">Schickt {"text": "…"} an einen Teams- oder Slack-Incoming-Webhook; der Link zur Aufgabe wird angehängt. Nur https, keine internen Adressen.</span>';
+        if (t === 'ai') h = '<textarea data-prompt rows="2" maxlength="4000" placeholder="Anweisung an die KI, z. B. Fasse die Aufgabe in 3 Stichpunkten zusammen: {title} – {description}">' + esc(a.prompt || '') + '</textarea>' +
+          '<span class="hint">Die Antwort wird als Kommentar von „Automatik“ gespeichert. Endpunkt in inc/local.php: ai_url, ai_model, ai_key (OpenAI-kompatibel). Platzhalter: {key} {title} {description} {column} {assignee} {due}.</span>';
         body.innerHTML = h;
         body.hidden = h === '';
         if (t === 'create') {
@@ -4538,7 +4665,7 @@
         return { type: sel.value, column: Number(v('[data-col]') || 0), who: v('[data-who]'), value: v('[data-prio]'), label: Number(v('[data-label]') || 0),
           days: v('[data-days]'), text: v('[data-text]'), items: v('[data-items]'), user: Number(v('[data-user]') || 0),
           to: v('[data-to]'), subject: v('[data-subject]'), title: v('[data-title]'), project: Number(v('[data-project]') || 0),
-          link: v('[data-link]'), url: v('[data-url]') };
+          link: v('[data-link]'), url: v('[data-url]'), prompt: v('[data-prompt]') };
       };
       return card;
     }

@@ -479,6 +479,14 @@ SQL);
     ensure_column($pdo, 'tickets', 'archived_at', 'TEXT');
     ensure_column($pdo, 'tickets', 'archived_by', 'INTEGER REFERENCES users(id) ON DELETE SET NULL');
     $pdo->exec('CREATE INDEX IF NOT EXISTS idx_tickets_archived ON tickets(project_id, archived_at)');
+    ensure_column($pdo, 'comments', 'parent_id', 'INTEGER REFERENCES comments(id) ON DELETE CASCADE');
+    $pdo->exec('CREATE TABLE IF NOT EXISTS comment_reactions (
+        comment_id INTEGER NOT NULL REFERENCES comments(id) ON DELETE CASCADE,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        emoji TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (comment_id, user_id, emoji)
+    )');
 
     $schemaVersion = (int)$pdo->query('PRAGMA user_version')->fetchColumn();
     if ($schemaVersion < 1) {
