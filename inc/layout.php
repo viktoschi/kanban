@@ -40,6 +40,7 @@ function icon(string $name, string $class = ''): string
         'chart' => '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
         'archive' => '<rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/>',
         'wiki' => '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/>',
+        'backlog' => '<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>',
     ];
     return '<svg class="icon ' . $class . '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . ($paths[$name] ?? '') . '</svg>';
 }
@@ -230,6 +231,9 @@ function layout_top(string $title, string $active, array $user): void
       <div class="nav-group">
         <div class="nav-group-label"><span class="project-dot" style="--c:<?= h($currentProject['color'] ?? '#6264a7') ?>"></span>Projekt<?= $currentProject ? ' · ' . h($currentProject['short_code']) : '' ?></div>
         <a class="nav-item <?= $active === 'board' ? 'active' : '' ?>" href="index.php?view=board"><?= icon('board') ?><span>Board</span></a>
+        <?php if (!empty($currentProject['scrum_enabled'])): ?>
+          <a class="nav-item <?= $active === 'backlog' ? 'active' : '' ?>" href="index.php?view=backlog"><?= icon('backlog') ?><span>Backlog</span></a>
+        <?php endif; ?>
         <a class="nav-item <?= in_array($active, ['search', 'searches'], true) ? 'active' : '' ?>" href="index.php?view=search"><?= icon('search') ?><span>Suche</span></a>
         <a class="nav-item <?= $active === 'calendar' ? 'active' : '' ?>" href="index.php?view=calendar&amp;v=2"><?= icon('calendar') ?><span>Kalender</span></a>
         <a class="nav-item <?= $active === 'tags' ? 'active' : '' ?>" href="index.php?view=tags"><?= icon('tag') ?><span>Tags</span></a>

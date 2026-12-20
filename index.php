@@ -392,12 +392,108 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect('index.php?view=settings');
         }
         try {
-            project_update($projectId, $name, $color);
+            project_update($projectId, $name, $color, isset($_POST['scrum_enabled']));
             flash('ok', 'Projekt gespeichert.');
         } catch (InvalidArgumentException $e) {
             flash('error', $e->getMessage());
         }
         redirect('index.php?view=settings');
+    }
+    if (in_array($form, ['sprint.create', 'sprint.start', 'sprint.complete', 'sprint.delete'], true)) {
+        csrf_check();
+        $sprintProjectId = current_project_id();
+        if (!is_project_admin($user, $sprintProjectId)) {
+            flash('error', 'Nur Projekt-Admins verwalten Sprints.');
+            redirect('index.php?view=backlog');
+        }
+        try {
+            if ($form === 'sprint.create') {
+                $name = trim((string)($_POST['name'] ?? ''));
+                $goal = trim((string)($_POST['goal'] ?? ''));
+                $start = trim((string)($_POST['start_date'] ?? ''));
+                $end = trim((string)($_POST['end_date'] ?? ''));
+                foreach ([$start, $end] as $dateValue) {
+                    if ($dateValue !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateValue)) {
+                        throw new InvalidArgumentException('Datum bitte als JJJJ-MM-TT angeben.');
+                    }
+                }
+                if ($start !== '' && $end !== '' && $end < $start) {
+                    throw new InvalidArgumentException('Sprint-Ende liegt vor dem Start.');
+                }
+                if ($name === '' || mb_strlen($name) > 80) {
+                    throw new InvalidArgumentException('Bitte einen Sprintnamen angeben (max. 80 Zeichen).');
+                }
+                db()->prepare("INSERT INTO sprints (project_id, name, goal, start_date, end_date, status, created_by, created_at) VALUES (?, ?, ?, ?, ?, 'planned', ?, ?)")
+                    ->execute([$sprintProjectId, $name, mb_substr($goal, 0, 500), $start !== '' ? $start : null, $end !== '' ? $end : null, (int)$user['id'], date('Y-m-d H:i:s')]);
+                flash('ok', 'Sprint „' . $name . '“ angelegt.');
+            } else {
+                $sprintId = (int)($_POST['id'] ?? 0);
+                $st = db()->prepare('SELECT * FROM sprints WHERE id = ? AND project_id = ?');
+                $st->execute([$sprintId, $sprintProjectId]);
+                $sprint = $st->fetch();
+                if (!$sprint) {
+                    throw new InvalidArgumentException('Sprint nicht gefunden.');
+                }
+                if ($form === 'sprint.start') {
+                    if ($sprint['status'] !== 'planned') {
+                        throw new InvalidArgumentException('Nur geplante Sprints können gestartet werden.');
+                    }
+                    if (sprint_active($sprintProjectId)) {
+                        throw new InvalidArgumentException('Es läuft bereits ein Sprint. Schließe ihn zuerst ab.');
+                    }
+                    $startDate = (string)($sprint['start_date'] ?: date('Y-m-d'));
+                    db()->prepare("UPDATE sprints SET status = 'active', start_date = ?, started_at = ? WHERE id = ?")
+                        ->execute([$startDate, date('Y-m-d H:i:s'), $sprintId]);
+                    flash('ok', 'Sprint „' . $sprint['name'] . '“ läuft jetzt – das Board zeigt nur noch diesen Sprint.');
+                } elseif ($form === 'sprint.complete') {
+                    if ($sprint['status'] !== 'active') {
+                        throw new InvalidArgumentException('Nur der aktive Sprint kann abgeschlossen werden.');
+                    }
+                    db()->prepare("UPDATE sprints SET status = 'done', completed_at = ? WHERE id = ?")->execute([date('Y-m-d H:i:s'), $sprintId]);
+                    $moved = db()->prepare('UPDATE tickets SET sprint_id = NULL WHERE sprint_id = ? AND project_id = ? AND bucket_id IN (SELECT id FROM buckets WHERE project_id = ? AND is_done = 0)');
+                    $moved->execute([$sprintId, $sprintProjectId, $sprintProjectId]);
+                    flash('ok', 'Sprint „' . $sprint['name'] . '“ abgeschlossen; ' . $moved->rowCount() . ' offene Aufgaben zurück im Backlog.');
+                } elseif ($form === 'sprint.delete') {
+                    if ($sprint['status'] === 'active') {
+                        throw new InvalidArgumentException('Der aktive Sprint kann nicht gelöscht werden – erst abschließen.');
+                    }
+                    db()->prepare('DELETE FROM sprints WHERE id = ?')->execute([$sprintId]);
+                    flash('ok', 'Sprint „' . $sprint['name'] . '“ gelöscht.');
+                }
+            }
+        } catch (InvalidArgumentException $e) {
+            flash('error', $e->getMessage());
+        }
+        redirect('index.php?view=backlog');
+    }
+    if ($form === 'ticket.sprint') {
+        csrf_check();
+        $ticketId = (int)($_POST['ticket_id'] ?? 0);
+        $targetSprintId = (int)($_POST['sprint_id'] ?? 0);
+        $sprintProjectId = current_project_id();
+        try {
+            $st = db()->prepare('SELECT id FROM tickets WHERE id = ? AND project_id = ? AND archived_at IS NULL');
+            $st->execute([$ticketId, $sprintProjectId]);
+            if (!$st->fetch()) {
+                throw new InvalidArgumentException('Aufgabe nicht gefunden.');
+            }
+            if ($targetSprintId > 0) {
+                $st = db()->prepare('SELECT id, status FROM sprints WHERE id = ? AND project_id = ?');
+                $st->execute([$targetSprintId, $sprintProjectId]);
+                $targetSprint = $st->fetch();
+                if (!$targetSprint) {
+                    throw new InvalidArgumentException('Sprint nicht gefunden.');
+                }
+                if ($targetSprint['status'] === 'done') {
+                    throw new InvalidArgumentException('In einen abgeschlossenen Sprint kann nichts mehr verschoben werden.');
+                }
+            }
+            db()->prepare('UPDATE tickets SET sprint_id = ?, updated_at = ? WHERE id = ?')
+                ->execute([$targetSprintId > 0 ? $targetSprintId : null, date('Y-m-d H:i:s'), $ticketId]);
+        } catch (InvalidArgumentException $e) {
+            flash('error', $e->getMessage());
+        }
+        redirect('index.php?view=backlog');
     }
     if ($form === 'project.member.join') {
         csrf_check();
@@ -501,7 +597,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 if ($view === 'login' || $view === 'setup' || $view === 'register') {
     redirect('index.php');
 }
-if (!in_array($view, ['home', 'board', 'projects', 'calendar', 'poker', 'users', 'profile', 'tags', 'relations', 'notifications', 'search', 'searches', 'settings', '2fa_recovery', 'archive', 'reports', 'wiki'], true)) {
+if (!in_array($view, ['home', 'board', 'projects', 'calendar', 'poker', 'users', 'profile', 'tags', 'relations', 'notifications', 'search', 'searches', 'settings', '2fa_recovery', 'archive', 'reports', 'wiki', 'backlog'], true)) {
     $view = 'board';
 }
 if ($view === 'users' && !is_admin($user)) {
@@ -648,6 +744,9 @@ if ($view === 'home') {
 }
 
 if ($view === 'board') {
+    $curBoardProject = current_project();
+    $boardScrumOn = !empty($curBoardProject['scrum_enabled']);
+    $boardSprint = $boardScrumOn ? sprint_active(current_project_id()) : null;
     $q = trim((string)($_GET['q'] ?? ''));
     if (mb_strlen($q) > 100) {
         $q = mb_substr($q, 0, 100);
@@ -721,6 +820,10 @@ if ($view === 'board') {
     $where[] = 't.project_id = ?';
     $params[] = current_project_id();
     $where[] = 't.archived_at IS NULL';
+    if ($boardSprint) {
+        $where[] = 't.sprint_id = ?';
+        $params[] = (int)$boardSprint['id'];
+    }
     if ($q !== '') {
         $ftsQuery = fts_query($q);
         $where[] = '(t.title LIKE ? OR t.description LIKE ? OR t.summary LIKE ?'
@@ -1458,7 +1561,26 @@ if ($view === 'search') {
     }
 }
 
-$titles = ['home' => 'Übersicht', 'board' => 'Board', 'projects' => 'Projekte', 'search' => 'Suche', 'searches' => 'Gespeicherte Suchen', 'calendar' => 'Kalender', 'tags' => 'Tags', 'relations' => 'Beziehungen', 'notifications' => 'Benachrichtigungen', 'poker' => 'Poker', 'users' => 'Benutzer', 'profile' => 'Profil', 'settings' => 'Projekt-Einstellungen', '2fa_recovery' => 'Wiederherstellungscodes', 'archive' => 'Archiv', 'reports' => 'Berichte', 'wiki' => 'Wiki'];
+$backlogScrumOn = false;
+$backlogSprints = [];
+$backlogTickets = [];
+if ($view === 'backlog') {
+    $curBacklogProject = current_project();
+    $backlogScrumOn = !empty($curBacklogProject['scrum_enabled']);
+    if ($backlogScrumOn) {
+        $backlogProjectId = current_project_id();
+        $backlogSprints = project_sprints($backlogProjectId);
+        $st = db()->prepare('SELECT t.id, t.project_id, t.title, t.priority, t.is_epic, t.issue_type, t.sprint_id, t.position,
+                b.name AS bucket_name, b.color AS bucket_color, b.is_done, u.display_name AS assignee_name
+            FROM tickets t JOIN buckets b ON b.id = t.bucket_id LEFT JOIN users u ON u.id = t.assignee_id
+            WHERE t.project_id = ? AND t.archived_at IS NULL
+            ORDER BY t.position, t.id');
+        $st->execute([$backlogProjectId]);
+        $backlogTickets = $st->fetchAll();
+    }
+}
+
+$titles = ['home' => 'Übersicht', 'board' => 'Board', 'backlog' => 'Backlog', 'projects' => 'Projekte', 'search' => 'Suche', 'searches' => 'Gespeicherte Suchen', 'calendar' => 'Kalender', 'tags' => 'Tags', 'relations' => 'Beziehungen', 'notifications' => 'Benachrichtigungen', 'poker' => 'Poker', 'users' => 'Benutzer', 'profile' => 'Profil', 'settings' => 'Projekt-Einstellungen', '2fa_recovery' => 'Wiederherstellungscodes', 'archive' => 'Archiv', 'reports' => 'Berichte', 'wiki' => 'Wiki'];
 
 layout_top($titles[$view], $view, $user);
 require __DIR__ . '/inc/views/' . $view . '.php';

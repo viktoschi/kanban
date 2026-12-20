@@ -2728,3 +2728,25 @@ button.lane-head:hover { background: var(--hover); color: var(--ink); }
 .wiki-page-hits { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
 .wiki-page-hits li { display: flex; flex-direction: column; gap: 2px; }
 .wiki-page-hits .wiki-hit-snippet { margin: 2px 0 0; }
+
+/* Scrum: Backlog + Sprints */
+.sprint-note { display: flex; align-items: center; gap: 6px; }
+.backlog-new { margin-bottom: 14px; }
+.sprint-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.sprint-form input:not([type="date"]) { flex: 1; min-width: 160px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: inherit; }
+.sprint-form label { display: inline-flex; gap: 4px; align-items: center; color: var(--muted); font-size: var(--fs-sm); }
+.sprint-form input[type="date"] { padding: 4px 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: inherit; }
+.sprint-card { margin-bottom: 14px; }
+.sprint-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 6px; }
+.sprint-head h2 { margin: 0; }
+.sprint-status { font-size: var(--fs-sm); font-weight: normal; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; margin-left: 4px; }
+.sprint-active .sprint-status { border-color: var(--brand); color: var(--brand); }
+.sprint-actions { margin-left: auto; display: inline-flex; gap: 6px; }
+.sprint-delete { display: inline; }
+.sprint-goal { margin: 0 0 8px; }
+.backlog-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.backlog-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--border); }
+.backlog-title { flex: 1; min-width: 140px; font-weight: 600; }
+.backlog-assignee { color: var(--muted); font-size: var(--fs-sm); }
+.backlog-move { display: inline-flex; gap: 4px; align-items: center; margin-left: auto; }
+.backlog-move select { padding: 3px 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: inherit; max-width: 180px; }

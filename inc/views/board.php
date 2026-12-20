@@ -126,6 +126,11 @@ $filterToggleUrl = function (int $filterId) use ($filterBase, $activeFilterIds):
 <?php if ($filterErrors): ?>
   <p class="muted search-note filter-error"><?= h(implode(' · ', $filterErrors)) ?></p>
 <?php endif; ?>
+<?php if (!empty($boardSprint)): ?>
+  <p class="muted search-note sprint-note">Aktiver Sprint: <strong><?= h($boardSprint['name']) ?></strong><?= !empty($boardSprint['end_date']) ? ' · bis ' . h(fmt_date((string)$boardSprint['end_date'])) : '' ?> · <a href="index.php?view=backlog">Zum Backlog</a></p>
+<?php elseif (!empty($boardScrumOn)): ?>
+  <p class="muted search-note sprint-note">Scrum ist aktiv, aber kein Sprint läuft – alle Aufgaben sichtbar. <a href="index.php?view=backlog">Backlog öffnen</a></p>
+<?php endif; ?>
 
 <?php if ($q !== '' || $activeLabel || $activeFilterIds || $mine): ?>
   <p class="muted search-note"><?= $total ?> Treffer<?= $q !== '' ? ' für „' . h($q) . '“' : '' ?><?= $activeLabel ? ' mit Label „' . h($activeLabel['name']) . '“' : '' ?><?= $activeFilterNames ? ' · Filter: ' . h(implode(', ', $activeFilterNames)) : '' ?></p>

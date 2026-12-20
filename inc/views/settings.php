@@ -37,6 +37,7 @@ $projectCount = projects_total_count();
         <label class="field">Farbe
           <input type="color" name="color" value="<?= h($project['color']) ?>" class="color-input">
         </label>
+        <label class="field"><span><input type="checkbox" name="scrum_enabled" value="1" <?= !empty($project['scrum_enabled']) ? 'checked' : '' ?>> Scrum für dieses Projekt (Sprints und Backlog-Ansicht)</span></label>
         <p class="hint project-code-fixed">Kürzel: <code><?= h($project['short_code']) ?></code> (nach dem Anlegen fest)</p>
         <button type="submit" class="btn small primary">Speichern</button>
       </form>

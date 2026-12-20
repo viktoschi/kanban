@@ -496,6 +496,22 @@ SQL);
         created_at TEXT NOT NULL
     )');
     $pdo->exec('CREATE INDEX IF NOT EXISTS idx_ticket_wiki_ticket ON ticket_wiki_links(ticket_id)');
+    $pdo->exec('CREATE TABLE IF NOT EXISTS sprints (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        goal TEXT NOT NULL DEFAULT \'\',
+        start_date TEXT,
+        end_date TEXT,
+        status TEXT NOT NULL DEFAULT \'planned\',
+        created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        created_at TEXT NOT NULL,
+        started_at TEXT,
+        completed_at TEXT
+    )');
+    $pdo->exec('CREATE INDEX IF NOT EXISTS idx_sprints_project ON sprints(project_id, status)');
+    ensure_column($pdo, 'projects', 'scrum_enabled', 'INTEGER NOT NULL DEFAULT 0');
+    ensure_column($pdo, 'tickets', 'sprint_id', 'INTEGER REFERENCES sprints(id) ON DELETE SET NULL');
 
     $schemaVersion = (int)$pdo->query('PRAGMA user_version')->fetchColumn();
     if ($schemaVersion < 1) {

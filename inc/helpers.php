@@ -616,7 +616,7 @@ function project_create(string $name, string $color = '#6264a7', string $code = 
     return $projectId;
 }
 
-function project_update(int $projectId, string $name, string $color): void
+function project_update(int $projectId, string $name, string $color, ?bool $scrumEnabled = null): void
 {
     $name = trim($name);
     if ($name === '' || mb_strlen($name) > 60) {
@@ -630,8 +630,31 @@ function project_update(int $projectId, string $name, string $color): void
     if (!$st->fetchColumn()) {
         throw new InvalidArgumentException('Projekt nicht gefunden.');
     }
-    $st = db()->prepare('UPDATE projects SET name = ?, color = ? WHERE id = ?');
-    $st->execute([$name, $color, $projectId]);
+    if ($scrumEnabled === null) {
+        $st = db()->prepare('UPDATE projects SET name = ?, color = ? WHERE id = ?');
+        $st->execute([$name, $color, $projectId]);
+    } else {
+        $st = db()->prepare('UPDATE projects SET name = ?, color = ?, scrum_enabled = ? WHERE id = ?');
+        $st->execute([$name, $color, $scrumEnabled ? 1 : 0, $projectId]);
+    }
+}
+
+/** Laufender Sprint des Projekts oder null. */
+function sprint_active(int $projectId): ?array
+{
+    $st = db()->prepare("SELECT * FROM sprints WHERE project_id = ? AND status = 'active' ORDER BY id DESC LIMIT 1");
+    $st->execute([$projectId]);
+    return $st->fetch() ?: null;
+}
+
+/** Alle Sprints eines Projekts: aktiver zuerst, dann geplante, dann abgeschlossene. */
+function project_sprints(int $projectId): array
+{
+    $st = db()->prepare("SELECT * FROM sprints WHERE project_id = ?
+        ORDER BY CASE status WHEN 'active' THEN 0 WHEN 'planned' THEN 1 ELSE 2 END,
+                 COALESCE(start_date, '9999-12-31'), id");
+    $st->execute([$projectId]);
+    return $st->fetchAll();
 }
 
 function project_delete(int $projectId): void
