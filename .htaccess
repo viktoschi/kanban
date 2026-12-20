@@ -17,6 +17,7 @@ Options -Indexes
 <IfModule mod_headers.c>
   Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
   Header always set X-Permitted-Cross-Domain-Policies "none"
+  Header always set Strict-Transport-Security "max-age=31536000" env=HTTPS
 </IfModule>
 <FilesMatch "\.(sqlite|sqlite-wal|sqlite-shm|log|ini|bak|md)$">
   <IfModule mod_authz_core.c>

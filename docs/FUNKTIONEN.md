@@ -1,7 +1,7 @@
 # Funktionsausbau 08.12.2026 (Claude, Code-Sitzung)
 
 Ergänzt `docs/security/PLAN.md`. Hier steht, was am Funktionsumfang dazugekommen ist,
-damit ein anderer Agent weiß, wo was liegt. Hochladen: `python D:\ai\claude\werkzeuge\kanban_deploy.py <commit>`
+damit ein anderer Agent weiß, wo was liegt. Hochladen: `python D:\coding\repos\kanban\_intern\werkzeuge\kanban_deploy.py <commit>`
 (lädt die im Git-Bereich geänderten Dateien per WinSCP hoch, nie `data/`, `docs/`, `bin/`, `frontend/`).
 
 ## Projektrechte (v1.30)
@@ -80,9 +80,9 @@ damit ein anderer Agent weiß, wo was liegt. Hochladen: `python D:\ai\claude\wer
 - **PHP 8.5+ genutzt (mit Rückfall):** `Uri\Rfc3986\Uri` für die Push-Adressprüfung, `curl_share_init_persistent()` für Push.
 
 ## Zweites Backup (außerhalb des Servers)
-- `D:\ai\claude\werkzeuge\kanban_backup_holen.py` holt täglich das neueste `kanban-data/backups/*.sqlite`,
+- `D:\coding\repos\kanban\_intern\werkzeuge\kanban_backup_holen.py` holt täglich das neueste `kanban-data/backups/*.sqlite`,
   gleicht `kanban-data/files` ab (lokal nie löschen) und sichert `vapid.json`; prüft `integrity_check` und zählt.
-- Ablage `D:\ai\claude\kanban_backups` (Protokoll `backup.log`), Kopien > 90 Tage werden entfernt, die letzten 14 bleiben.
+- Ablage `D:\coding\repos\kanban\_intern\backups` (Protokoll `backup.log`), Kopien > 90 Tage werden entfernt, die letzten 14 bleiben.
 - Windows-Aufgabe „Kanban-Backup holen“, täglich 12:00, holt verpasste Läufe nach.
 
 ## Live, Suche, Fotos, Sortierung, Geheimnisse (v1.39–1.43)
@@ -131,7 +131,7 @@ damit ein anderer Agent weiß, wo was liegt. Hochladen: `python D:\ai\claude\wer
   - Falsche Schlüssel zählen in die Login-Bremse der IP (`login_attempts`, Benutzer `#api`); 120 Aufrufe je Minute und Schlüssel; fremde `Origin` → 403; höchstens 1 MB und 20 Nachrichten je Anfrage.
   - Werkzeuge rufen `api_handle()` auf (api.php mit `KANBAN_API_EMBED`, `json_out()` wirft dann `ApiOutput`), aktuelles Projekt über `$GLOBALS['KANBAN_PROJECT']`, Person über `$GLOBALS['KANBAN_TOKEN_USER']` – Rechte, Verlauf und Benachrichtigungen wie in der Oberfläche.
   - Lesend: list_projects, list_columns, list_people, list_labels, search_tickets (JQL), get_ticket. Schreibend (nur Schlüssel „lesen + schreiben“): create_ticket, update_ticket, move_ticket, add_comment, add_checklist_item, set_checklist_item, set_labels, link_tickets, archive_ticket. Kein Löschen, keine Benutzer- oder Projektverwaltung.
-  - Test: `python D:\ai\claude\werkzeuge\kanban_mcp_test.py [PROJEKT]` (Schlüssel in kanban_mcp_token.txt daneben).
+  - Test: `python D:\coding\repos\kanban\_intern\werkzeuge\kanban_mcp_test.py [PROJEKT]` (Schlüssel in kanban_mcp_token.txt daneben).
 
 ## Version 1.48 (09.12.2026) – Automatik-Regeln
 - Projekt-Einstellungen → „Automatiken“ (nur Projekt-Admins): Regeln „Wenn – und – dann“, an/aus, Protokoll der letzten Ausführungen. Logik in `inc/automation.php`, Tabellen `automation_rules`, `automation_log` (300 je Projekt), `automation_daily`.
@@ -162,3 +162,11 @@ damit ein anderer Agent weiß, wo was liegt. Hochladen: `python D:\ai\claude\wer
 - **Testlauf** im Editor (`automation.test`): Regel gegen eine Aufgabe, in einer Transaktion, die zurückgerollt wird; keine Benachrichtigungen, Mails oder Webhooks; zeigt gewählte Zweige und Schritte.
 - Neue Bedingungen: „Aufgaben im Epic“ (alle erledigt / noch offene / keine), „unverändert seit N Tagen“.
 - Noch nicht: KI-Aktionen (später mit Agent im Tool).
+
+## Version 1.51.4 (20.12.2026) – Qualität & Betrieb
+- **GitHub Actions** `.github/workflows/php-lint.yml`: `php -l` über alle PHP-Dateien bei jedem Push/PR (kein lokales PHP nötig).
+- **`bin/backup.php`** führt nach dem Backup zusätzlich `backup_restore_test()` aus (Testkopie, Integrität, Zählung gegen live) und schreibt beides ins JSON; Exit-Code ungleich 0 bei Fehler. Der tägliche 03:15-Cronjob prüft damit jetzt auch die Wiederherstellung.
+- **HSTS** in `.htaccess` (`Strict-Transport-Security: max-age=31536000`, nur bei HTTPS, ohne includeSubDomains).
+- **Doku**: Werkzeug-Pfade auf `_intern\werkzeuge` aktualisiert, README verlangt jetzt PHP 8.0+ (Code nutzt `match`, `str_contains`).
+- **Backup-Holer** warnt im Protokoll, wenn das neueste Server-Backup älter als 36 Stunden ist.
+- `kanban_deploy.py` lädt `.github/` nie auf den Webserver.

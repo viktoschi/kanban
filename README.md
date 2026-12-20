@@ -72,7 +72,7 @@ Details im Abschnitt „Sicherheit“ unten.
 
 ## Voraussetzungen
 
-- PHP 7.4 oder neuer (getestet mit PHP 7.4.34)
+- PHP 8.0 oder neuer (getestet mit PHP 8.6; einige Funktionen ab PHP 8.5 mit Rückfall)
 - PHP-Erweiterungen: PDO SQLite, mbstring
 - Schreibrechte für den Datenordner
 
@@ -210,6 +210,7 @@ Datei kopieren = Backup. Für ein laufendes System zusätzlich die
 
 ## Hinweis PHP-Version
 
-Auf Shared-Hostern läuft teils noch PHP 7.4 (Ende des Supports). Das Board läuft
-damit, für Sicherheitsupdates empfiehlt sich ein Wechsel auf PHP 8.2 oder 8.3
-(beim Hoster unter „MultiPHP Manager“ oder Äquivalent).
+Das Board braucht mindestens PHP 8.0 (u. a. `match` und `str_contains`); auf
+Shared-Hostern läuft teils noch PHP 7.4 (Ende des Supports) — das reicht nicht
+mehr. Empfohlen ist PHP 8.2 oder neuer (beim Hoster unter „MultiPHP Manager“
+oder Äquivalent).
