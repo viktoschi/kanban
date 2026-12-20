@@ -5,8 +5,7 @@ date_default_timezone_set('Europe/Berlin');
 mb_internal_encoding('UTF-8');
 
 const APP_NAME = 'Kanban';
-const APP_VERSION = '1.51.2';
-const MAIL_FROM = 'kanban@example.com';
+const APP_VERSION = '1.51.3';
 const MAIL_FROM_NAME = 'Kanban';
 const SMTP_HOST = '127.0.0.1';
 const SMTP_PORT = 25;
@@ -14,12 +13,19 @@ const SMTP_TIMEOUT = 8;
 
 define('ROOT_DIR', dirname(__DIR__));
 
-$dataDir = getenv('KANBAN_DATA');
-if (!$dataDir && is_file(__DIR__ . '/local.php')) {
-    $local = require __DIR__ . '/local.php';
-    if (is_array($local) && !empty($local['data_dir'])) {
-        $dataDir = (string)$local['data_dir'];
+// Serverabhaengige Einstellungen kommen aus inc/local.php (nicht im Repo):
+//   'data_dir' => Pfad zum Datenordner, 'host' => Domain, 'mail_from' => Absender
+$local = [];
+if (is_file(__DIR__ . '/local.php')) {
+    $loaded = require __DIR__ . '/local.php';
+    if (is_array($loaded)) {
+        $local = $loaded;
     }
+}
+
+$dataDir = getenv('KANBAN_DATA');
+if (!$dataDir && !empty($local['data_dir'])) {
+    $dataDir = (string)$local['data_dir'];
 }
 if (!$dataDir) {
     $outside = dirname(ROOT_DIR, 2) . DIRECTORY_SEPARATOR . 'kanban-data';
@@ -27,6 +33,10 @@ if (!$dataDir) {
 }
 define('DATA_DIR', $dataDir);
 define('DB_FILE', rtrim(DATA_DIR, '/\\') . DIRECTORY_SEPARATOR . 'kanban.sqlite');
+
+// Domain der Instanz (fuer CLI-Laeufe und absolute Links) und Absenderadresse
+define('APP_HOST', (string)($local['host'] ?? (getenv('KANBAN_HOST') ?: 'localhost')));
+define('MAIL_FROM', (string)($local['mail_from'] ?? ('kanban@' . APP_HOST)));
 
 if (!is_dir(DATA_DIR)) {
     @mkdir(DATA_DIR, 0775, true);

@@ -12,11 +12,11 @@ if (PHP_SAPI !== 'cli') {
 }
 define('KANBAN_NO_SESSION', true);
 $_SESSION = [];
-$_SERVER['HTTP_HOST'] ??= 'example.com';
 $_SERVER['HTTPS'] ??= 'on';
 $_SERVER['SCRIPT_NAME'] ??= '/kanban/cron.php';
 
 require __DIR__ . '/inc/config.php';
+$_SERVER['HTTP_HOST'] ??= APP_HOST;
 require __DIR__ . '/inc/db.php';
 require __DIR__ . '/inc/helpers.php';
 require __DIR__ . '/inc/jql.php';

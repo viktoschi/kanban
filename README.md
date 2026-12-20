@@ -87,6 +87,21 @@ Details im Abschnitt „Sicherheit“ unten.
 3. Die App im Browser aufrufen (z. B. `https://<deine-domain>/kanban/`) und das Admin-Konto anlegen.
 4. Weitere Benutzer legt der Admin unter „Benutzer“ an.
 
+## Konfiguration (optional)
+
+Instanzspezifische Werte stehen in `inc/local.php` (wird nicht mitgeliefert und gehört nicht ins Repo):
+
+```php
+<?php
+return [
+    'data_dir'  => '/home/<cpanel-user>/kanban-data', // sonst automatisch erkannt
+    'host'      => '<deine-domain>',                  // Domain für den CLI-Cronjob und absolute Links
+    'mail_from' => 'kanban@<deine-domain>',           // sonst kanban@<host>
+];
+```
+
+Ohne `host` verwendet der Cronjob `localhost` für Links und Absender.
+
 ## Konten
 
 - Beim ersten Aufruf wird ein Admin-Konto angelegt.

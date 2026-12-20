@@ -5,7 +5,7 @@ function notify_app_url(): string
 {
     $https = (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off')
         || strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https';
-    $host = (string)($_SERVER['HTTP_HOST'] ?? 'example.com');
+    $host = (string)($_SERVER['HTTP_HOST'] ?? APP_HOST);
     $script = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? '/kanban/api.php'));
     $dir = rtrim(dirname($script), '/');
     return ($https ? 'https' : 'http') . '://' . $host . $dir;

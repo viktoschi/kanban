@@ -4,7 +4,7 @@
   RewriteCond %{HTTP:Authorization} .
   RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
   RewriteCond %{HTTPS} !=on
-  RewriteRule ^ https://example.com%{REQUEST_URI} [R=301,L]
+  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
   RewriteBase /kanban/
   RewriteCond %{QUERY_STRING} ^view=calendar$
   RewriteRule ^index\.php$ index.php?view=calendar&v=2 [R=302,L]

@@ -129,6 +129,7 @@ $st = db()->prepare($sql);
 $st->execute($params);
 
 $base = rtrim(notify_app_url(), '/');
+$calHost = (string)(parse_url($base, PHP_URL_HOST) ?: APP_HOST);
 $stamp = gmdate('Ymd\THis\Z');
 $calendarTitle = $projectId > 0 ? 'Kanban · ' . $projectName . ' (' . $projectCode . ')' : 'Kanban Fristen';
 $calendarDesc = $projectId > 0 ? 'Fällige Aufgaben aus dem Projekt ' . $projectName : 'Fällige Aufgaben aus dem Kanban';
@@ -140,7 +141,7 @@ if ($assigneeId > 0) {
 $lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Kanban//example.com//DE',
+    'PRODID:-//Kanban//' . $calHost . '//DE',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
     'X-WR-CALNAME:' . ics_escape($calendarTitle),
@@ -178,7 +179,7 @@ foreach ($st->fetchAll() as $ticket) {
     $description .= "\n\n" . $url;
 
     $lines[] = 'BEGIN:VEVENT';
-    $lines[] = 'UID:kanban-ticket-' . (int)$ticket['id'] . '@example.com';
+    $lines[] = 'UID:kanban-ticket-' . (int)$ticket['id'] . '@' . $calHost;
     $lines[] = 'DTSTAMP:' . $stamp;
     $lines[] = 'DTSTART;VALUE=DATE:' . $startDate->format('Ymd');
     $lines[] = 'DTEND;VALUE=DATE:' . $endDate->modify('+1 day')->format('Ymd');
