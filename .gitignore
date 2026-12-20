@@ -11,5 +11,7 @@ kanban-data/
 /inc/local.php
 # Betriebs-Doku mit Server-Details: bleibt lokal, kommt nicht ins Repo
 /docs/security/PLAN.md
+# Bundle-Backups der lokalen History
+*.bundle
 .DS_Store
 Thumbs.db
