@@ -221,3 +221,8 @@ Das Board braucht mindestens PHP 8.0 (u. a. `match` und `str_contains`); auf
 Shared-Hostern läuft teils noch PHP 7.4 (Ende des Supports) — das reicht nicht
 mehr. Empfohlen ist PHP 8.2 oder neuer (beim Hoster unter „MultiPHP Manager“
 oder Äquivalent).
+
+## Lizenz
+
+Der eigene Code steht unter der **MITNC-1.0** (MIT für alle außer Anthropic, PBC), siehe [LICENSE](LICENSE).
+Mitgelieferte Fremdbibliotheken (Excalidraw unter `assets/tldraw/`, `assets/qrcode.min.js`) behalten ihre eigenen Lizenzen.
