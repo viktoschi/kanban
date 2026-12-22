@@ -24,4 +24,5 @@ jobs:
         run: |
           export KANBAN_DATA="$(mktemp -d)"
           php tests/smoke.php
+          php tests/smoke.php downgrade
           php tests/smoke.php upgrade

@@ -2,7 +2,8 @@
 /**
  * Funktionstest ohne Browser: ruft api_handle() mit einer Wegwerf-Datenbank auf.
  *   KANBAN_DATA=$(mktemp -d) php tests/smoke.php          Hauptlauf
- *   KANBAN_DATA=… php tests/smoke.php upgrade             danach: Umbau einer Datenbank von vor 1.55
+ *   KANBAN_DATA=… php tests/smoke.php downgrade           danach: Datenbank auf den Stand vor 1.55 bringen
+ *   KANBAN_DATA=… php tests/smoke.php upgrade             und den Umbau prüfen (eigener Prozess)
  */
 declare(strict_types=1);
 
@@ -58,7 +59,7 @@ function comments_of(int $ticket, array $user): array
     return array_column(call('ticket.get', ['id' => $ticket], $user)['comments'], null, 'id');
 }
 
-if (($argv[1] ?? '') === 'upgrade') {
+if (($argv[1] ?? '') === 'downgrade') {
     // Datenbank wie vor 1.55: die neuen Spalten gibt es noch nicht
     $old = new PDO('sqlite:' . DB_FILE, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
     $before = (int)$old->query("SELECT COUNT(*) FROM comments WHERE automated = 1")->fetchColumn();
@@ -70,8 +71,12 @@ if (($argv[1] ?? '') === 'upgrade') {
     $old->exec("UPDATE tickets SET sprint_id = $foreign WHERE project_id <> (SELECT project_id FROM sprints WHERE id = $foreign)");
     // Kommentar eines gelöschten Kontos, lange vor jeder Automatik
     $old->exec("INSERT INTO comments (ticket_id, user_id, text, created_at) VALUES (1, NULL, 'altes Konto', '2020-01-01 10:00:00')");
-    $old = null;
-    @unlink(DATA_DIR . '/schema.stamp');
+    file_put_contents(DATA_DIR . '/before', (string)$before);
+    unlink(DATA_DIR . '/schema.stamp');
+    exit;
+}
+if (($argv[1] ?? '') === 'upgrade') {
+    $before = (int)file_get_contents(DATA_DIR . '/before');
     check('Umbau: Automatik-Kommentare erkannt', $before > 0 && (int)value('SELECT COUNT(*) FROM comments WHERE automated = 1') === $before);
     check('Umbau: gelöschtes Konto ist keine Automatik', (int)value("SELECT automated FROM comments WHERE text = 'altes Konto'") === 0);
     check('Umbau: fremde Sprints entfernt', (int)value('SELECT COUNT(*) FROM tickets t JOIN sprints s ON s.id = t.sprint_id WHERE s.project_id <> t.project_id') === 0);
