@@ -124,12 +124,13 @@ function secret_open(string $stored): string
     return $plain === false ? '' : $plain;
 }
 
-function ensure_column(PDO $pdo, string $table, string $column, string $definition): void
+/** Spalte bei Bedarf anlegen; true = gerade neu angelegt. */
+function ensure_column(PDO $pdo, string $table, string $column, string $definition): bool
 {
     static $done = [];
     $key = $table . '.' . $column;
     if (!empty($done[$key])) {
-        return;
+        return false;
     }
     $exists = false;
     foreach ($pdo->query('PRAGMA table_info(' . $table . ')')->fetchAll() as $info) {
@@ -142,6 +143,7 @@ function ensure_column(PDO $pdo, string $table, string $column, string $definiti
         $pdo->exec('ALTER TABLE ' . $table . ' ADD COLUMN ' . $column . ' ' . $definition);
     }
     $done[$key] = true;
+    return !$exists;
 }
 
 function project_code_base(string $name): string
@@ -512,6 +514,24 @@ SQL);
     $pdo->exec('CREATE INDEX IF NOT EXISTS idx_sprints_project ON sprints(project_id, status)');
     ensure_column($pdo, 'projects', 'scrum_enabled', 'INTEGER NOT NULL DEFAULT 0');
     ensure_column($pdo, 'tickets', 'sprint_id', 'INTEGER REFERENCES sprints(id) ON DELETE SET NULL');
+    // Aufgaben, die mit einem fremden Sprint in ein anderes Projekt verschoben wurden, zurück ins Backlog
+    $pdo->exec('UPDATE tickets SET sprint_id = NULL WHERE sprint_id IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM sprints s WHERE s.id = tickets.sprint_id AND s.project_id = tickets.project_id)');
+    ensure_column($pdo, 'projects', 'folio_space', "TEXT NOT NULL DEFAULT ''");
+    ensure_column($pdo, 'automation_mail_count', 'ai', 'INTEGER NOT NULL DEFAULT 0');
+    ensure_column($pdo, 'comments', 'deleted_at', 'TEXT');
+    // „Automatik“ eigens merken: user_id wird auch leer, wenn ein Konto gelöscht wird
+    $newEventFlag = ensure_column($pdo, 'ticket_events', 'automated', 'INTEGER NOT NULL DEFAULT 0');
+    $newCommentFlag = ensure_column($pdo, 'comments', 'automated', 'INTEGER NOT NULL DEFAULT 0');
+    if ($newEventFlag || $newCommentFlag) {
+        // Altbestand: ohne Person und (fast) gleichzeitig mit einem Automatik-Eintrag entstanden
+        $times = "SELECT CAST(strftime('%s', a.created_at) AS INTEGER) FROM ticket_events a WHERE a.kind = 'automation'";
+        foreach (['ticket_events', 'comments'] as $autoTable) {
+            $sec = "CAST(strftime('%s', created_at) AS INTEGER)";
+            $pdo->exec("UPDATE $autoTable SET automated = 1 WHERE user_id IS NULL
+                AND ($sec IN ($times) OR $sec + 1 IN ($times) OR $sec - 1 IN ($times))");
+        }
+    }
 
     $schemaVersion = (int)$pdo->query('PRAGMA user_version')->fetchColumn();
     if ($schemaVersion < 1) {

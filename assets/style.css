@@ -2750,3 +2750,4 @@ button.lane-head:hover { background: var(--hover); color: var(--ink); }
 .backlog-assignee { color: var(--muted); font-size: var(--fs-sm); }
 .backlog-move { display: inline-flex; gap: 4px; align-items: center; margin-left: auto; }
 .backlog-move select { padding: 3px 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: inherit; max-width: 180px; }
+.comment-deleted p { margin: 4px 0; font-style: italic; }

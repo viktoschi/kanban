@@ -861,6 +861,9 @@
   }
 
   function commentHTML(comment, rootId) {
+    if (comment.deleted) {
+      return '<div class="comment comment-deleted" data-id="' + comment.id + '" data-root="' + comment.id + '"><p class="muted">Kommentar gelöscht</p></div>';
+    }
     const canDelete = me && (comment.user_id === me.id || me.is_admin || me.project_admin);
     const name = comment.display_name || 'Gelöschter Nutzer';
     const canEdit = me && comment.user_id === me.id;
@@ -1175,7 +1178,7 @@
             '<div class="sketches" id="sketches"><p class="muted">Lädt …</p></div>' +
           '</section>' +
           '<nav class="tk-tabs" role="tablist">' +
-            tabBtn('comments', 'Kommentare', 'commentCount', comments.length) +
+            tabBtn('comments', 'Kommentare', 'commentCount', comments.filter(function (c) { return !c.deleted; }).length) +
             tabBtn('files', 'Dateien', 'attachCount', (data.files || []).length) +
             tabBtn('links', 'Verknüpfungen', 'depCount', depCount) +
             tabBtn('wiki', 'Wiki', 'wikiCount', wikiLinks.length) +
@@ -1201,12 +1204,18 @@
           '</div>' +
           '<div class="tk-pane" data-tk-pane="wiki"' + (ticketTab === 'wiki' ? '' : ' hidden') + '>' +
             '<div class="wiki-links" id="wikiLinks">' + (wikiLinks.length ? wikiLinks.map(wikiLinkHTML).join('') : '<p class="muted">Noch keine Wiki-Seite verknüpft.</p>') + '</div>' +
-            '<form id="wikiSearchForm" class="wiki-search">' +
-              '<input name="q" class="tk-select" type="search" maxlength="200" placeholder="In Folio suchen (Ticket-Schlüssel oder Begriff)" value="' + esc(ticketKey(t.id)) + '">' +
-              '<button type="submit" class="btn small ghost">Suchen</button>' +
+            (data.folio_search
+              ? '<form id="wikiSearchForm" class="wiki-search">' +
+                '<input name="q" class="tk-select" type="search" maxlength="200" placeholder="In Folio suchen (Ticket-Schlüssel oder Begriff)" value="' + esc(t.key || ticketKey(t.id)) + '">' +
+                '<button type="submit" class="btn small ghost">Suchen</button>' +
+              '</form>' +
+              '<div class="wiki-results" id="wikiResults"></div>'
+              : '<p class="hint">Die Suche geht erst, wenn Folio verbunden und für dieses Projekt ein Bereich eingetragen ist. Links kannst du schon von Hand anlegen.</p>') +
+            '<form id="wikiManualForm" class="wiki-search">' +
+              '<input name="url" class="tk-select" type="url" maxlength="500" placeholder="https://… (Link zur Seite)" required>' +
+              '<input name="title" class="tk-select" maxlength="200" placeholder="Titel (optional)">' +
+              '<button type="submit" class="btn small ghost">Verknüpfen</button>' +
             '</form>' +
-            '<div class="wiki-results" id="wikiResults"></div>' +
-            (data.folio_configured ? '' : '<p class="hint">Folio ist noch nicht verbunden (folio_url/folio_token in inc/local.php). Verknüpfungen gehen trotzdem, die Suche erst nach dem Eintragen.</p>') +
           '</div>' +
           '<div class="tk-pane" data-tk-pane="history"' + (ticketTab === 'history' ? '' : ' hidden') + '>' +
             '<ul class="events" id="events"></ul>' +
@@ -1851,13 +1860,23 @@
       const btn = event.target.closest('[data-comment-delete]');
       if (!btn) return;
       const node = btn.closest('.comment');
-      if (!(await askConfirm('Kommentar löschen?', 'Der Kommentar wird dauerhaft entfernt.'))) return;
+      if (!(await askConfirm('Kommentar löschen?', 'Der Kommentar wird dauerhaft entfernt. Antworten darauf bleiben stehen.'))) return;
       try {
-        await api('comment.delete', { id: Number(node.dataset.id) });
+        const removed = await api('comment.delete', { id: Number(node.dataset.id) });
         dirtyTicket = true;
-        node.remove();
+        const dropComment = function (el) {
+          if (!el) return;
+          const thread = el.classList.contains('reply') ? null : el.closest('.comment-thread');
+          (thread || el).remove();
+        };
+        if (removed.placeholder) {
+          node.outerHTML = commentHTML({ id: Number(node.dataset.id), deleted: true });
+        } else {
+          dropComment(node);
+          if (removed.removed_parent) dropComment(commentsEl.querySelector('.comment-deleted[data-id="' + Number(removed.removed_parent) + '"]'));
+        }
         const commentCount = $('#commentCount');
-        if (commentCount) commentCount.textContent = String(commentsEl.querySelectorAll('.comment').length);
+        if (commentCount) commentCount.textContent = String(commentsEl.querySelectorAll('.comment:not(.comment-deleted)').length);
       } catch (err) {
         toast(err.message, 'error');
       }
@@ -1876,7 +1895,7 @@
         commentsEl.insertAdjacentHTML('beforeend', commentHTML(result.comment));
         area.value = '';
         const commentCount = $('#commentCount');
-        if (commentCount) commentCount.textContent = String(commentsEl.querySelectorAll('.comment').length);
+        if (commentCount) commentCount.textContent = String(commentsEl.querySelectorAll('.comment:not(.comment-deleted)').length);
         setWatchState(true);
       } catch (err) {
         toast(err.message, 'error');
@@ -1894,7 +1913,7 @@
       const rootId = Number(parentNode.dataset.root || parentNode.dataset.id);
       const rootNode = commentsEl.querySelector('.comment:not(.reply)[data-id="' + rootId + '"]');
       try {
-        const result = await api('comment.add', { ticket_id: t.id, text: value, parent_id: rootId });
+        const result = await api('comment.add', { ticket_id: t.id, text: value, parent_id: Number(parentNode.dataset.id) });
         if (rootNode) {
           let box = rootNode.nextElementSibling;
           if (!box || !box.classList.contains('comment-replies')) {
@@ -1909,7 +1928,7 @@
         form.hidden = true;
         dirtyTicket = true;
         const commentCount = $('#commentCount');
-        if (commentCount) commentCount.textContent = String(commentsEl.querySelectorAll('.comment').length);
+        if (commentCount) commentCount.textContent = String(commentsEl.querySelectorAll('.comment:not(.comment-deleted)').length);
         setWatchState(true);
       } catch (err) {
         toast(err.message, 'error');
@@ -1946,19 +1965,32 @@
         }
       });
     }
+    const addWikiLink = async function (url, title) {
+      const result = await api('wiki.link.add', { ticket_id: t.id, url: url, title: title });
+      const empty = wikiLinksEl.querySelector('p.muted');
+      if (empty) empty.remove();
+      wikiLinksEl.insertAdjacentHTML('beforeend', wikiLinkHTML(result.link));
+      refreshWikiCount();
+    };
+    const wikiManualForm = $('#wikiManualForm');
+    if (wikiManualForm) {
+      wikiManualForm.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        try {
+          await addWikiLink(wikiManualForm.elements.url.value.trim(), wikiManualForm.elements.title.value.trim());
+          wikiManualForm.reset();
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+    }
     if (wikiResultsEl) {
       wikiResultsEl.addEventListener('click', async function (event) {
         const btn = event.target.closest('[data-wiki-add]');
         if (!btn) return;
         btn.disabled = true;
         try {
-          const result = await api('wiki.link.add', { ticket_id: t.id, url: btn.dataset.url, title: btn.dataset.title || '' });
-          if (wikiLinksEl) {
-            const empty = wikiLinksEl.querySelector('p.muted');
-            if (empty) empty.remove();
-            wikiLinksEl.insertAdjacentHTML('beforeend', wikiLinkHTML(result.link));
-            refreshWikiCount();
-          }
+          await addWikiLink(btn.dataset.url, btn.dataset.title || '');
           btn.textContent = 'Verknüpft';
         } catch (err) {
           btn.disabled = false;
@@ -4724,11 +4756,11 @@
           '<textarea data-text rows="2" maxlength="5000" placeholder="Beschreibung (optional, Platzhalter möglich)">' + esc(a.text || '') + '</textarea>';
         if (t === 'webhook') h = '<input data-url type="url" maxlength="500" placeholder="https://…" value="' + esc(a.url || '') + '">' +
           '<span class="hint">POST mit JSON: Regel, Ereignis, Auslösende und die Aufgabe (Schlüssel, Titel, Spalte, Priorität, Bearbeiter, Frist, Link). Nur https, keine internen Adressen.</span>';
-        if (t === 'chat') h = '<input data-url type="url" maxlength="500" placeholder="https://… (Teams- oder Slack-Incoming-Webhook)" value="' + esc(a.url || '') + '">' +
+        if (t === 'chat') h = '<input data-url type="url" maxlength="1000" placeholder="https://… (Teams-Workflow oder Slack-Webhook)" value="' + esc(a.url || '') + '">' +
           '<textarea data-text rows="2" maxlength="2000" placeholder="Nachricht (Platzhalter möglich)">' + esc(a.text || '') + '</textarea>' +
-          '<span class="hint">Schickt {"text": "…"} an einen Teams- oder Slack-Incoming-Webhook; der Link zur Aufgabe wird angehängt. Nur https, keine internen Adressen.</span>';
+          '<span class="hint">Teams: in „Workflows“ einen Webhook anlegen und dessen Adresse eintragen. Slack: Incoming Webhook. Der Link zur Aufgabe kommt automatisch dazu. Nur https, keine internen Adressen.</span>';
         if (t === 'ai') h = '<textarea data-prompt rows="2" maxlength="4000" placeholder="Anweisung an die KI, z. B. Fasse die Aufgabe in 3 Stichpunkten zusammen: {title} – {description}">' + esc(a.prompt || '') + '</textarea>' +
-          '<span class="hint">Die Antwort wird als Kommentar von „Automatik“ gespeichert. Endpunkt in inc/local.php: ai_url, ai_model, ai_key (OpenAI-kompatibel). Platzhalter: {key} {title} {description} {column} {assignee} {due}.</span>';
+          '<span class="hint">Die Antwort wird als Kommentar von „Automatik“ gespeichert, höchstens 50 je Regel und Tag. Endpunkt in inc/local.php: ai_url, ai_model, ai_key (OpenAI-kompatibel). Platzhalter: {key} {title} {description} {column} {assignee} {due}.</span>';
         body.innerHTML = h;
         body.hidden = h === '';
         if (t === 'create') {

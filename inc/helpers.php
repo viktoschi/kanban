@@ -647,6 +647,16 @@ function sprint_active(int $projectId): ?array
     return $st->fetch() ?: null;
 }
 
+/** Sprint für eine neue Aufgabe: der laufende (sonst wäre sie auf dem Board unsichtbar) oder null. */
+function sprint_for_new_ticket(int $projectId): ?int
+{
+    $st = db()->prepare("SELECT s.id FROM sprints s JOIN projects p ON p.id = s.project_id
+        WHERE s.project_id = ? AND s.status = 'active' AND p.scrum_enabled = 1 ORDER BY s.id DESC LIMIT 1");
+    $st->execute([$projectId]);
+    $id = (int)($st->fetchColumn() ?: 0);
+    return $id > 0 ? $id : null;
+}
+
 /** Alle Sprints eines Projekts: aktiver zuerst, dann geplante, dann abgeschlossene. */
 function project_sprints(int $projectId): array
 {
@@ -732,7 +742,7 @@ function tickets_move_to_project(array $ids, int $targetProjectId, int $userId):
         $readCounter = $pdo->prepare('SELECT ticket_counter FROM projects WHERE id = ?');
         $maxPos = $pdo->prepare('SELECT COALESCE(MAX(position), 0) + 10 FROM tickets WHERE bucket_id = ?');
         $alias = $pdo->prepare('INSERT OR REPLACE INTO ticket_key_aliases (project_id, ticket_number, ticket_id, created_at) VALUES (?, ?, ?, ?)');
-        $update = $pdo->prepare('UPDATE tickets SET project_id = ?, ticket_number = ?, bucket_id = ?, position = ?, assignee_id = ?, epic_id = ?, updated_at = ? WHERE id = ?');
+        $update = $pdo->prepare('UPDATE tickets SET project_id = ?, ticket_number = ?, bucket_id = ?, position = ?, assignee_id = ?, epic_id = ?, sprint_id = NULL, updated_at = ? WHERE id = ?');
         $ticketLabels = $pdo->prepare('SELECT l.name, l.color FROM ticket_labels tl JOIN labels l ON l.id = tl.label_id WHERE tl.ticket_id = ?');
         $findLabel = $pdo->prepare('SELECT id FROM labels WHERE project_id = ? AND name = ? COLLATE NOCASE');
         $makeLabel = $pdo->prepare('INSERT INTO labels (project_id, name, color, created_at) VALUES (?, ?, ?, ?)');
@@ -1227,8 +1237,8 @@ function score_class($score): string
 
 function ticket_event_log(int $ticketId, ?int $userId, string $kind, ?string $field = null, ?string $oldValue = null, ?string $newValue = null): void
 {
-    $st = db()->prepare('INSERT INTO ticket_events (ticket_id, user_id, kind, field, old_value, new_value, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
-    $st->execute([$ticketId, $userId, $kind, $field, $oldValue, $newValue, date('Y-m-d H:i:s')]);
+    $st = db()->prepare('INSERT INTO ticket_events (ticket_id, user_id, kind, field, old_value, new_value, created_at, automated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+    $st->execute([$ticketId, $userId, $kind, $field, $oldValue, $newValue, date('Y-m-d H:i:s'), $userId === null ? 1 : 0]);
     automation_enqueue($ticketId, $userId, $kind, $field, $oldValue, $newValue);
 }
 
@@ -1311,6 +1321,15 @@ function ticket_event_text(array $e): string
     return 'Änderung';
 }
 
+/** Name zu einem Kommentar oder Verlaufseintrag; ohne Person: Automatik oder gelöschtes Konto. */
+function author_label(array $row): string
+{
+    if ($row['user_id'] !== null) {
+        return (string)($row['display_name'] ?? 'Gelöschter Nutzer');
+    }
+    return !empty($row['automated']) ? 'Automatik' : 'Gelöschter Nutzer';
+}
+
 function ticket_events_list(int $ticketId, int $limit = 120): array
 {
     $limit = max(1, min(500, $limit));
@@ -1324,7 +1343,7 @@ function ticket_events_list(int $ticketId, int $limit = 120): array
             'text' => ticket_event_text($row),
             'created_at' => $row['created_at'],
             'ago' => time_ago($row['created_at']),
-            'display_name' => $row['user_id'] === null ? 'Automatik' : $row['display_name'],
+            'display_name' => author_label($row),
             'color' => $row['user_id'] === null ? '#8a8886' : $row['color'],
         ];
     }

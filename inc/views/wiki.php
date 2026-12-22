@@ -2,18 +2,21 @@
 /** @var array $user */
 $wikiQuery = trim((string)($_GET['q'] ?? ''));
 $wikiResult = null;
+$wikiSpace = folio_project_space(current_project());
 if ($wikiQuery !== '') {
-    $wikiResult = folio_search(mb_substr($wikiQuery, 0, 200), 20);
+    $wikiResult = folio_search(mb_substr($wikiQuery, 0, 200), $wikiSpace, 20);
 }
 ?>
 <div class="page-toolbar">
-  <p class="muted">Das Wiki liegt in Folio. Hier durchsuchst du Folio; im Aufgabenfenster (Reiter „Wiki“) verknüpfst du Seiten mit Aufgaben.</p>
+  <p class="muted">Das Wiki liegt in Folio. Hier durchsuchst du den Bereich des aktuellen Projekts; im Aufgabenfenster (Reiter „Wiki“) verknüpfst du Seiten mit Aufgaben.</p>
 </div>
 
 <section class="card-panel wiki-panel">
   <h2>Wiki-Suche</h2>
   <?php if (!folio_configured()): ?>
     <p class="muted">Folio ist noch nicht verbunden. Trage in <code>inc/local.php</code> <code>folio_url</code> und <code>folio_token</code> ein (Token: Folio → Benutzermenü → API tokens, Präfix <code>folio_pat_</code>), optional <code>folio_space</code>.</p>
+  <?php elseif ($wikiSpace === ''): ?>
+    <p class="muted">Für dieses Projekt ist noch kein Folio-Bereich eingetragen. Das macht der System-Admin unter <a href="index.php?view=settings">Einstellungen → Projekt</a>.</p>
   <?php else: ?>
     <form method="get" action="index.php" class="wiki-page-search">
       <input type="hidden" name="view" value="wiki">

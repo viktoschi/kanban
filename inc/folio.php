@@ -43,13 +43,24 @@ function folio_api_get(string $path, array $query = []): array
     return ['ok' => true, 'data' => $data];
 }
 
-/** Seiten-Suche in Folio; hits: [{id, space, path, title, snippet, url}]. */
-function folio_search(string $query, int $limit = 15): array
+/** Folio-Bereich eines Projekts: eigener Eintrag (nur System-Admin) oder der gemeinsame aus inc/local.php. */
+function folio_project_space(?array $project): string
 {
-    $params = ['q' => $query, 'limit' => max(1, min(100, $limit))];
-    if (FOLIO_SPACE !== '') {
-        $params['space'] = FOLIO_SPACE;
+    $space = trim((string)($project['folio_space'] ?? ''));
+    return $space !== '' ? $space : FOLIO_SPACE;
+}
+
+/**
+ * Seiten-Suche in einem Folio-Bereich; hits: [{id, space, path, title, snippet, url}].
+ * Alle suchen mit demselben Server-Token, Folio kennt die Person also nicht. Deshalb nie ohne
+ * Bereich suchen und Treffer aus anderen Bereichen verwerfen: Projektzugriff = Leserecht.
+ */
+function folio_search(string $query, string $space, int $limit = 15): array
+{
+    if ($space === '') {
+        return ['ok' => false, 'error' => 'Für dieses Projekt ist noch kein Folio-Bereich eingetragen (Projekt-Einstellungen, nur System-Admin).'];
     }
+    $params = ['q' => $query, 'space' => $space, 'limit' => max(1, min(100, $limit))];
     $res = folio_api_get('/api/search', $params);
     if (empty($res['ok'])) {
         return $res;
@@ -59,7 +70,9 @@ function folio_search(string $query, int $limit = 15): array
         if (!is_array($hit) || empty($hit['id'])) {
             continue;
         }
-        $space = (string)($hit['space'] ?? '');
+        if ((string)($hit['space'] ?? '') !== $space) {
+            continue;
+        }
         $hits[] = [
             'id' => (string)$hit['id'],
             'space' => $space,

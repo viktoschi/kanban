@@ -7,12 +7,21 @@ on:
 jobs:
   lint:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        php: ['8.1', '8.3', '8.5']
     steps:
       - uses: actions/checkout@v5
       - uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.3'
+          php-version: ${{ matrix.php }}
           coverage: none
+          extensions: pdo_sqlite, intl, gd, sodium
       - name: Syntaxpruefung aller PHP-Dateien
         run: |
           find . -name '*.php' -print0 | xargs -0 -n1 -P4 php -l
+      - name: Funktionstest
+        run: |
+          export KANBAN_DATA="$(mktemp -d)"
+          php tests/smoke.php
+          php tests/smoke.php upgrade

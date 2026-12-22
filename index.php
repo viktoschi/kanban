@@ -392,7 +392,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect('index.php?view=settings');
         }
         try {
+            $folioSpace = null;
+            if (is_admin($user) && isset($_POST['folio_space'])) {
+                // nur System-Admin: sonst könnte ein Projekt-Admin fremde Wiki-Bereiche freischalten
+                $folioSpace = trim((string)$_POST['folio_space']);
+                if (!preg_match('/^[A-Za-z0-9._-]{0,80}$/', $folioSpace)) {
+                    throw new InvalidArgumentException('Folio-Bereich: nur Buchstaben, Ziffern, Punkt, Binde- und Unterstrich.');
+                }
+            }
             project_update($projectId, $name, $color, isset($_POST['scrum_enabled']));
+            if ($folioSpace !== null) {
+                db()->prepare('UPDATE projects SET folio_space = ? WHERE id = ?')->execute([$folioSpace, $projectId]);
+            }
             flash('ok', 'Projekt gespeichert.');
         } catch (InvalidArgumentException $e) {
             flash('error', $e->getMessage());
@@ -791,7 +802,7 @@ if ($view === 'board') {
             ep.title AS epic_title,
             (SELECT COUNT(*) FROM checklist_items ci WHERE ci.ticket_id = t.id) AS cl_total,
             (SELECT COUNT(*) FROM checklist_items ci WHERE ci.ticket_id = t.id AND ci.done = 1) AS cl_done,
-            (SELECT COUNT(*) FROM comments co WHERE co.ticket_id = t.id) AS comment_count,
+            (SELECT COUNT(*) FROM comments co WHERE co.ticket_id = t.id AND co.deleted_at IS NULL) AS comment_count,
             (SELECT COUNT(*) FROM sketches sk WHERE sk.ticket_id = t.id) AS sketch_count,
             (SELECT sk.id FROM sketches sk WHERE sk.ticket_id = t.id AND sk.png IS NOT NULL ORDER BY sk.updated_at DESC, sk.id DESC LIMIT 1) AS sketch_id,
             (SELECT sk.png FROM sketches sk WHERE sk.ticket_id = t.id AND sk.png IS NOT NULL ORDER BY sk.updated_at DESC, sk.id DESC LIMIT 1) AS sketch_png,
@@ -1464,7 +1475,7 @@ if ($view === 'search') {
                 END AS score_value,
                 (SELECT COUNT(*) FROM checklist_items ci WHERE ci.ticket_id = t.id) AS checklist_total,
                 (SELECT COUNT(*) FROM checklist_items ci WHERE ci.ticket_id = t.id AND ci.done = 1) AS checklist_done,
-                (SELECT COUNT(*) FROM comments cm WHERE cm.ticket_id = t.id) AS comment_count,
+                (SELECT COUNT(*) FROM comments cm WHERE cm.ticket_id = t.id AND cm.deleted_at IS NULL) AS comment_count,
                 (SELECT COUNT(*) FROM ticket_files tf WHERE tf.ticket_id = t.id) AS file_count,
                 (SELECT COUNT(*) FROM ticket_dependencies td
                     JOIN tickets dt ON dt.id = td.depends_on_id
@@ -1573,7 +1584,7 @@ if ($view === 'backlog') {
         $st = db()->prepare('SELECT t.id, t.project_id, t.title, t.priority, t.is_epic, t.issue_type, t.sprint_id, t.position,
                 b.name AS bucket_name, b.color AS bucket_color, b.is_done, u.display_name AS assignee_name
             FROM tickets t JOIN buckets b ON b.id = t.bucket_id LEFT JOIN users u ON u.id = t.assignee_id
-            WHERE t.project_id = ? AND t.archived_at IS NULL
+            WHERE t.project_id = ? AND t.archived_at IS NULL AND (b.is_done = 0 OR t.sprint_id IS NOT NULL)
             ORDER BY t.position, t.id');
         $st->execute([$backlogProjectId]);
         $backlogTickets = $st->fetchAll();

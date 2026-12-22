@@ -360,7 +360,8 @@ function api_handle(string $action, array $input, array $user): void
                     'edited_at' => $comment['edited_at'] ?? null,
                     'created_at' => $comment['created_at'],
                     'user_id' => $comment['user_id'] !== null ? (int)$comment['user_id'] : null,
-                    'display_name' => $comment['user_id'] === null ? 'Automatik' : $comment['display_name'],
+                    'deleted' => !empty($comment['deleted_at']),
+                    'display_name' => author_label($comment),
                     'color' => $comment['user_id'] === null ? '#8a8886' : $comment['color'],
                     'ago' => time_ago($comment['created_at']),
                     'parent_id' => !empty($comment['parent_id']) ? (int)$comment['parent_id'] : null,
@@ -506,7 +507,7 @@ function api_handle(string $action, array $input, array $user): void
                 'checklist' => $checklist,
                 'comments' => $comments,
                 'wiki_links' => wiki_ticket_links($id),
-                'folio_configured' => folio_configured(),
+                'folio_search' => folio_configured() && folio_project_space(current_project()) !== '',
                 'files' => api_file_list($id),
                 'events' => ticket_events_list($id),
                 'users' => $users,
@@ -568,9 +569,9 @@ function api_handle(string $action, array $input, array $user): void
                 $st->execute([(int)$bucket['project_id']]);
                 $ticketNumber = (int)$st->fetchColumn();
 
-                $st = $pdo->prepare('INSERT INTO tickets (project_id, ticket_number, bucket_id, title, description, summary, priority, assignee_id, due_date, start_date, created_by, position, is_epic, epic_id, issue_type, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-                $st->execute([(int)$bucket['project_id'], $ticketNumber, $bucketId, $title, $description, $summary, $priority, $assigneeId, $dueDate, $startDate, (int)$user['id'], $position, $isEpic, $epicId, $issueType, $now, $now]);
+                $st = $pdo->prepare('INSERT INTO tickets (project_id, ticket_number, bucket_id, title, description, summary, priority, assignee_id, due_date, start_date, created_by, position, is_epic, epic_id, issue_type, created_at, updated_at, sprint_id)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+                $st->execute([(int)$bucket['project_id'], $ticketNumber, $bucketId, $title, $description, $summary, $priority, $assigneeId, $dueDate, $startDate, (int)$user['id'], $position, $isEpic, $epicId, $issueType, $now, $now, sprint_for_new_ticket((int)$bucket['project_id'])]);
                 $ticketId = (int)$pdo->lastInsertId();
                 $pdo->commit();
             } catch (Throwable $e) {
@@ -1624,9 +1625,9 @@ function api_handle(string $action, array $input, array $user): void
                 $st->execute([$bucketId]);
                 $position = (int)$st->fetchColumn();
 
-                $st = $pdo->prepare("INSERT INTO tickets (project_id, ticket_number, bucket_id, title, description, summary, priority, assignee_id, due_date, start_date, created_by, position, is_epic, epic_id, issue_type, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, '', ?, 'normal', ?, NULL, NULL, ?, ?, 0, ?, 'task', ?, ?)");
-                $st->execute([$projectId, $ticketNumber, $bucketId, $title, $summary, $assigneeId, (int)$user['id'], $position, $epicId, $now, $now]);
+                $st = $pdo->prepare("INSERT INTO tickets (project_id, ticket_number, bucket_id, title, description, summary, priority, assignee_id, due_date, start_date, created_by, position, is_epic, epic_id, issue_type, created_at, updated_at, sprint_id)
+                    VALUES (?, ?, ?, ?, '', ?, 'normal', ?, NULL, NULL, ?, ?, 0, ?, 'task', ?, ?, ?)");
+                $st->execute([$projectId, $ticketNumber, $bucketId, $title, $summary, $assigneeId, (int)$user['id'], $position, $epicId, $now, $now, sprint_for_new_ticket($projectId)]);
                 $newId = (int)$pdo->lastInsertId();
 
                 $st = $pdo->prepare('INSERT INTO ticket_dependencies (ticket_id, depends_on_id, created_at) VALUES (?, ?, ?)');
@@ -1691,7 +1692,7 @@ function api_handle(string $action, array $input, array $user): void
                 ? api_int($input, 'parent_id') : null;
             $parent = null;
             if ($parentId !== null) {
-                $st = db()->prepare('SELECT id, parent_id, user_id FROM comments WHERE id = ? AND ticket_id = ?');
+                $st = db()->prepare('SELECT id, parent_id, user_id, deleted_at FROM comments WHERE id = ? AND ticket_id = ?');
                 $st->execute([$parentId, $ticketId]);
                 $parent = $st->fetch();
                 if (!$parent) {
@@ -1709,7 +1710,7 @@ function api_handle(string $action, array $input, array $user): void
             add_watcher($ticketId, (int)$user['id']);
             ticket_event_log($ticketId, (int)$user['id'], 'comment', null, null, $text);
             $mentionIds = mention_user_ids($text);
-            if ($parent && $parent['user_id'] !== null && (int)$parent['user_id'] !== (int)$user['id']) {
+            if ($parent && $parent['deleted_at'] === null && $parent['user_id'] !== null && (int)$parent['user_id'] !== (int)$user['id']) {
                 $mentionIds[] = (int)$parent['user_id'];
             }
             $mentionIds = array_values(array_unique($mentionIds));
@@ -1742,6 +1743,9 @@ function api_handle(string $action, array $input, array $user): void
             $comment = $st->fetch();
             if (!$comment) {
                 throw new InvalidArgumentException('Kommentar nicht gefunden.');
+            }
+            if (!empty($comment['deleted_at'])) {
+                throw new InvalidArgumentException('Dieser Kommentar wurde gelöscht.');
             }
             if ($comment['user_id'] === null || (int)$comment['user_id'] !== (int)$user['id']) {
                 throw new InvalidArgumentException('Bearbeiten kann nur, wer den Kommentar geschrieben hat.');
@@ -1779,10 +1783,37 @@ function api_handle(string $action, array $input, array $user): void
             if (!$own && !is_project_admin($user, current_project_id())) {
                 throw new InvalidArgumentException('Du darfst nur eigene Kommentare löschen.');
             }
-            $st = db()->prepare('DELETE FROM comments WHERE id = ?');
-            $st->execute([$id]);
+            if (!empty($comment['deleted_at'])) {
+                throw new InvalidArgumentException('Dieser Kommentar ist schon gelöscht.');
+            }
+            // Hat der Kommentar Antworten, bleibt ein leerer Platzhalter: fremde Antworten nie mitlöschen
+            $pdo = db();
+            $placeholder = false;
+            $removedParent = null;
+            $pdo->beginTransaction();
+            try {
+                $st = $pdo->prepare('SELECT COUNT(*) FROM comments WHERE parent_id = ?');
+                $st->execute([$id]);
+                $placeholder = (int)$st->fetchColumn() > 0;
+                if ($placeholder) {
+                    $pdo->prepare("UPDATE comments SET text = '', edited_at = NULL, deleted_at = ? WHERE id = ?")->execute([date('Y-m-d H:i:s'), $id]);
+                    $pdo->prepare('DELETE FROM comment_reactions WHERE comment_id = ?')->execute([$id]);
+                } else {
+                    $pdo->prepare('DELETE FROM comments WHERE id = ?')->execute([$id]);
+                    // war es die letzte Antwort unter einem Platzhalter, verschwindet auch der
+                    if ($comment['parent_id'] !== null) {
+                        $st = $pdo->prepare('DELETE FROM comments WHERE id = ? AND deleted_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM comments r WHERE r.parent_id = comments.id)');
+                        $st->execute([(int)$comment['parent_id']]);
+                        $removedParent = $st->rowCount() > 0 ? (int)$comment['parent_id'] : null;
+                    }
+                }
+                $pdo->commit();
+            } catch (Throwable $e) {
+                $pdo->rollBack();
+                throw $e;
+            }
             ticket_event_log((int)$comment['ticket_id'], (int)$user['id'], 'comment_delete');
-            json_out(['ok' => true]);
+            json_out(['ok' => true, 'placeholder' => $placeholder, 'removed_parent' => $removedParent]);
             break;
 
         case 'comment.react':
@@ -1792,7 +1823,7 @@ function api_handle(string $action, array $input, array $user): void
             if (!in_array($emoji, $allowedEmoji, true)) {
                 throw new InvalidArgumentException('Unbekanntes Emoji.');
             }
-            $st = db()->prepare('SELECT c.id FROM comments c JOIN tickets t ON t.id = c.ticket_id WHERE c.id = ? AND t.project_id = ?');
+            $st = db()->prepare('SELECT c.id FROM comments c JOIN tickets t ON t.id = c.ticket_id WHERE c.id = ? AND t.project_id = ? AND c.deleted_at IS NULL');
             $st->execute([$id, current_project_id()]);
             if (!$st->fetch()) {
                 throw new InvalidArgumentException('Kommentar nicht gefunden.');
@@ -1811,7 +1842,7 @@ function api_handle(string $action, array $input, array $user): void
             if ($query === '') {
                 json_out(['ok' => true, 'hits' => []]);
             }
-            $res = folio_search(mb_substr($query, 0, 200), 15);
+            $res = folio_search(mb_substr($query, 0, 200), folio_project_space(current_project()), 15);
             if (empty($res['ok'])) {
                 throw new InvalidArgumentException((string)($res['error'] ?? 'Wiki-Suche fehlgeschlagen.'));
             }
@@ -1828,6 +1859,11 @@ function api_handle(string $action, array $input, array $user): void
             }
             if (FOLIO_URL !== '' && strcasecmp((string)parse_url($url, PHP_URL_HOST), (string)parse_url(FOLIO_URL, PHP_URL_HOST)) !== 0) {
                 throw new InvalidArgumentException('Wiki-Adresse muss zur verbundenen Folio-Instanz gehören.');
+            }
+            $st = db()->prepare('SELECT 1 FROM ticket_wiki_links WHERE ticket_id = ? AND url = ?');
+            $st->execute([$ticketId, $url]);
+            if ($st->fetchColumn()) {
+                throw new InvalidArgumentException('Diese Seite ist schon verknüpft.');
             }
             $now = date('Y-m-d H:i:s');
             db()->prepare('INSERT INTO ticket_wiki_links (ticket_id, url, title, created_by, created_at) VALUES (?, ?, ?, ?, ?)')

@@ -1,6 +1,6 @@
 /* Service Worker des Kanban: Offline-Seite, schnelle Assets, Push-Benachrichtigungen.
    Seiten und API laufen immer übers Netz (keine veralteten Daten). */
-const CACHE = 'kanban-v1';
+const CACHE = 'kanban-v2';
 const OFFLINE_URL = 'offline.html';
 const PRECACHE = [OFFLINE_URL, 'assets/icons/icon-192.png', 'assets/icons/icon-512.png'];
 
@@ -12,7 +12,8 @@ self.addEventListener('install', function (event) {
 self.addEventListener('activate', function (event) {
   event.waitUntil(
     caches.keys().then(function (keys) {
-      return Promise.all(keys.filter(function (key) { return key !== CACHE; }).map(function (key) { return caches.delete(key); }));
+      // Der Cache-Speicher gilt für die ganze Domain: nur eigene alte Caches löschen
+      return Promise.all(keys.filter(function (key) { return key.indexOf('kanban-') === 0 && key !== CACHE; }).map(function (key) { return caches.delete(key); }));
     }).then(function () { return self.clients.claim(); })
   );
 });
@@ -25,7 +26,11 @@ self.addEventListener('fetch', function (event) {
 
   // Seiten: immer Netz, ohne Verbindung die Offline-Seite
   if (request.mode === 'navigate') {
-    event.respondWith(fetch(request).catch(function () { return caches.match(OFFLINE_URL); }));
+    event.respondWith(fetch(request).catch(function () {
+      return caches.match(OFFLINE_URL).then(function (cached) {
+        return cached || new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+      });
+    }));
     return;
   }
 

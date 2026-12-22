@@ -707,7 +707,7 @@ function automation_apply(array $a, array $t, ?int $actorId, array $rule): ?stri
             if ($text === '') {
                 return null;
             }
-            $pdo->prepare('INSERT INTO comments (ticket_id, user_id, text, created_at) VALUES (?, NULL, ?, ?)')->execute([$id, mb_substr($text, 0, 5000), $now]);
+            $pdo->prepare('INSERT INTO comments (ticket_id, user_id, text, created_at, automated) VALUES (?, NULL, ?, ?, 1)')->execute([$id, mb_substr($text, 0, 5000), $now]);
             $touch->execute([$now, $id]);
             return 'Kommentar geschrieben';
 
@@ -854,9 +854,9 @@ function automation_apply(array $a, array $t, ?int $actorId, array $rule): ?stri
             $link = (string)($a['link'] ?? 'none');
             $epicId = $link === 'child' && (int)$t['is_epic'] === 1 && $targetProject === $projectId ? $id : null;
             $creator = $actorId ?? ($rule['created_by'] !== null ? (int)$rule['created_by'] : null);
-            $pdo->prepare("INSERT INTO tickets (project_id, ticket_number, bucket_id, title, description, summary, priority, assignee_id, due_date, start_date, created_by, position, is_epic, epic_id, issue_type, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, '', 'normal', ?, NULL, NULL, ?, ?, 0, ?, 'task', ?, ?)")
-                ->execute([$targetProject, (int)$proj['ticket_counter'], $bucketId, mb_substr($title, 0, 200), mb_substr(trim(automation_text((string)($a['text'] ?? ''), $t, $actorId)), 0, 10000), $assignee, $creator, $position, $epicId, $now, $now]);
+            $pdo->prepare("INSERT INTO tickets (project_id, ticket_number, bucket_id, title, description, summary, priority, assignee_id, due_date, start_date, created_by, position, is_epic, epic_id, issue_type, created_at, updated_at, sprint_id)
+                VALUES (?, ?, ?, ?, ?, '', 'normal', ?, NULL, NULL, ?, ?, 0, ?, 'task', ?, ?, ?)")
+                ->execute([$targetProject, (int)$proj['ticket_counter'], $bucketId, mb_substr($title, 0, 200), mb_substr(trim(automation_text((string)($a['text'] ?? ''), $t, $actorId)), 0, 10000), $assignee, $creator, $position, $epicId, $now, $now, sprint_for_new_ticket($targetProject)]);
             $newId = (int)$pdo->lastInsertId();
             ticket_event_log($newId, null, 'created');
             ticket_event_log($newId, null, 'automation', null, (string)$rule['name'], 'angelegt von ' . automation_ticket_key($t));
@@ -898,15 +898,13 @@ function automation_apply(array $a, array $t, ?int $actorId, array $rule): ?stri
 
         case 'chat':
             $url = (string)($a['url'] ?? '');
-            if (!automation_url_allowed($url)) {
-                throw new InvalidArgumentException('Webhook-Adresse ist nicht erlaubt.');
-            }
+            automation_chat_check($url);
             $text = trim(automation_text((string)($a['text'] ?? ''), $t, $actorId));
             if ($text === '') {
                 throw new InvalidArgumentException('Nachricht fehlt.');
             }
             $link = ticket_url($id, $projectId, true);
-            $GLOBALS['KANBAN_AUTOMATION_HOOKS'][] = ['url' => $url, 'payload' => ['text' => mb_substr($text . "\n\n" . $link, 0, 4000)]];
+            $GLOBALS['KANBAN_AUTOMATION_HOOKS'][] = ['url' => $url, 'payload' => automation_chat_payload($url, $text, $link)];
             return !empty($GLOBALS['KANBAN_AUTOMATION_DRY']) ? 'Teams/Slack-Nachricht an ' . (string)parse_url($url, PHP_URL_HOST) . ' (wird im Test nicht gesendet)' : null;
 
         case 'ai':
@@ -916,6 +914,14 @@ function automation_apply(array $a, array $t, ?int $actorId, array $rule): ?stri
             }
             if (!empty($GLOBALS['KANBAN_AUTOMATION_DRY'])) {
                 return 'KI-Kommentar (wird im Test nicht erzeugt)';
+            }
+            // Kostenbremse: höchstens 50 KI-Aufrufe je Regel und Tag, weitere werden übersprungen
+            $day = date('Y-m-d');
+            $pdo->prepare('INSERT OR IGNORE INTO automation_mail_count (rule_id, day, sent) VALUES (?, ?, 0)')->execute([(int)$rule['id'], $day]);
+            $st = $pdo->prepare('UPDATE automation_mail_count SET ai = ai + 1 WHERE rule_id = ? AND day = ? AND ai < 50');
+            $st->execute([(int)$rule['id'], $day]);
+            if ($st->rowCount() === 0) {
+                return 'KI übersprungen (Tagesgrenze von 50 je Regel)';
             }
             $GLOBALS['KANBAN_AUTOMATION_AI'][] = ['ticket_id' => $id, 'prompt' => mb_substr($prompt, 0, 4000)];
             return null;
@@ -1109,9 +1115,7 @@ function automation_validate_actions(mixed $list, array &$ctx, int $depth): arra
                 break;
             case 'chat':
                 $clean['url'] = trim((string)($a['url'] ?? ''));
-                if (!automation_url_allowed($clean['url'])) {
-                    throw new InvalidArgumentException('Teams/Slack: nur https-Adressen im öffentlichen Internet.');
-                }
+                automation_chat_check($clean['url']);
                 $clean['text'] = mb_substr(trim((string)($a['text'] ?? '')), 0, 2000);
                 $ok = $clean['text'] !== '';
                 break;
@@ -1203,7 +1207,7 @@ function automation_validate_actions(mixed $list, array &$ctx, int $depth): arra
 function automation_url_allowed(string $url, ?array &$ips = null): bool
 {
     $ips = [];
-    if ($url === '' || strlen($url) > 500) {
+    if ($url === '' || strlen($url) > 1000) {
         return false;
     }
     $parts = parse_url($url);
@@ -1264,6 +1268,41 @@ function automation_webhook_send(string $url, array $payload): int
     ]);
     curl_exec($ch);
     return (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+}
+
+/** Teams/Slack-Adresse prüfen; wirft eine verständliche Meldung. */
+function automation_chat_check(string $url): void
+{
+    $host = strtolower((string)parse_url($url, PHP_URL_HOST));
+    if ($host === 'outlook.office.com' || str_ends_with($host, '.webhook.office.com')) {
+        throw new InvalidArgumentException('Microsoft hat diese Teams-Webhooks abgeschaltet. Lege in Teams über „Workflows“ einen neuen Webhook an.');
+    }
+    if (!automation_url_allowed($url)) {
+        throw new InvalidArgumentException('Teams/Slack: nur https-Adressen im öffentlichen Internet.');
+    }
+}
+
+/** Nachricht im passenden Format: Teams-Workflows erwarten eine Adaptive Card, Slack und andere {"text": …}. */
+function automation_chat_payload(string $url, string $text, string $link): array
+{
+    $host = strtolower((string)parse_url($url, PHP_URL_HOST));
+    if (!str_ends_with($host, '.logic.azure.com') && !str_ends_with($host, '.powerplatform.com')) {
+        return ['text' => mb_substr($text, 0, 3500) . "\n\n" . $link];
+    }
+    return [
+        'type' => 'message',
+        'attachments' => [[
+            'contentType' => 'application/vnd.microsoft.card.adaptive',
+            'contentUrl' => null,
+            'content' => [
+                '$schema' => 'http://adaptivecards.io/schemas/adaptive-card.json',
+                'type' => 'AdaptiveCard',
+                'version' => '1.4',
+                'body' => [['type' => 'TextBlock', 'text' => mb_substr($text, 0, 3500), 'wrap' => true]],
+                'actions' => [['type' => 'Action.OpenUrl', 'title' => 'Aufgabe öffnen', 'url' => $link]],
+            ],
+        ]],
+    ];
 }
 
 /** KI-Aufruf (OpenAI-kompatibel, Chat Completions): ['ok'=>true,'text'=>…] oder ['ok'=>false,'error'=>…]. */
@@ -1359,7 +1398,7 @@ function automation_send_deferred(): void
             try {
                 $freshAi = automation_fresh_db();
                 $nowAi = date('Y-m-d H:i:s');
-                $freshAi->prepare('INSERT INTO comments (ticket_id, user_id, text, created_at) VALUES (?, NULL, ?, ?)')
+                $freshAi->prepare('INSERT INTO comments (ticket_id, user_id, text, created_at, automated) VALUES (?, NULL, ?, ?, 1)')
                     ->execute([(int)$aiJob['ticket_id'], mb_substr((string)$ai['text'], 0, 5000), $nowAi]);
                 $freshAi->prepare('UPDATE tickets SET updated_at = ? WHERE id = ?')->execute([$nowAi, (int)$aiJob['ticket_id']]);
                 $notes[] = 'KI-Kommentar geschrieben';
@@ -1379,7 +1418,7 @@ function automation_send_deferred(): void
             if ($failedAny) {
                 $fresh->prepare('UPDATE automation_rules SET last_error = ? WHERE id = ?')->execute([mb_substr(implode('; ', $notes), 0, 300), (int)$job['rule']['id']]);
             }
-            $fresh->prepare('INSERT INTO ticket_events (ticket_id, user_id, kind, field, old_value, new_value, created_at) VALUES (?, NULL, ?, NULL, ?, ?, ?)')
+            $fresh->prepare('INSERT INTO ticket_events (ticket_id, user_id, kind, field, old_value, new_value, created_at, automated) VALUES (?, NULL, ?, NULL, ?, ?, ?, 1)')
                 ->execute([(int)$job['ticket_id'], 'automation', (string)$job['rule']['name'], implode('; ', $notes), $now]);
         } catch (Throwable $e) {
             error_log('Kanban-Automatik Versand: ' . $e->getMessage());

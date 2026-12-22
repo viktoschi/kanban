@@ -188,3 +188,13 @@ damit ein anderer Agent weiß, wo was liegt. Hochladen: `python D:\coding\repos\
 - **Backlog-Seite** `index.php?view=backlog`: Sprint anlegen (Name, Ziel, Start/Ende optional), Sprints starten/abschließen/löschen, Aufgaben per Auswahl in Sprints oder ins Backlog verschieben (POST-Formulare mit CSRF, `sprint.create`, `sprint.start`, `sprint.complete`, `sprint.delete`, `ticket.sprint` in index.php). Nur ein aktiver Sprint je Projekt. Beim Abschließen wandern offene Aufgaben zurück ins Backlog, erledigte bleiben am Sprint.
 - **Board:** Läuft ein Sprint, zeigt das Board nur dessen Aufgaben (Hinweiszeile mit Sprintname/Ende und Link zum Backlog). Ohne aktiven Sprint bleibt alles sichtbar wie bisher.
 - Nav-Eintrag und Icon `backlog` in `inc/layout.php`; Ansicht `inc/views/backlog.php`; Helfer `sprint_active()`, `project_sprints()` in `inc/helpers.php`.
+
+## Version 1.55.0 (22.12.2026) – Korrekturen
+- **Sprint:** Neue Aufgaben (Board, MCP, Checkliste, Automatik) kommen in den laufenden Sprint (`sprint_for_new_ticket()`), sonst wären sie auf dem Board unsichtbar. Beim Verschieben in ein anderes Projekt wird der Sprint geleert; falsch zugeordnete werden beim Update bereinigt. Das Backlog zeigt keine erledigten Aufgaben ohne Sprint.
+- **Kommentare:** Hat ein gelöschter Kommentar Antworten, bleibt ein leerer Platzhalter (`comments.deleted_at`), der mit der letzten Antwort verschwindet. Antworten auf Antworten benachrichtigen deren Verfasser.
+- **Automatik oder gelöschtes Konto:** eigenes Feld `automated` in `comments` und `ticket_events`; Anzeige über `author_label()`.
+- **Folio:** Suche nur im Bereich des Projekts (`projects.folio_space`, nur System-Admin; Vorgabe `folio_space`), weil alle denselben Server-Token benutzen. Links lassen sich von Hand anlegen.
+- **Teams:** Adaptive Card für Workflows-Webhooks (`*.logic.azure.com`, `*.powerplatform.com`); die abgeschalteten `webhook.office.com`-Adressen werden abgelehnt. Slack unverändert `{"text": …}`.
+- **KI-Aktion:** höchstens 50 Aufrufe je Regel und Tag (`automation_mail_count.ai`), weitere werden übersprungen.
+- **Service Worker:** löscht nur noch eigene Caches (`kanban-…`); der Cache-Speicher gilt für die ganze Domain. Aus demselben Grund nie `localStorage.clear()` oder `Clear-Site-Data` einbauen.
+- **PHP:** Mindestversion ist 8.1; die CI prüft 8.1, 8.3 und 8.5.
