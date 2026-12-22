@@ -4075,7 +4075,10 @@
 
   /* ---------------- App (PWA): Service Worker ---------------- */
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('sw.js').catch(function () { /* ohne SW läuft alles normal */ });
+    // Version anhängen: vorgeschaltete Proxys liefern sw.js sonst nach einem Update noch alt aus
+    const appScript = document.querySelector('script[src*="assets/app.js?v="]');
+    const swVersion = appScript ? '?v=' + encodeURIComponent(appScript.getAttribute('src').split('?v=')[1]) : '';
+    navigator.serviceWorker.register('sw.js' + swVersion).catch(function () { /* ohne SW läuft alles normal */ });
   }
 
   /* ---------------- Berichte: Diagramme ---------------- */
