@@ -69,6 +69,8 @@ if (($argv[1] ?? '') === 'downgrade') {
     }
     $foreign = (int)$old->query("SELECT id FROM sprints LIMIT 1")->fetchColumn();
     $old->exec("UPDATE tickets SET sprint_id = $foreign WHERE project_id <> (SELECT project_id FROM sprints WHERE id = $foreign)");
+    // im Test entsteht alles in derselben Sekunde; der Umbau unterscheidet aber nach der Zeit
+    $old->exec("UPDATE comments SET created_at = '2020-01-01 09:00:00' WHERE text = 'von Ben'");
     // Kommentar eines gelöschten Kontos, lange vor jeder Automatik
     $old->exec("INSERT INTO comments (ticket_id, user_id, text, created_at) VALUES (1, NULL, 'altes Konto', '2020-01-01 10:00:00')");
     file_put_contents(DATA_DIR . '/before', (string)$before);
