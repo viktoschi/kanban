@@ -1459,11 +1459,12 @@ function api_handle(string $action, array $input, array $user): void
 
             $st = db()->prepare('INSERT INTO checklist_items (ticket_id, text, done, position, created_at) VALUES (?, ?, 0, ?, ?)');
             $st->execute([$ticketId, $text, $position, date('Y-m-d H:i:s')]);
+            $itemId = (int)db()->lastInsertId(); // vor dem Verlaufseintrag, sonst käme dessen ID
             ticket_event_log($ticketId, (int)$user['id'], 'checklist_add', null, null, $text);
             json_out([
                 'ok' => true,
                 'item' => [
-                    'id' => (int)db()->lastInsertId(),
+                    'id' => $itemId,
                     'text' => $text,
                     'done' => 0,
                 ],
@@ -2644,9 +2645,10 @@ function api_handle(string $action, array $input, array $user): void
             $now = date('Y-m-d H:i:s');
             $st = db()->prepare('INSERT INTO api_tokens (user_id, name, token_hash, prefix, scope, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
             $st->execute([(int)$user['id'], $name, hash('sha256', $token), substr($token, 0, 10), $scope, $now, date('Y-m-d H:i:s', time() + $days * 86400)]);
+            $tokenId = (int)db()->lastInsertId();
             notification_add((int)$user['id'], null, null, 'security',
                 'Neuer API-Schlüssel „' . $name . '“ (' . ($scope === 'write' ? 'lesen und schreiben' : 'nur lesen') . ') wurde erstellt. Warst du das nicht, widerrufe ihn sofort im Profil.');
-            json_out(['ok' => true, 'token' => $token, 'id' => (int)db()->lastInsertId()]);
+            json_out(['ok' => true, 'token' => $token, 'id' => $tokenId]);
             break;
 
         case 'token.revoke':

@@ -198,3 +198,5 @@ damit ein anderer Agent weiß, wo was liegt. Hochladen: `python D:\coding\repos\
 - **KI-Aktion:** höchstens 50 Aufrufe je Regel und Tag (`automation_mail_count.ai`), weitere werden übersprungen.
 - **Service Worker:** löscht nur noch eigene Caches (`kanban-…`); der Cache-Speicher gilt für die ganze Domain. Aus demselben Grund nie `localStorage.clear()` oder `Clear-Site-Data` einbauen.
 - **PHP:** Mindestversion ist 8.1; die CI prüft 8.1, 8.3 und 8.5.
+- **Checkliste:** `checklist.add` lieferte die ID des Verlaufseintrags statt der des Punkts; direkt nach dem Anlegen abhaken schlug fehl.
+- **Tests:** `tests/smoke.php` läuft bei jedem Push (Hauptlauf und Umbau einer Datenbank von vor 1.55).

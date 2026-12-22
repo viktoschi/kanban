@@ -100,6 +100,7 @@ $sprint = (int)db()->lastInsertId();
 $t = call('ticket.create', ['bucket_id' => $bucket, 'title' => 'im Sprint'], $anna);
 check('neue Aufgabe im laufenden Sprint', (int)value('SELECT sprint_id FROM tickets WHERE id = ?', [$t['id']]) === $sprint);
 $item = call('checklist.add', ['ticket_id' => $t['id'], 'text' => 'wird Aufgabe'], $anna);
+check('neuer Punkt liefert seine eigene ID', call('checklist.toggle', ['id' => $item['item']['id'], 'done' => false], $anna)['ok']);
 $conv = call('checklist.to_ticket', ['id' => $item['item']['id']], $anna);
 check('Checklistenpunkt als Aufgabe im Sprint', $conv['ok'] && (int)value("SELECT sprint_id FROM tickets WHERE title = 'wird Aufgabe'") === $sprint);
 $mv = call('bulk.move', ['ids' => [$t['id']], 'project_id' => $p2], $anna);
