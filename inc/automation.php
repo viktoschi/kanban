@@ -289,7 +289,8 @@ function automation_test(array $rule, int $ticketId, ?int $actorId): array
 /** Regeln eines Projekts, JSON entpackt. */
 function automation_rules(int $projectId, bool $onlyEnabled = false): array
 {
-    static $cache = [];
+    $GLOBALS['KANBAN_AUTOMATION_RULES'] ??= []; // api.php leert ihn nach jeder Änderung an den Regeln
+    $cache = &$GLOBALS['KANBAN_AUTOMATION_RULES'];
     $cacheKey = $projectId . ($onlyEnabled ? 'e' : 'a');
     if (isset($cache[$cacheKey]) && $onlyEnabled) {
         return $cache[$cacheKey];

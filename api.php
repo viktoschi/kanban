@@ -2574,6 +2574,7 @@ function api_handle(string $action, array $input, array $user): void
                 $st->execute([$projectId, $clean['name'], $clean['match'], $maxPos + 10, $json($clean['trigger']), $json($clean['conditions']), $json($clean['actions']), (int)$user['id'], $now, $now]);
                 $ruleId = (int)db()->lastInsertId();
             }
+            unset($GLOBALS['KANBAN_AUTOMATION_RULES']);
             json_out(['ok' => true, 'id' => $ruleId]);
             break;
 
@@ -2610,6 +2611,7 @@ function api_handle(string $action, array $input, array $user): void
             api_require_project_admin($user);
             $st = db()->prepare('UPDATE automation_rules SET enabled = ?, updated_at = ?, last_scheduled = NULL WHERE id = ? AND project_id = ?');
             $st->execute([!empty($input['enabled']) ? 1 : 0, date('Y-m-d H:i:s'), api_int($input, 'id'), current_project_id()]);
+            unset($GLOBALS['KANBAN_AUTOMATION_RULES']);
             json_out(['ok' => true]);
             break;
 
@@ -2617,6 +2619,7 @@ function api_handle(string $action, array $input, array $user): void
             api_require_project_admin($user);
             $st = db()->prepare('DELETE FROM automation_rules WHERE id = ? AND project_id = ?');
             $st->execute([api_int($input, 'id'), current_project_id()]);
+            unset($GLOBALS['KANBAN_AUTOMATION_RULES']);
             json_out(['ok' => true]);
             break;
 
