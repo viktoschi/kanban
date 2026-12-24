@@ -4,7 +4,8 @@ declare(strict_types=1);
 /**
  * Kleiner, sicherer Markdown-Renderer für Ticket-Beschreibungen.
  * Unterstützt Überschriften, Absätze, Listen, Tabellen, Code, Zitate,
- * Fett/Kursiv/Durchgestrichen und Links. Rohes HTML wird immer escaped.
+ * Fett/Kursiv/Durchgestrichen und Links. Nackte Adressen und Aufgaben-Kürzel
+ * wie WEB-9 werden von selbst anklickbar. Rohes HTML wird immer escaped.
  */
 
 function markdown_escape(string $text): string
@@ -12,38 +13,132 @@ function markdown_escape(string $text): string
     return htmlspecialchars($text, ENT_QUOTES, 'UTF-8');
 }
 
+/**
+ * Aufgaben-Kürzel als Verweis mit Spaltenfarbe und Titel. Gibt null zurück, wenn es die
+ * Aufgabe nicht gibt oder der angemeldete Benutzer ihr Projekt nicht sehen darf; dann
+ * bleibt das Kürzel gewöhnlicher Text und verrät nichts.
+ */
+function markdown_ticket_ref(string $key): ?string
+{
+    static $cache = [];
+    $user = current_user();
+    if (!$user) {
+        return null;
+    }
+    $cacheKey = (int)$user['id'] . ':' . $key;
+    if (array_key_exists($cacheKey, $cache)) {
+        return $cache[$cacheKey];
+    }
+    $cache[$cacheKey] = null;
+    $ticket = ticket_parse_key($key);
+    if (!$ticket || !can_access_project($user, $ticket['project_id'])) {
+        return null;
+    }
+    $st = db()->prepare('SELECT t.title, t.archived_at, b.name AS bucket_name, b.color AS bucket_color, b.is_done
+        FROM tickets t JOIN buckets b ON b.id = t.bucket_id WHERE t.id = ?');
+    $st->execute([$ticket['id']]);
+    $row = $st->fetch();
+    if (!$row) {
+        return null;
+    }
+    $name = ticket_key($ticket['id'], $ticket['project_id']);
+    $title = (string)$row['title'];
+    $archived = !empty($row['archived_at']);
+    $cache[$cacheKey] = '<a class="ticket-ref' . ((int)$row['is_done'] === 1 || $archived ? ' done' : '') . '" href="'
+        . markdown_escape(ticket_url($ticket['id'], $ticket['project_id'])) . '" data-ticket-ref="' . $ticket['id']
+        . '" data-project="' . $ticket['project_id'] . '" style="--c:' . markdown_escape((string)$row['bucket_color'])
+        . '" title="' . markdown_escape($name . ' · ' . $title . ' · ' . ($archived ? 'archiviert' : $row['bucket_name']))
+        . '"><i></i><b>' . markdown_escape($name) . '</b> <span>' . markdown_escape($title) . '</span></a>';
+    return $cache[$cacheKey];
+}
+
+/** Nackte Adresse als kurzer Link. Adressen eigener Aufgaben werden zum Aufgaben-Verweis. */
+function markdown_url_link(string $url): string
+{
+    $base = notify_app_url() . '/';
+    if (strncasecmp($url, $base, strlen($base)) === 0
+        && preg_match('/^[A-Za-z][A-Za-z0-9]{1,7}-\d{1,7}$/', substr($url, strlen($base))) === 1) {
+        $ref = markdown_ticket_ref(strtoupper(substr($url, strlen($base))));
+        if ($ref !== null) {
+            return $ref;
+        }
+    }
+    $label = rtrim(preg_replace('#^https?://(?:www\.)?#i', '', $url) ?? $url, '/');
+    if (mb_strlen($label) > 60) {
+        $label = mb_substr($label, 0, 58) . '…';
+    }
+    return '<a href="' . markdown_escape($url) . '" target="_blank" rel="noopener" title="' . markdown_escape($url) . '">'
+        . markdown_escape($label) . '</a>';
+}
+
 function markdown_inline(string $text): string
 {
-    $text = markdown_escape($text);
+    $text = markdown_escape(str_replace("\x1A", '', $text));
 
-    $codeSpans = [];
-    $text = preg_replace_callback('/`([^`\n]+)`/', function (array $m) use (&$codeSpans): string {
-        $key = "\x1A" . count($codeSpans) . "\x1A";
-        $codeSpans[$key] = '<code>' . $m[1] . '</code>';
+    // Fertiges HTML wartet hinter Platzhaltern, damit spätere Regeln es nicht mehr verändern
+    $held = [];
+    $hold = static function (string $html) use (&$held): string {
+        $key = "\x1A" . count($held) . "\x1A";
+        $held[$key] = strtr($html, $held);
         return $key;
+    };
+    $emphasis = static function (string $part): string {
+        $part = preg_replace('/\*\*(.+?)\*\*/s', '<strong>$1</strong>', $part);
+        $part = preg_replace('/(?<!\*)\*(?!\*)([^*\n]+?)(?<!\*)\*(?!\*)/', '<em>$1</em>', $part);
+        return preg_replace('/~~(.+?)~~/s', '<del>$1</del>', $part);
+    };
+
+    $text = preg_replace_callback('/`([^`\n]+)`/', static function (array $m) use ($hold): string {
+        return $hold('<code>' . $m[1] . '</code>');
     }, $text);
 
     // Bilder nur aus eigenen Anhängen (file.php?id=…), keine fremden Adressen
-    $text = preg_replace_callback('/!\[([^\]]*)\]\((file\.php\?id=\d+)\)/', function (array $m): string {
-        return '<a class="md-img-link" href="' . $m[2] . '" target="_blank" rel="noopener"><img class="md-img" src="' . $m[2] . '" alt="' . $m[1] . '" loading="lazy"></a>';
+    $text = preg_replace_callback('/!\[([^\]\x1A]*)\]\((file\.php\?id=\d+)\)/', static function (array $m) use ($hold): string {
+        return $hold('<a class="md-img-link" href="' . $m[2] . '" target="_blank" rel="noopener"><img class="md-img" src="' . $m[2] . '" alt="' . $m[1] . '" loading="lazy"></a>');
     }, $text);
 
-    $text = preg_replace_callback('/\[([^\]]+)\]\(([^)\s]+)\)/', function (array $m): string {
+    $text = preg_replace_callback('/\[([^\]]+)\]\(([^)\s\x1A]+)\)/', static function (array $m) use ($hold, $emphasis): string {
         $url = html_entity_decode($m[2], ENT_QUOTES, 'UTF-8');
         if (!preg_match('#^(https?://|mailto:|/|\#)#i', $url)) {
             return $m[1];
         }
-        return '<a href="' . markdown_escape($url) . '" target="_blank" rel="noopener">' . $m[1] . '</a>';
+        return $hold('<a href="' . markdown_escape($url) . '" target="_blank" rel="noopener">' . $emphasis($m[1]) . '</a>');
     }, $text);
 
-    $text = preg_replace('/\*\*(.+?)\*\*/s', '<strong>$1</strong>', $text);
-    $text = preg_replace('/(?<!\*)\*(?!\*)([^*\n]+?)(?<!\*)\*(?!\*)/', '<em>$1</em>', $text);
-    $text = preg_replace('/~~(.+?)~~/s', '<del>$1</del>', $text);
+    // Nackte Adressen: Satzzeichen und Anführungszeichen am Ende gehören nicht dazu
+    $text = preg_replace_callback('~(?<![\w/@=-])https?://[^\s<>\x1A„“”‚‘’«»…]+~iu', static function (array $m) use ($hold): string {
+        $url = $m[0];
+        $rest = '';
+        if (preg_match('/&(?:quot|lt|gt|#0?39);/', $url, $cut, PREG_OFFSET_CAPTURE) === 1) {
+            $rest = substr($url, $cut[0][1]);
+            $url = substr($url, 0, $cut[0][1]);
+        }
+        while (true) {
+            $last = substr($url, -1);
+            if (substr($url, -5) === '&amp;') {
+                $length = 5;
+            } elseif ($last !== '' && strpos('.,;:!?*~|', $last) !== false
+                || $last === ')' && substr_count($url, '(') < substr_count($url, ')')
+                || $last === ']' && substr_count($url, '[') < substr_count($url, ']')) {
+                $length = 1;
+            } else {
+                break;
+            }
+            $rest = substr($url, -$length) . $rest;
+            $url = substr($url, 0, -$length);
+        }
+        if (!preg_match('#^https?://[^/?\#]#i', $url)) {
+            return $m[0];
+        }
+        return $hold(markdown_url_link(html_entity_decode($url, ENT_QUOTES, 'UTF-8'))) . $rest;
+    }, $text) ?? $text;
 
-    if ($codeSpans) {
-        $text = strtr($text, $codeSpans);
-    }
-    return $text;
+    $text = preg_replace_callback('~(?<![\w/.\#@&-])[A-Z][A-Z0-9]{1,7}-[1-9]\d{0,6}(?![\w-])~u', static function (array $m) use ($hold): string {
+        $ref = markdown_ticket_ref($m[0]);
+        return $ref !== null ? $hold($ref) : $m[0];
+    }, $text) ?? $text;
+
+    return strtr($emphasis($text), $held);
 }
 
 function markdown_table_cells(string $line): array

@@ -788,6 +788,31 @@ if ($view === 'board') {
     $activeFilterIds = array_values($activeFilterIds);
     $mine = $mineParam && !$activeFilterIds;
 
+    // Personenfilter: who=3,5 – die 0 steht für „nicht zugewiesen“
+    $whoFilter = [];
+    foreach (explode(',', is_string($_GET['who'] ?? null) ? $_GET['who'] : '') as $rawWho) {
+        if (ctype_digit($rawWho) && count($whoFilter) < 50) {
+            $whoFilter[(int)$rawWho] = (int)$rawWho;
+        }
+    }
+    $whoFilter = array_values($whoFilter);
+
+    // Wer hat Karten auf dem Board, und wie voll sind die Spalten ohne Filter?
+    $st = db()->prepare('SELECT t.assignee_id, t.bucket_id, t.is_epic, COUNT(*) AS cards FROM tickets t
+        WHERE t.project_id = ? AND t.archived_at IS NULL' . ($boardSprint ? ' AND t.sprint_id = ?' : '') . '
+        GROUP BY t.assignee_id, t.bucket_id, t.is_epic');
+    $st->execute($boardSprint ? [current_project_id(), (int)$boardSprint['id']] : [current_project_id()]);
+    $cardsByPerson = [];
+    $boardTaskTotals = [];
+    foreach ($st->fetchAll() as $row) {
+        $personId = (int)($row['assignee_id'] ?? 0);
+        $cardsByPerson[$personId] = ($cardsByPerson[$personId] ?? 0) + (int)$row['cards'];
+        if ((int)$row['is_epic'] !== 1) {
+            $boardTaskTotals[(int)$row['bucket_id']] = ($boardTaskTotals[(int)$row['bucket_id']] ?? 0) + (int)$row['cards'];
+        }
+    }
+    $boardPeople = board_people($cardsByPerson, (int)$user['id']);
+
     $labelFilter = (int)($_GET['label'] ?? 0);
     if ($labelFilter > 0) {
         $st = db()->prepare('SELECT * FROM labels WHERE id = ? AND project_id = ?');
@@ -849,6 +874,15 @@ if ($view === 'board') {
     if ($mine) {
         $where[] = 't.assignee_id = ?';
         $params[] = (int)$user['id'];
+    }
+    if ($whoFilter) {
+        $whoIds = array_values(array_filter($whoFilter));
+        $whoParts = $whoIds ? ['t.assignee_id IN (' . implode(',', array_fill(0, count($whoIds), '?')) . ')'] : [];
+        if (in_array(0, $whoFilter, true)) {
+            $whoParts[] = 't.assignee_id IS NULL';
+        }
+        $where[] = '(' . implode(' OR ', $whoParts) . ')';
+        array_push($params, ...$whoIds);
     }
     if ($labelFilter > 0) {
         $where[] = 'EXISTS (SELECT 1 FROM ticket_labels tl WHERE tl.ticket_id = t.id AND tl.label_id = ?)';
@@ -1072,7 +1106,7 @@ if ($view === 'poker') {
             JOIN users ru ON ru.id = tr.user_id AND ru.is_active = 1
             GROUP BY tr.ticket_id
         ) rt ON rt.ticket_id = t.id
-        WHERE t.project_id = ?');
+        WHERE t.project_id = ? AND t.archived_at IS NULL AND b.is_done = 0');
     $st->execute([$pokerProjectId, $pokerProjectId]);
     $pokerTickets = $st->fetchAll();
 

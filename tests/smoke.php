@@ -167,4 +167,40 @@ check('ohne Bereich keine Suche', folio_search('x', '')['ok'] === false);
 $w = ['ticket_id' => $tid, 'url' => 'https://wiki.example.com/s/a/p/1', 'title' => 'Seite'];
 check('Link von Hand, aber nicht doppelt', call('wiki.link.add', $w, $anna)['ok'] && !call('wiki.link.add', $w, $anna)['ok']);
 
+// Spalten umsortieren
+$mk->execute(['cleo', 'Cleo', 'x', 0, $now]);
+$cleo = get_user_by_id((int)db()->lastInsertId());
+project_member_add($p1, (int)$cleo['id']);
+$columns = static function () use ($p1): array {
+    $st = db()->prepare('SELECT id FROM buckets WHERE project_id = ? ORDER BY position, id');
+    $st->execute([$p1]);
+    return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+};
+$old = $columns();
+$foreign = (int)value('SELECT id FROM buckets WHERE project_id = ? LIMIT 1', [$p2]);
+$sorted = call('bucket.reorder', ['ids' => [end($old), $foreign, 'x', $old[0]]], $anna);
+check('Spalten umsortiert, Fremdes ignoriert, Rest dahinter', $sorted['ok'] && $columns() === [end($old), $old[0], ...array_slice($old, 1, -1)]);
+check('nur Projekt-Admins sortieren um', !call('bucket.reorder', ['ids' => $old], $cleo)['ok'] && $columns() !== $old);
+call('bucket.reorder', ['ids' => $old], $anna);
+check('Reihenfolge zurück', $columns() === $old);
+
+// Verschieben: merkt sich die alte Stelle und lässt die übrigen Karten in Ruhe
+$first = (int)call('ticket.create', ['bucket_id' => $old[1], 'title' => 'oben'], $anna)['id'];
+$second = (int)call('ticket.create', ['bucket_id' => $old[1], 'title' => 'unten'], $anna)['id'];
+call('ticket.move', ['id' => $first, 'bucket_id' => $old[1], 'before_id' => $second], $anna);
+db()->exec("UPDATE tickets SET updated_at = '2020-01-01 00:00:00'");
+$moved = call('ticket.move', ['id' => $first, 'bucket_id' => $old[2], 'before_id' => null], $anna);
+check('Verschieben nennt die alte Stelle', $moved['before'] === ['bucket_id' => $old[1], 'before_id' => $second]);
+check('nur die verschobene Karte gilt als geändert', (int)value("SELECT COUNT(*) FROM tickets WHERE updated_at > '2021'") === 1);
+call('ticket.move', ['id' => $first] + $moved['before'], $anna);
+check('Rückgängig stellt die Reihenfolge her', (int)value('SELECT id FROM tickets WHERE bucket_id = ? ORDER BY position, id LIMIT 1', [$old[1]]) === $first);
+
+// Links im Text
+$html = markdown_render('Siehe EINS-' . ticket_number($first) . ', GIBTSNICHT-1 und https://example.com/a(b). `https://example.com/code`');
+check('Kürzel wird zum Link', substr_count($html, 'class="ticket-ref"') === 1);
+check('Adresse ohne Satzzeichen verlinkt, Code nicht', substr_count($html, '<a ') === 2 && str_contains($html, 'href="https://example.com/a(b)"'));
+
+// Liste zeigt keine Spalten aus dem Innenleben
+check('keine technischen Spalten in der Liste', !array_filter(array_keys(search_columns()), static fn (string $key): bool => (bool)preg_match('/archived|position|sprint_id|project_id/', $key)));
+
 echo "$checks Prüfungen bestanden\n";

@@ -6,15 +6,13 @@
 /** @var array $boardFilters */
 /** @var array $activeFilterIds */
 /** @var array $filterErrors */
+/** @var array $whoFilter */
+/** @var array $boardPeople */
+/** @var array $cardsByPerson */
+/** @var array $boardTaskTotals */
 $total = 0;
 foreach ($ticketsByBucket as $list) {
     $total += count($list);
-}
-$activeFilterNames = [];
-foreach ($boardFilters as $boardFilter) {
-    if (in_array((int)$boardFilter['id'], $activeFilterIds, true)) {
-        $activeFilterNames[] = $boardFilter['name'];
-    }
 }
 // Swimlanes: Gruppierung merkt sich die Sitzung
 if (isset($_GET['lanes'])) {
@@ -72,57 +70,100 @@ $laneOf = function (array $row) use ($laneMode, $jqlLaneOf): string {
     return 'e:' . $epicId;
 };
 
-$filterBaseParams = $_GET;
-unset($filterBaseParams['f'], $filterBaseParams['mine']);
-$filterBase = 'index.php?' . http_build_query($filterBaseParams);
-$filterToggleUrl = function (int $filterId) use ($filterBase, $activeFilterIds): string {
-    $ids = $activeFilterIds;
-    if (in_array($filterId, $ids, true)) {
-        $ids = array_values(array_diff($ids, [$filterId]));
-    } else {
-        $ids[] = $filterId;
-    }
-    $url = $filterBase;
-    if ($ids) {
-        $url .= '&f=' . implode(',', $ids);
-    }
-    return $url;
+// Adresse des Boards mit geänderten Filtern, alles Übrige bleibt stehen
+$boardHref = function (array $change) use ($q, $mine, $activeFilterIds, $whoFilter, $activeLabel): string {
+    $params = array_filter(array_replace([
+        'q' => $q,
+        'mine' => $mine ? '1' : '',
+        'f' => implode(',', $activeFilterIds),
+        'who' => implode(',', $whoFilter),
+        'label' => $activeLabel ? (string)$activeLabel['id'] : '',
+    ], $change), static fn(string $value): bool => $value !== '');
+    return 'index.php?view=board' . ($params ? '&' . str_replace('%2C', ',', http_build_query($params)) : '');
 };
+$toggleId = static fn(array $ids, int $id): string => implode(',', in_array($id, $ids, true) ? array_diff($ids, [$id]) : [...$ids, $id]);
+$isFiltered = $q !== '' || $activeLabel || $activeFilterIds || $mine || $whoFilter;
+
+// Neue Aufgaben sollen zum Filter passen, sonst wären sie gleich wieder weg
+$filterPerson = count($whoFilter) === 1 ? $whoFilter[0] : 0;
+foreach ($boardFilters as $boardFilter) {
+    if ($boardFilter['name'] === 'Meine Aufgaben' && in_array((int)$boardFilter['id'], $activeFilterIds, true)) {
+        $filterPerson = (int)$user['id'];
+    }
+}
+if ($mine) {
+    $filterPerson = (int)$user['id'];
+}
+
+// Gesichter: höchstens sieben in der Leiste, der Rest hinter „+N“
+$hasUnassigned = isset($cardsByPerson[0]) || in_array(0, $whoFilter, true);
+$showPeople = count($boardPeople) + ($hasUnassigned ? 1 : 0) > 1 || $whoFilter;
+$peopleMore = [];
+$peopleShown = $boardPeople;
+if (count($boardPeople) > 7) {
+    $peopleShown = $peopleMore = [];
+    foreach ($boardPeople as $index => $person) {
+        if ($index < 6 || in_array((int)$person['id'], $whoFilter, true)) {
+            $peopleShown[] = $person;
+        } else {
+            $peopleMore[] = $person;
+        }
+    }
+}
+$cardCountText = static fn(int $count): string => $count === 1 ? '1 Karte' : $count . ' Karten';
 ?>
-<div class="board-toolbar">
+<div class="board-toolbar<?= $q !== '' ? ' show-search' : '' ?>" id="boardToolbar">
   <form class="searchbox" method="get" action="index.php">
     <input type="hidden" name="view" value="board">
     <?php if ($mine): ?><input type="hidden" name="mine" value="1"><?php endif; ?>
     <?php if ($activeFilterIds): ?><input type="hidden" name="f" value="<?= h(implode(',', $activeFilterIds)) ?>"><?php endif; ?>
+    <?php if ($whoFilter): ?><input type="hidden" name="who" value="<?= h(implode(',', $whoFilter)) ?>"><?php endif; ?>
     <?php if ($activeLabel): ?><input type="hidden" name="label" value="<?= (int)$activeLabel['id'] ?>"><?php endif; ?>
     <?= icon('search') ?>
-    <input type="search" name="q" value="<?= h($q) ?>" placeholder="Aufgaben durchsuchen …" aria-label="Aufgaben durchsuchen">
+    <input type="search" name="q" value="<?= h($q) ?>" placeholder="Karten filtern …" aria-label="Karten filtern" autocomplete="off" enterkeyhint="search">
   </form>
+  <div class="board-tools">
+  <?php if ($showPeople): ?>
+    <div class="board-people" role="group" aria-label="Nach Person filtern">
+      <?php foreach ($peopleShown as $person): ?>
+        <?php $personActive = in_array((int)$person['id'], $whoFilter, true); ?>
+        <a class="person-chip<?= $personActive ? ' active' : '' ?>" data-tool="who-<?= (int)$person['id'] ?>" href="<?= h($boardHref(['who' => $toggleId($whoFilter, (int)$person['id'])])) ?>" <?= $personActive ? 'aria-current="true"' : '' ?> aria-label="Nur Karten von <?= h($person['display_name']) ?>" title="<?= h($person['display_name']) ?> · <?= h($cardCountText((int)$person['cards'])) ?>"><?= avatar($person) ?></a>
+      <?php endforeach; ?>
+      <?php if ($peopleMore): ?>
+        <details class="people-more">
+          <summary title="Weitere Personen">+<?= count($peopleMore) ?></summary>
+          <div class="people-menu">
+            <?php foreach ($peopleMore as $person): ?>
+              <a data-tool="who-<?= (int)$person['id'] ?>" href="<?= h($boardHref(['who' => $toggleId($whoFilter, (int)$person['id'])])) ?>"><?= avatar($person, 'sm') ?><span><?= h($person['display_name']) ?></span><small><?= (int)$person['cards'] ?></small></a>
+            <?php endforeach; ?>
+          </div>
+        </details>
+      <?php endif; ?>
+      <?php if ($hasUnassigned): ?>
+        <?php $noneActive = in_array(0, $whoFilter, true); ?>
+        <a class="person-chip none<?= $noneActive ? ' active' : '' ?>" data-tool="who-0" href="<?= h($boardHref(['who' => $toggleId($whoFilter, 0)])) ?>" <?= $noneActive ? 'aria-current="true"' : '' ?> aria-label="Nur Karten ohne Bearbeiter" title="Ohne Bearbeiter · <?= h($cardCountText((int)($cardsByPerson[0] ?? 0))) ?>"><span class="avatar"><?= icon('user') ?></span></a>
+      <?php endif; ?>
+    </div>
+  <?php endif; ?>
   <div class="board-chips">
   <?php foreach ($boardFilters as $boardFilter): ?>
     <?php $filterIsActive = in_array((int)$boardFilter['id'], $activeFilterIds, true); ?>
-    <a class="chip filter-chip <?= $filterIsActive ? 'active' : '' ?>" href="<?= h($filterToggleUrl((int)$boardFilter['id'])) ?>" title="JQL: <?= h($boardFilter['jql']) ?>"><?= icon($boardFilter['name'] === 'Meine Aufgaben' ? 'user' : 'filter') ?><span><?= h($boardFilter['name']) ?></span></a>
+    <a class="chip filter-chip <?= $filterIsActive ? 'active' : '' ?>" data-tool="f-<?= (int)$boardFilter['id'] ?>" href="<?= h($boardHref(['f' => $toggleId($activeFilterIds, (int)$boardFilter['id'])])) ?>" title="JQL: <?= h($boardFilter['jql']) ?>"><?= icon($boardFilter['name'] === 'Meine Aufgaben' ? 'user' : 'filter') ?><span><?= h($boardFilter['name']) ?></span></a>
   <?php endforeach; ?>
   <button type="button" class="chip filter-manage" id="filterManage" title="Filter verwalten"><?= icon('plus') ?><span>Filter</span></button>
   <?php if ($activeLabel): ?>
-    <?php
-    $clearParams = $_GET;
-    unset($clearParams['label'], $clearParams['mine']);
-    if ($activeFilterIds) {
-        $clearParams['f'] = implode(',', $activeFilterIds);
-    } else {
-        unset($clearParams['f']);
-    }
-    $clearUrl = 'index.php?' . http_build_query($clearParams);
-    ?>
-    <span class="chip label-filter" style="--c:<?= h($activeLabel['color']) ?>"><span class="label-dot"></span><?= h($activeLabel['name']) ?><a class="chip-x" href="<?= h($clearUrl) ?>" title="Labelfilter entfernen">&times;</a></span>
+    <span class="chip label-filter" style="--c:<?= h($activeLabel['color']) ?>"><span class="label-dot"></span><?= h($activeLabel['name']) ?><a class="chip-x" data-tool="label" href="<?= h($boardHref(['label' => ''])) ?>" title="Labelfilter entfernen">&times;</a></span>
   <?php endif; ?>
   </div>
   <?php $laneModeLabels = ['' => 'aus', 'assignee' => 'Bearbeiter', 'epic' => 'Epic', 'jql' => 'eigene']; ?>
-  <button type="button" class="chip lane-button<?= $laneMode !== '' ? ' active' : '' ?>" id="laneManage" title="Board in Zeilen (Swimlanes) gruppieren und eigene Zeilen einrichten"><?= icon('board') ?><span>Zeilen: <?= h($laneModeLabels[$laneMode] ?? 'aus') ?></span><span class="lane-button-caret" aria-hidden="true">▾</span></button>
-  <span class="spacer"></span>
+  <button type="button" class="chip lane-button<?= $laneMode !== '' ? ' active' : '' ?>" id="laneManage" title="Board in Zeilen (Swimlanes) gruppieren und eigene Zeilen einrichten"><?= icon('board') ?><span><span class="lane-word">Gruppieren: </span><?= h($laneModeLabels[$laneMode] ?? 'aus') ?></span><span class="lane-button-caret" aria-hidden="true">▾</span></button>
+  <?php if ($isFiltered): ?>
+    <a class="board-reset" data-tool="reset" href="index.php?view=board"><span><?= $total ?> Treffer ·</span> Filter aufheben</a>
+  <?php endif; ?>
+  </div>
 </div>
 
+<div id="boardNotes">
 <?php if ($filterErrors): ?>
   <p class="muted search-note filter-error"><?= h(implode(' · ', $filterErrors)) ?></p>
 <?php endif; ?>
@@ -132,11 +173,13 @@ $filterToggleUrl = function (int $filterId) use ($filterBase, $activeFilterIds):
   <p class="muted search-note sprint-note">Scrum ist aktiv, aber kein Sprint läuft – alle Aufgaben sichtbar. <a href="index.php?view=backlog">Backlog öffnen</a></p>
 <?php endif; ?>
 
-<?php if ($q !== '' || $activeLabel || $activeFilterIds || $mine): ?>
-  <p class="muted search-note"><?= $total ?> Treffer<?= $q !== '' ? ' für „' . h($q) . '“' : '' ?><?= $activeLabel ? ' mit Label „' . h($activeLabel['name']) . '“' : '' ?><?= $activeFilterNames ? ' · Filter: ' . h(implode(', ', $activeFilterNames)) : '' ?></p>
+<?php if ($laneErrors): ?>
+  <p class="muted search-note filter-error">Zeilen mit Fehler: <?= h(implode(' · ', $laneErrors)) ?></p>
 <?php endif; ?>
+</div>
 
-<div class="board<?= $laneMode !== '' ? ' has-lanes' : '' ?>" id="board" data-lane-mode="<?= h($laneMode) ?>">
+<div class="board<?= $laneMode !== '' ? ' has-lanes' : '' ?>" id="board" data-lane-mode="<?= h($laneMode) ?>" data-filter-who="<?= $filterPerson ?>" data-filter-label="<?= $activeLabel ? (int)$activeLabel['id'] : 0 ?>">
+  <?php $canEditColumns = is_project_admin($user, current_project_id()); ?>
   <?php foreach ($buckets as $bucket): ?>
     <?php $list = $ticketsByBucket[(int)$bucket['id']] ?? []; ?>
     <?php
@@ -146,24 +189,21 @@ $filterToggleUrl = function (int $filterId) use ($filterBase, $activeFilterIds):
             $taskCount++;
         }
     }
+    // Das Limit zählt alle Aufgaben der Spalte, auch die gerade weggefilterten
+    $hiddenTasks = max(0, ($boardTaskTotals[(int)$bucket['id']] ?? 0) - $taskCount);
+    $taskCount += $hiddenTasks;
     $wipLimit = (int)$bucket['wip_limit'];
     ?>
-    <section class="column" data-bucket="<?= (int)$bucket['id'] ?>" data-wip-limit="<?= $wipLimit ?>" style="--bucket:<?= h($bucket['color']) ?>">
-      <header class="column-head">
+    <section class="column" data-bucket="<?= (int)$bucket['id'] ?>" data-wip-limit="<?= $wipLimit ?>" data-tasks-hidden="<?= $hiddenTasks ?>" style="--bucket:<?= h($bucket['color']) ?>">
+      <header class="column-head"<?= $canEditColumns ? ' draggable="true" title="Zum Umsortieren ziehen"' : '' ?>>
         <span class="bucket-dot"></span>
         <h2><?= h($bucket['name']) ?></h2>
         <span class="count" title="Karten in dieser Spalte"><?= count($list) ?></span>
         <?php if ($wipLimit > 0): ?>
           <span class="wip-badge<?= $taskCount > $wipLimit ? ' over' : ($taskCount === $wipLimit ? ' full' : '') ?>" title="WIP-Limit: <?= $wipLimit ?> Aufgaben · <?= $taskCount ?> in dieser Spalte"><?= $taskCount ?>/<?= $wipLimit ?></span>
         <?php endif; ?>
-        <?php if (is_project_admin($user, current_project_id())): ?>
-          <div class="col-menu-wrap">
-            <button type="button" class="icon-btn" data-action="bucket-menu" title="Bucket-Menü"><?= icon('dots') ?></button>
-            <div class="col-menu" hidden>
-              <button type="button" data-action="bucket-edit">Bearbeiten</button>
-              <button type="button" data-action="bucket-delete" class="danger-text">Löschen</button>
-            </div>
-          </div>
+        <?php if ($canEditColumns): ?>
+          <button type="button" class="icon-btn column-menu" data-action="bucket-menu" aria-haspopup="menu" aria-expanded="false" title="Spalte bearbeiten oder verschieben"><?= icon('dots') ?></button>
         <?php endif; ?>
       </header>
       <?php if ($laneMode === ''): ?>
@@ -194,18 +234,15 @@ $filterToggleUrl = function (int $filterId) use ($filterBase, $activeFilterIds):
       <button type="button" class="add-card" data-action="new-ticket" data-bucket="<?= (int)$bucket['id'] ?>"><?= icon('plus') ?><span>Aufgabe</span></button>
     </section>
   <?php endforeach; ?>
-  <?php if (is_project_admin($user, current_project_id())): ?>
+  <?php if ($canEditColumns): ?>
     <button type="button" class="add-bucket" data-action="new-bucket" title="Neue Spalte anlegen"><?= icon('plus') ?><span>Spalte</span></button>
   <?php endif; ?>
 </div>
 
-<?php if ($laneErrors): ?>
-  <p class="muted search-note filter-error">Zeilen mit Fehler: <?= h(implode(' · ', $laneErrors)) ?></p>
-<?php endif; ?>
 <dialog id="laneDialog" class="dialog filter-dialog">
   <form class="dialog-form" id="laneForm">
     <header class="dlg-head">
-      <h2>Zeilen (Swimlanes)</h2>
+      <h2>Gruppieren (Swimlanes)</h2>
       <button type="button" class="icon-btn" data-close title="Schließen"><?= icon('x') ?></button>
     </header>
     <div class="dialog-body">

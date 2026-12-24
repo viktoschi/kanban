@@ -269,7 +269,7 @@ function api_bucket(int $id): array
     $st->execute([$id, current_project_id()]);
     $bucket = $st->fetch();
     if (!$bucket) {
-        throw new InvalidArgumentException('Bucket nicht gefunden.');
+        throw new InvalidArgumentException('Spalte nicht gefunden.');
     }
     return $bucket;
 }
@@ -718,7 +718,7 @@ function api_handle(string $action, array $input, array $user): void
                 $bucketId = api_int($input, 'bucket_id');
                 $newBucket = api_bucket($bucketId);
                 if ($bucketId !== (int)$ticket['bucket_id']) {
-                    $changes[] = 'Bucket';
+                    $changes[] = 'Status';
                     $oldBucket = api_bucket((int)$ticket['bucket_id']);
                     $events[] = ['bucket', $oldBucket['name'], $newBucket['name']];
                     $st = db()->prepare('SELECT COALESCE(MAX(position), 0) + 10 FROM tickets WHERE bucket_id = ?');
@@ -1187,9 +1187,17 @@ function api_handle(string $action, array $input, array $user): void
                 $beforeId = api_int($input, 'before_id');
             }
 
-            $st = db()->prepare('SELECT id FROM tickets WHERE bucket_id = ? AND id <> ? ORDER BY position, id');
+            // Alter Platz für „Rückgängig“: vor welcher Karte stand sie?
+            $oldPosition = (int)$moveTicket['position'];
+            $st = db()->prepare('SELECT id FROM tickets WHERE bucket_id = ? AND id <> ? AND archived_at IS NULL
+                AND (position > ? OR (position = ? AND id > ?)) ORDER BY position, id LIMIT 1');
+            $st->execute([(int)$moveTicket['bucket_id'], $id, $oldPosition, $oldPosition, $id]);
+            $oldNext = (int)$st->fetchColumn();
+
+            $st = db()->prepare('SELECT id, position FROM tickets WHERE bucket_id = ? AND id <> ? ORDER BY position, id');
             $st->execute([$bucketId, $id]);
-            $ids = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+            $positions = array_map('intval', $st->fetchAll(PDO::FETCH_KEY_PAIR));
+            $ids = array_keys($positions);
 
             $index = $beforeId !== null ? array_search($beforeId, $ids, true) : false;
             if ($index === false) {
@@ -1198,12 +1206,26 @@ function api_handle(string $action, array $input, array $user): void
                 array_splice($ids, $index, 0, [$id]);
             }
 
-            $now = date('Y-m-d H:i:s');
-            $upd = db()->prepare('UPDATE tickets SET bucket_id = ?, position = ?, updated_at = ? WHERE id = ?');
-            foreach ($ids as $i => $ticketId) {
-                $upd->execute([$bucketId, ($i + 1) * 10, $now, $ticketId]);
+            // Geändert ist nur die verschobene Karte, die anderen rücken bloß nach
+            $pdo = db();
+            $pdo->beginTransaction();
+            try {
+                $move = $pdo->prepare('UPDATE tickets SET bucket_id = ?, position = ?, updated_at = ? WHERE id = ?');
+                $shift = $pdo->prepare('UPDATE tickets SET position = ? WHERE id = ?');
+                foreach ($ids as $i => $ticketId) {
+                    $position = ($i + 1) * 10;
+                    if ($ticketId === $id) {
+                        $move->execute([$bucketId, $position, date('Y-m-d H:i:s'), $id]);
+                    } elseif ($positions[$ticketId] !== $position) {
+                        $shift->execute([$position, $ticketId]);
+                    }
+                }
+                $pdo->commit();
+            } catch (Throwable $e) {
+                $pdo->rollBack();
+                throw $e;
             }
-            json_out(['ok' => true]);
+            json_out(['ok' => true, 'before' => ['bucket_id' => (int)$moveTicket['bucket_id'], 'before_id' => $oldNext ?: null]]);
             break;
 
         case 'ticket.watch':
@@ -2160,6 +2182,31 @@ function api_handle(string $action, array $input, array $user): void
             json_out(['ok' => true]);
             break;
 
+        case 'bucket.reorder':
+            // Neue Reihenfolge von links nach rechts; Spalten, die in der Liste fehlen, bleiben hinten
+            api_require_project_admin($user);
+            $known = array_map('intval', array_column(get_buckets(), 'id'));
+            $wanted = is_array($input['ids'] ?? null) ? array_filter($input['ids'], 'is_numeric') : [];
+            $order = array_values(array_intersect(array_unique(array_map('intval', $wanted)), $known));
+            if (!$order) {
+                throw new InvalidArgumentException('Ungültige Reihenfolge.');
+            }
+            $order = array_merge($order, array_values(array_diff($known, $order)));
+            $pdo = db();
+            $pdo->beginTransaction();
+            try {
+                $st = $pdo->prepare('UPDATE buckets SET position = ? WHERE id = ?');
+                foreach ($order as $index => $id) {
+                    $st->execute([($index + 1) * 10, $id]);
+                }
+                $pdo->commit();
+            } catch (Throwable $e) {
+                $pdo->rollBack();
+                throw $e;
+            }
+            json_out(['ok' => true, 'ids' => $order]);
+            break;
+
         case 'bucket.delete':
             api_require_project_admin($user);
             $id = api_int($input, 'id');
@@ -2169,7 +2216,7 @@ function api_handle(string $action, array $input, array $user): void
             $st->execute([current_project_id()]);
             $total = (int)$st->fetchColumn();
             if ($total <= 1) {
-                throw new InvalidArgumentException('Der letzte Bucket kann nicht gelöscht werden.');
+                throw new InvalidArgumentException('Die letzte Spalte kann nicht gelöscht werden.');
             }
 
             $st = db()->prepare('SELECT COUNT(*) FROM tickets WHERE bucket_id = ?');
@@ -2180,14 +2227,14 @@ function api_handle(string $action, array $input, array $user): void
                 if (!isset($input['move_to']) || $input['move_to'] === '' || $input['move_to'] === null) {
                     json_out([
                         'ok' => false,
-                        'error' => 'In diesem Bucket liegen noch Aufgaben.',
+                        'error' => 'In dieser Spalte liegen noch Aufgaben.',
                         'code' => 'tickets_exist',
                         'count' => $count,
                     ], 409);
                 }
                 $target = api_int($input, 'move_to');
                 if ($target === $id) {
-                    throw new InvalidArgumentException('Ziel-Bucket ist ungültig.');
+                    throw new InvalidArgumentException('Die Ziel-Spalte ist ungültig.');
                 }
                 api_bucket($target);
 

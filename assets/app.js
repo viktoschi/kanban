@@ -16,14 +16,16 @@
     x: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg>',
     trash: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M7 7l1 13h8l1-13"/></svg>',
     check: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 12 5 5L20 6"/></svg>',
-    comment: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-8 8H7l-4 3v-7a8 8 0 0 1 8-8h2a8 8 0 0 1 8 4Z"/></svg>',
-    clock: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg>',
     plus: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>',
     pen: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l4-1 11-11a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/><path d="M13.5 6.5l3 3"/></svg>',
-    moon: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A8.5 8.5 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>',
-    sun: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
     eye: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>',
     link: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1.2 1.2"/><path d="M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1.2-1.2"/></svg>',
+    user: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4.5 20c1-3.7 4-5.8 7.5-5.8s6.5 2.1 7.5 5.8"/></svg>',
+    calendar: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>',
+    up: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
+    down: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg>',
+    left: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>',
+    right: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>',
     crown: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 8 4.5 4L12 5l4.5 7L21 8l-1.8 10H4.8L3 8Z"/></svg>',
     toTask: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="11" height="14" rx="2"/><path d="M14 4h6v6"/><path d="m20 4-9 9"/></svg>'
   };
@@ -82,7 +84,7 @@
     ['title', 'text', 'Nur Titel'],
     ['summary', 'text', 'Nur Zusammenfassung'],
     ['description', 'text', 'Nur Kurzbeschreibung'],
-    ['status', 'bucket', 'Status / Bucket'],
+    ['status', 'bucket', 'Status / Spalte'],
     ['assignee', 'user', 'Bearbeiter'],
     ['priority', 'priority', 'Priorität'],
     ['label', 'label', 'Label'],
@@ -721,6 +723,42 @@
     return (out || '?').toUpperCase();
   }
 
+  /* Kleines Bild mit Initialen; ohne Namen steht es für „niemand“ */
+  function avatarHTML(name, color) {
+    return name
+      ? '<span class="avatar sm" style="--c:' + esc(color || '#8a8886') + '">' + esc(initials(name)) + '</span>'
+      : '<span class="avatar sm empty">–</span>';
+  }
+
+  /* Vergleichen ohne Akzente und Großschreibung */
+  function foldText(value) {
+    return String(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  }
+
+  function isoDay(date) {
+    return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
+  }
+
+  /* Datum in n Tagen ab heute als 2026-12-24 */
+  function dayFromNow(days) {
+    const date = new Date();
+    date.setHours(12, 0, 0, 0);
+    date.setDate(date.getDate() + days);
+    return isoDay(date);
+  }
+
+  /* „Fr, 25.12.“, in anderen Jahren mit Jahreszahl */
+  function dayLabel(iso) {
+    const date = new Date(iso + 'T12:00:00');
+    const parts = iso.split('-');
+    return ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][date.getDay()] + ', ' + parts[2] + '.' + parts[1] + '.' +
+      (date.getFullYear() === new Date().getFullYear() ? '' : parts[0]);
+  }
+
+  function daysToMonday() {
+    return (8 - new Date().getDay()) % 7 || 7;
+  }
+
   function fmtDateTime(value) {
     if (!value) return '';
     const date = new Date(String(value).replace(' ', 'T'));
@@ -758,17 +796,74 @@
     return out;
   }
 
-  function toast(text, type) {
+  /* action = { label, run } setzt einen Knopf in die Meldung, etwa „Rückgängig“ */
+  function toast(text, type, action) {
     const box = $('#toasts');
-    if (!box) return;
+    if (!box) return null;
     const el = document.createElement('div');
     el.className = 'toast ' + (type || 'ok');
     el.textContent = text;
-    box.appendChild(el);
-    window.setTimeout(function () {
+    let timer = 0;
+    const hide = function () {
+      window.clearTimeout(timer);
       el.classList.add('hide');
       window.setTimeout(function () { el.remove(); }, 260);
-    }, 3600);
+    };
+    const wait = function () {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(hide, action ? 8000 : 3600);
+    };
+    if (action) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'toast-action';
+      button.textContent = action.label;
+      button.addEventListener('click', function () { hide(); action.run(); });
+      el.appendChild(button);
+    }
+    el.addEventListener('pointerenter', function () { window.clearTimeout(timer); });
+    el.addEventListener('pointerleave', wait);
+    box.appendChild(el);
+    if (modalOpen() && box.showPopover) {
+      // Über das offene Fenster heben, sonst liegt die Meldung hinter dessen Schleier
+      box.popover = 'manual';
+      if (box.matches(':popover-open')) box.hidePopover();
+      box.showPopover();
+    }
+    wait();
+    return { hide: hide };
+  }
+
+  /* Meldung zeigen, nachdem die Seite neu geladen hat */
+  function toastAfterReload(text) {
+    try { sessionStorage.setItem('kanban-toast', text); } catch (e) { /* dann eben ohne */ }
+  }
+  try {
+    const late = sessionStorage.getItem('kanban-toast');
+    if (late) {
+      sessionStorage.removeItem('kanban-toast');
+      toast(late);
+    }
+  } catch (e) { /* ohne Speicher keine Meldung */ }
+
+  async function copyText(text, done) {
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; } catch (e) { ok = false; }
+    if (!ok) {
+      const area = document.createElement('textarea');
+      area.className = 'sr-only';
+      area.value = text;
+      (document.querySelector('dialog[open]') || document.body).appendChild(area);
+      area.select();
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      area.remove();
+    }
+    if (ok) toast(done || 'Kopiert'); else window.prompt('Zum Kopieren Strg+C drücken', text);
+  }
+
+  /* Ein Fenster, das den Rest der Seite sperrt (die Aufgabenleiste zählt nicht) */
+  function modalOpen() {
+    return !!document.querySelector('dialog[open]:not(.is-panel)');
   }
 
   function askConfirm(title, text, label, tone) {
@@ -791,9 +886,86 @@
     });
   }
 
-  function closeMenus() {
-    $$('.col-menu').forEach(function (menu) { menu.hidden = true; });
+  /* ---------------- Auswahlmenü an einem Knopf ----------------
+     Einträge tragen data-pick; ein Feld data-pop-filter engt sie beim Tippen ein. */
+
+  let popMenu = null;
+
+  function closePop(refocus) {
+    if (!popMenu) return;
+    const anchor = popMenu.anchor;
+    popMenu.el.remove();
+    popMenu = null;
+    anchor.setAttribute('aria-expanded', 'false');
+    if (refocus && anchor.isConnected) anchor.focus({ preventScroll: true });
   }
+
+  function openPop(anchor, html, onPick) {
+    const same = popMenu && popMenu.anchor === anchor;
+    closePop(false);
+    if (same) return;
+    const el = document.createElement('div');
+    el.className = 'pop-menu';
+    el.innerHTML = html;
+    (anchor.closest('dialog') || document.body).appendChild(el);
+    popMenu = { el: el, anchor: anchor, pick: onPick };
+    anchor.setAttribute('aria-expanded', 'true');
+    const box = anchor.getBoundingClientRect();
+    const below = box.bottom + 6;
+    const top = below + el.offsetHeight > window.innerHeight - 8 ? box.top - el.offsetHeight - 6 : below;
+    el.style.left = Math.max(8, Math.min(window.innerWidth - el.offsetWidth - 8, box.right - el.offsetWidth)) + 'px';
+    el.style.top = Math.max(8, Math.min(window.innerHeight - el.offsetHeight - 8, top)) + 'px';
+    const first = el.querySelector('[data-pop-filter]') || popItems()[0];
+    if (first) first.focus({ preventScroll: true });
+  }
+
+  function popItems() {
+    return popMenu ? $$('[data-pick]', popMenu.el).filter(function (item) { return !item.hidden && !item.disabled; }) : [];
+  }
+
+  function pickPop(value) {
+    const pick = popMenu.pick;
+    closePop(true);
+    pick(value);
+  }
+
+  document.addEventListener('click', function (event) {
+    const item = popMenu && event.target.closest('.pop-menu [data-pick]');
+    if (item) pickPop(item.dataset.pick);
+  });
+  document.addEventListener('change', function (event) {
+    // Beim Tippen eines Jahres entstehen Zwischenstände wie 0002
+    if (popMenu && event.target.matches('.pop-menu [data-pick-date]') && event.target.value >= '2000') pickPop(event.target.value);
+  });
+  document.addEventListener('input', function (event) {
+    if (!popMenu || !event.target.matches('[data-pop-filter]')) return;
+    const query = foldText(event.target.value.trim());
+    $$('[data-pick]', popMenu.el).forEach(function (item) { item.hidden = foldText(item.textContent).indexOf(query) === -1; });
+  });
+  document.addEventListener('keydown', function (event) {
+    if (!popMenu) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closePop(true);
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      if (event.target.matches('[data-pick-date]')) return;
+      const items = popItems();
+      const at = items.indexOf(document.activeElement);
+      const next = items[event.key === 'ArrowDown' ? (at + 1) % items.length : (at <= 0 ? items.length : at) - 1];
+      event.preventDefault();
+      if (next) next.focus();
+    } else if (event.key === 'Enter' && event.target.matches('[data-pop-filter]')) {
+      event.preventDefault();
+      if (popItems()[0]) popItems()[0].click();
+    }
+  });
+  document.addEventListener('pointerdown', function (event) {
+    if (popMenu && !popMenu.el.contains(event.target) && !popMenu.anchor.contains(event.target)) closePop(false);
+  }, true);
+  document.addEventListener('scroll', function (event) {
+    if (popMenu && !popMenu.el.contains(event.target)) closePop(false);
+  }, true);
+  window.addEventListener('resize', function () { closePop(false); });
 
   function renderSwatches(container, colorInput) {
     container.innerHTML = palette.map(function (color) {
@@ -815,9 +987,12 @@
 
   /* ---------------- Ticket-Dialog ---------------- */
 
-  let dirtyTicket = false;
+  let dirtyTicket = false;     // geändert: Seiten ohne Board laden beim Schließen neu
   let ticketTab = 'comments';
   let currentTicketId = null;
+  let ticketRun = 0;           // nur die zuletzt angeklickte Aufgabe wird gezeigt
+  let ticketListeners = new AbortController(); // gelten bis zur nächsten Anzeige
+  let pageUrl = pageAddress(); // Adresse der Seite dahinter, am Board mit den aktuellen Filtern
   let liveTicketEventId = 0;
   let sketchFromCard = false;
   let sketchAllowClose = false;
@@ -871,7 +1046,7 @@
     const root = rootId || comment.id;
     const cls = comment.parent_id ? 'comment reply' : 'comment';
     return '<div class="' + cls + '" data-id="' + comment.id + '" data-root="' + root + '">' +
-      '<span class="avatar sm" style="--c:' + esc(comment.color || '#8a8886') + '">' + esc(initials(name)) + '</span>' +
+      avatarHTML(name, comment.color) +
       '<div class="comment-body">' +
         '<div class="comment-head"><strong>' + esc(name) + '</strong><time>' + esc(comment.ago || '') + '</time>' +
           (comment.edited_at ? '<span class="comment-edited" title="Bearbeitet am ' + esc(fmtDateTime(comment.edited_at)) + '">bearbeitet</span>' : '') + '</div>' +
@@ -915,57 +1090,189 @@
   }
 
   function refreshChecklist() {
-    const items = $$('#checklist .cl-item');
+    const list = $('#checklist');
+    const items = $$('.cl-item', list);
     const done = items.filter(function (li) { return $('input', li).checked; }).length;
-    const text = $('#clProgressText');
     const bar = $('#clProgressBar');
-    if (text) text.textContent = done + '/' + items.length;
-    if (bar) {
-      bar.style.width = (items.length ? Math.round(done / items.length * 100) : 0) + '%';
-      if (bar.parentNode) bar.parentNode.hidden = !items.length;
+    $('#clProgressText').textContent = done + '/' + items.length;
+    bar.style.width = (items.length ? Math.round(done / items.length * 100) : 0) + '%';
+    bar.parentNode.hidden = !items.length;
+
+    // Erledigtes ist eingeklappt; frisch Abgehaktes bleibt stehen, bis die Aufgabe neu geöffnet wird
+    const fold = $('#clFold');
+    const open = fold.getAttribute('aria-expanded') === 'true';
+    const old = $$('.cl-item.done:not(.fresh)', list).length;
+    fold.hidden = old < 2;
+    fold.textContent = open ? 'Erledigte Punkte ausblenden' : old + ' erledigte Punkte anzeigen';
+    list.classList.toggle('hide-done', old > 1 && !open);
+  }
+
+  /* Aufgabe aus einer Adresse wie /WEB-9 oder ?ticket=9, nur im aktuellen Projekt */
+  function ticketIdFromUrl(url) {
+    const param = url.searchParams.get('ticket') || '';
+    if (/^\d+$/.test(param)) return Number(param);
+    const match = (param || url.pathname.replace(/\/$/, '')).match(/(?:^|\/)([A-Za-z][A-Za-z0-9]{1,7})-(\d+)$/);
+    if (!match || match[1].toUpperCase() !== String(boot.projectCode || '').toUpperCase()) return 0;
+    const numbers = boot.ticketNumbers || {};
+    return Number(Object.keys(numbers).find(function (id) { return Number(numbers[id]) === Number(match[2]); }) || 0);
+  }
+
+  function pageAddress() {
+    const url = new URL(window.location.href);
+    if (/\/[A-Za-z][A-Za-z0-9]{1,7}-\d+\/?$/.test(url.pathname)) {
+      return url.origin + (boot.basePath || '') + '/index.php?view=board';
     }
+    ['ticket', 'lanes'].forEach(function (name) { url.searchParams.delete(name); });
+    return url.href;
   }
 
-  function pushTicketUrl(id) {
-    try {
-      if (!window.history || !window.history.pushState) return;
-      const path = ticketShortPath(id);
-      if (window.location.pathname === path) return;
-      window.history.pushState({ kanbanTicket: id }, '', path);
-    } catch (e) { /* ignore */ }
+  /* Am großen Bildschirm liegt eine Aufgabe als Leiste neben dem Board, sonst als Fenster davor */
+  const PANEL_SCREEN = '(min-width: 1100px)';
+
+  function ticketAsPanel() {
+    let view = '';
+    try { view = localStorage.getItem('kanban-ticket-view'); } catch (e) { /* dann der Standard */ }
+    return !!boardEl && view !== 'window' && window.matchMedia(PANEL_SCREEN).matches;
   }
 
-  function clearTicketUrl() {
-    try {
-      const base = (boot.basePath || '') + '/';
-      const url = new URL(window.location.href);
-      if (window.location.pathname === base && !url.searchParams.has('ticket')) return;
-      url.searchParams.delete('ticket');
-      const query = url.searchParams.toString();
-      window.history.replaceState(null, '', base + (query ? '?' + query : ''));
-    } catch (e) { /* ignore */ }
-  }
-
-  async function openTicket(id, options) {
+  function showTicketDialog() {
     const dialog = $('#ticketDialog');
-    if (!dialog || dialog.open) return;
+    const panel = ticketAsPanel();
+    if (dialog.open && dialog.classList.contains('is-panel') === panel) return;
+    if (dialog.open) dialog.close(); // gleich in der anderen Form wieder auf
+    dialog.classList.toggle('is-panel', panel);
+    if (panel) holdColumns(); else document.body.classList.remove('panel-open');
+    if (panel) dialog.show(); else dialog.showModal();
+  }
+
+  /* Spalten behalten neben der Leiste ihre Breite, sonst rutscht das Board beim Öffnen */
+  function holdColumns() {
+    document.body.classList.remove('panel-open');
+    const column = $('.column', boardEl);
+    if (column) boardEl.style.setProperty('--col-width', column.getBoundingClientRect().width + 'px');
+    document.body.classList.add('panel-open');
+  }
+
+  /* Karte der offenen Aufgabe hervorheben, ↑ und ↓ passend schalten */
+  function markOpenCard(id) {
+    if (!boardEl) return;
+    const cards = visibleCards(boardEl);
+    const at = cards.findIndex(function (card) { return Number(card.dataset.id) === id; });
+    $$('.card.is-open', boardEl).forEach(function (card) { card.classList.remove('is-open'); });
+    if (at !== -1) cards[at].classList.add('is-open');
+    $$('[data-ticket-step]').forEach(function (button) {
+      button.disabled = at === -1 || !cards[at + Number(button.dataset.ticketStep)];
+    });
+  }
+
+  function stepTicket(step) {
+    const cards = visibleCards(boardEl);
+    const next = cards[cards.findIndex(function (card) { return card.classList.contains('is-open'); }) + step];
+    if (next) openTicket(next.dataset.id);
+  }
+
+  /* inside: aus einer offenen Aufgabe heraus, dann führt Zurück im Browser wieder zu ihr */
+  async function openTicket(id, inside) {
+    const dialog = $('#ticketDialog');
+    id = Number(id);
+    if (!dialog || (dialog.open && id === currentTicketId) || !(await leaveTicket())) return;
+    const run = ++ticketRun;
+    markOpenCard(id); // sofort zeigen, die Aufgabe folgt
     try {
-      const data = await api('ticket.get', { id: Number(id) });
-      if (data.ticket) rememberTicketKey(data.ticket.id, data.ticket.key);
+      const data = await api('ticket.get', { id: id });
+      if (run !== ticketRun) return;
+      const step = dialog.contains(document.activeElement) ? document.activeElement.dataset.ticketStep : '';
+      rememberTicketKey(id, data.ticket.key);
       renderTicket(data);
-      dirtyTicket = false;
-      dialog.showModal();
-      if (!(options && options.fromHistory)) {
-        pushTicketUrl(Number(id));
+      showTicketDialog();
+      $$('.auto-height', dialog).forEach(growField);
+      const shown = ticketIdFromUrl(new URL(window.location.href));
+      if (shown !== id) window.history[shown && !inside ? 'replaceState' : 'pushState'](null, '', ticketShortPath(id));
+      markOpenCard(id);
+      if (dialog.classList.contains('is-panel') && $('.card.is-open', boardEl)) {
+        $('.card.is-open', boardEl).scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
       }
+      if (step) $('[data-ticket-step="' + step + '"]').focus();
     } catch (err) {
+      if (run !== ticketRun) return;
+      markOpenCard(currentTicketId);
       toast(err.message, 'error');
     }
   }
 
+  /* Fragt nach, wenn an der Beschreibung noch etwas ungespeichert ist */
+  async function leaveTicket() {
+    const area = $('#tSummary');
+    if (!area || $('#summaryEditor').hidden || area.value === area.dataset.saved) return true;
+    return askConfirm('Änderungen verwerfen?', 'Die Beschreibung von ' + ticketKey(currentTicketId) + ' ist noch nicht gespeichert.', 'Verwerfen');
+  }
+
+  async function closeTicket() {
+    if (!(await leaveTicket())) return false;
+    $('#ticketDialog').close();
+    return true;
+  }
+
+  /* Nach jeder gespeicherten Änderung: das Board zieht gleich nach, andere Seiten beim Schließen */
+  function ticketChanged() {
+    dirtyTicket = true;
+    if (boardEl) refreshBoardSoon();
+  }
+
+  /* Neu laden, ohne Scrollstelle und angefangene Beschreibung zu verlieren */
+  async function reloadTicket(id) {
+    const data = await api('ticket.get', { id: id });
+    if (id !== currentTicketId) return;
+    const text = $('#summaryEditor').hidden ? null : $('#tSummary').value;
+    const top = $('#ticketBody .ticket-grid').scrollTop;
+    renderTicket(data);
+    if (text !== null) editSummary(text);
+    $$('#ticketBody .auto-height').forEach(growField);
+    $('#ticketBody .ticket-grid').scrollTop = top;
+    markOpenCard(id);
+  }
+
+  /* Karte am Board gezogen oder geändert: die offene Aufgabe zeigt es auch, außer es tippt gerade jemand */
+  function syncOpenTicket() {
+    const card = $('.card.is-open', boardEl);
+    const field = document.activeElement;
+    if (!card || Number(card.dataset.id) !== currentTicketId) return;
+    if (field && field.matches('#ticketBody textarea, #ticketBody input:not([type="checkbox"])')) return;
+    const items = $$('#checklist .cl-item');
+    const shown = [$('#tBucket').value, $('#tAssignee').value || 0, $('#tPriority').value, $('#tDue').value, items.length, items.filter(function (li) { return $('input', li).checked; }).length];
+    const now = [card.dataset.bucket, card.dataset.who, card.dataset.prio, card.dataset.due, card.dataset.clTotal, card.dataset.clDone];
+    if (shown.join('|') !== now.join('|')) reloadTicket(currentTicketId).catch(function () { /* nächstes Mal */ });
+  }
+
+  /* Beschreibung bearbeiten; text ist ein Stand, der ein Neuladen überlebt hat */
+  function editSummary(text) {
+    const area = $('#tSummary');
+    area.dataset.saved = area.value;
+    if (text !== undefined) area.value = text;
+    $('#summaryEditor').hidden = false;
+    $('#summaryPreview').hidden = true;
+  }
+
+  /* Textfeld wächst mit dem Inhalt, in Browsern ohne field-sizing von Hand */
+  function growField(area) {
+    if (CSS.supports('field-sizing', 'content')) return;
+    area.style.height = 'auto';
+    area.style.height = area.scrollHeight + 2 + 'px';
+  }
+
+  /* Angefangene Kommentare bleiben je Aufgabe stehen, bis sie gesendet sind oder der Tab zugeht */
+  function commentDraft(id, text) {
+    const key = 'kanban-draft-' + me.id + '-' + id;
+    try {
+      if (text === undefined) return sessionStorage.getItem(key) || '';
+      if (text) sessionStorage.setItem(key, text); else sessionStorage.removeItem(key);
+    } catch (e) { /* ohne Speicher kein Entwurf */ }
+    return '';
+  }
+
   function epicChildRowHTML(child) {
     const assignee = child.assignee_name
-      ? '<span class="epic-assignee"><span class="avatar sm" style="--c:' + esc(child.assignee_color || '#8a8886') + '">' + esc(initials(child.assignee_name)) + '</span>' + esc(child.assignee_name) + '</span>'
+      ? '<span class="epic-assignee" title="' + esc(child.assignee_name) + '">' + avatarHTML(child.assignee_name, child.assignee_color) + '<span>' + esc(child.assignee_name) + '</span></span>'
       : '<span class="muted">—</span>';
     return '<tr data-epic-child="' + child.id + '">' +
       '<td class="epic-id">' + esc(child.key || ticketKey(child.id)) + '</td>' +
@@ -1051,27 +1358,19 @@
     }).join('');
   }
 
-  async function reloadTicket(id) {
-    const dialog = $('#ticketDialog');
-    if (!dialog) return;
-    const data = await api('ticket.get', { id: Number(id) });
-    renderTicket(data);
-    dirtyTicket = false;
-    if (!dialog.open) dialog.showModal();
-  }
-
   function renderTicket(data) {
     const t = data.ticket;
+    const body = $('#ticketBody');
     currentTicketId = t.id;
+    ticketListeners.abort();
+    ticketListeners = new AbortController();
+    const signal = ticketListeners.signal;
     liveTicketEventId = (data.events && data.events.length) ? Number(data.events[0].id) : 0;
     const users = data.users;
     const buckets = data.buckets;
     const checklist = data.checklist;
     const comments = data.comments;
     const wikiLinks = data.wiki_links || [];
-    const done = checklist.filter(function (i) { return i.done; }).length;
-    const percent = checklist.length ? Math.round(done / checklist.length * 100) : 0;
-    const bucketName = (buckets.find(function (b) { return b.id === t.bucket_id; }) || {}).name || '';
     const isEpic = Number(t.is_epic) === 1;
     const issueType = t.issue_type || 'task';
     const typeLabel = t.type_label || (isEpic ? 'Epic' : 'Aufgabe');
@@ -1081,7 +1380,6 @@
     const deps = data.dependencies || { depends_on: [], blocks: [] };
     const epics = data.epics || [];
     const allTickets = data.all_tickets || [];
-    const hasDescription = String(t.description || '').trim() !== '';
     const hasSummary = String(t.summary || '').trim() !== '';
     const summaryHtml = t.summary_html || '';
 
@@ -1118,12 +1416,16 @@
       return '<div class="tk-prop' + (extraClass ? ' ' + extraClass : '') + '"><span class="tk-prop-label">' + label + '</span><div class="tk-prop-value">' + control + '</div></div>';
     };
 
-    $('#ticketBody').innerHTML =
+    body.innerHTML =
       '<header class="dlg-head tk-head">' +
         '<div class="dlg-crumb">' + (isEpic
           ? '<span class="crumb-epic">' + ICON.crown + ' Epic ' + esc(t.key || ticketKey(t.id)) + '</span>'
           : esc(typeLabel) + ' ' + esc(t.key || ticketKey(t.id))) + '</div>' +
         '<div class="tk-head-actions">' +
+          (boardEl
+            ? '<button type="button" class="icon-btn tk-step" data-ticket-step="-1" title="Vorherige Aufgabe">' + ICON.up + '</button>' +
+              '<button type="button" class="icon-btn tk-step" data-ticket-step="1" title="Nächste Aufgabe">' + ICON.down + '</button>'
+            : '') +
           '<button type="button" class="icon-btn tk-watch' + (t.watching ? ' active' : '') + '" id="watchTicket" data-watching="' + (t.watching ? '1' : '0') + '" title="' + (t.watching ? 'Beobachtet – Klick beendet die Benachrichtigungen' : 'Beobachten – per E-Mail benachrichtigen') + '">' + ICON.eye + '<span class="sr-only">' + (t.watching ? 'Beobachtet' : 'Beobachten') + '</span></button>' +
           '<button type="button" class="icon-btn" id="copyTicketLink" title="Link kopieren">' + ICON.link + '</button>' +
           '<div class="tk-more-wrap">' +
@@ -1133,6 +1435,9 @@
                 ? '<div class="tk-menu-label">Automatik ausführen</div>' + data.manual_rules.map(function (r) {
                     return '<button type="button" data-run-rule="' + r.id + '">⚡ ' + esc(r.name) + '</button>';
                   }).join('') + '<hr class="tk-menu-sep">'
+                : '') +
+              (boardEl && window.matchMedia(PANEL_SCREEN).matches
+                ? '<button type="button" id="ticketView">' + (ticketAsPanel() ? 'Als Fenster anzeigen' : 'Neben dem Board anzeigen') + '</button>'
                 : '') +
               '<a href="index.php?view=poker">Im Poker bewerten</a>' +
               (t.archived_at
@@ -1144,11 +1449,11 @@
           '<button type="button" class="icon-btn" data-close title="Schließen">' + ICON.x + '</button>' +
         '</div>' +
       '</header>' +
-      '<div class="ticket-grid">' +
+      '<div class="ticket-grid" tabindex="-1" autofocus>' +
         '<div class="ticket-main">' +
           (t.archived_at ? '<div class="tk-archived">' + ICON.archive + '<span>Archiviert am ' + esc(fmtDateTime(t.archived_at)) + ' – nicht auf dem Board.</span><button type="button" class="btn small" id="restoreTicketBanner">Zurückholen</button></div>' : '') +
-          '<input id="tTitle" class="ticket-title" maxlength="200" value="' + esc(t.title) + '" aria-label="Titel">' +
-          '<input id="tDesc" class="tk-short" maxlength="1000" value="' + esc(t.description) + '" placeholder="Kurzbeschreibung für die Karte …" aria-label="Kurzbeschreibung" title="Steht auf der Karte im Board. Speichert sich beim Verlassen des Felds.">' +
+          '<textarea id="tTitle" class="ticket-title auto-height" rows="1" maxlength="200" aria-label="Titel">' + esc(t.title) + '</textarea>' +
+          '<textarea id="tDesc" class="tk-short auto-height" rows="1" maxlength="1000" placeholder="Kurz worum es geht …" aria-label="Kurzbeschreibung" title="Erscheint beim Zeigen auf die Karte im Board. Speichert sich beim Verlassen des Felds.">' + esc(t.description) + '</textarea>' +
           '<section class="tk-block">' +
             '<h3 class="tk-block-title">Beschreibung</h3>' +
             '<div class="desc-preview md tk-editable' + (hasSummary ? '' : ' is-empty') + '" id="summaryPreview" tabindex="0" role="button" title="Zum Bearbeiten klicken">' +
@@ -1163,8 +1468,9 @@
           '</section>' +
           (isEpic ? epicPanelHTML(t, children, buckets) : '') +
           '<section class="tk-block tk-checklist">' +
-            '<div class="tk-block-head"><h3 class="tk-block-title">Checkliste</h3><span class="tk-block-count" id="clProgressText">' + done + '/' + checklist.length + '</span></div>' +
-            '<div class="progress"' + (checklist.length ? '' : ' hidden') + '><span id="clProgressBar" style="width:' + percent + '%"></span></div>' +
+            '<div class="tk-block-head"><h3 class="tk-block-title">Checkliste</h3><span class="tk-block-count" id="clProgressText"></span></div>' +
+            '<div class="progress"><span id="clProgressBar"></span></div>' +
+            '<button type="button" class="cl-fold" id="clFold" aria-expanded="false"></button>' +
             '<ul class="checklist" id="checklist">' + checklist.map(checklistHTML).join('') + '</ul>' +
             '<form id="clForm" class="tk-add">' +
               '<span class="tk-add-icon">' + ICON.plus + '</span>' +
@@ -1186,10 +1492,6 @@
           '</nav>' +
           '<div class="tk-pane" data-tk-pane="comments"' + (ticketTab === 'comments' ? '' : ' hidden') + '>' +
             '<div class="comments" id="comments">' + (comments.length ? commentsTreeHTML(comments) : '<p class="muted">Noch keine Kommentare.</p>') + '</div>' +
-            '<form id="commentForm" class="comment-add">' +
-              '<textarea name="text" rows="2" maxlength="5000" placeholder="Kommentar schreiben … (@name erwähnt)" required></textarea>' +
-              '<button type="submit" class="btn primary small">Senden</button>' +
-            '</form>' +
           '</div>' +
           '<div class="tk-pane" data-tk-pane="files"' + (ticketTab === 'files' ? '' : ' hidden') + '>' +
             '<div class="tk-pane-actions">' +
@@ -1243,64 +1545,70 @@
             '<div class="ticket-meta">Erstellt von ' + esc(t.creator_name || '—') + ' am ' + esc(fmtDateTime(t.created_at)) + '</div>' +
           '</div>' +
         '</aside>' +
-      '</div>';
+      '</div>' +
+      '<form id="commentForm" class="comment-add tk-foot">' +
+        '<textarea name="text" class="auto-height" rows="1" maxlength="5000" placeholder="Kommentar schreiben …" aria-label="Kommentar schreiben" title="@name erwähnt jemanden, Strg+Enter sendet" required>' + esc(commentDraft(t.id)) + '</textarea>' +
+        '<button type="submit" class="btn primary">Senden</button>' +
+      '</form>';
 
+    const change = async function (action, fields) {
+      const result = await api(action, fields);
+      ticketChanged();
+      return result;
+    };
     const save = async function (fields) {
-      dirtyTicket = true;
-      const payload = Object.assign({ id: t.id }, fields);
       try {
-        const result = await api('ticket.update', payload);
-        return result;
+        return await change('ticket.update', Object.assign({ id: t.id }, fields));
       } catch (err) {
         toast(err.message, 'error');
         return false;
       }
     };
 
-    const titleInput = $('#tTitle');
-    titleInput.addEventListener('keydown', function (event) {
-      if (event.key === 'Enter') {
+    // Titel und Kurzbeschreibung: eine Zeile Text, speichert beim Verlassen oder mit Enter
+    const oneLine = function (input, store) {
+      input.addEventListener('keydown', function (event) {
+        if (event.key !== 'Enter' || event.defaultPrevented) return;
         event.preventDefault();
-        titleInput.blur();
-      }
-    });
-    titleInput.addEventListener('blur', function () {
-      const value = titleInput.value.trim();
-      if (value && value !== t.title) {
+        input.blur();
+      });
+      input.addEventListener('blur', function () { store(input.value.replace(/\s+/g, ' ').trim()); });
+    };
+    const titleField = $('#tTitle');
+    oneLine(titleField, async function (value) {
+      if (!value) {
+        titleField.value = t.title; // ohne Titel geht es nicht
+        growField(titleField);
+      } else if (value !== t.title && await save({ title: value })) {
         t.title = value;
-        save({ title: value });
       }
     });
-
-    // Kurzbeschreibung: speichert beim Verlassen oder mit Enter
-    const shortInput = $('#tDesc');
-    shortInput.addEventListener('keydown', function (event) {
-      if (event.key === 'Enter') {
-        event.preventDefault();
-        shortInput.blur();
-      }
-    });
-    shortInput.addEventListener('blur', async function () {
-      const value = shortInput.value.trim();
-      if (value === String(t.description || '').trim()) return;
-      const result = await save({ description: value });
-      if (!result) return;
+    oneLine($('#tDesc'), async function (value) {
+      if (value === String(t.description || '').replace(/\s+/g, ' ').trim()) return;
+      if (!(await save({ description: value }))) return;
       t.description = value;
       toast('Kurzbeschreibung gespeichert');
     });
+    body.addEventListener('input', function (event) {
+      if (event.target.classList.contains('auto-height')) growField(event.target);
+      if (event.target.closest('#commentForm')) commentDraft(t.id, event.target.value);
+    }, { signal: signal });
+    body.addEventListener('keydown', function (event) {
+      if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey) || event.target.tagName !== 'TEXTAREA') return;
+      event.preventDefault();
+      if (event.target.id === 'tSummary') $('#saveSummary').click();
+      else if (event.target.form) event.target.form.requestSubmit();
+    }, { signal: signal });
 
     // Beschreibung: Klick auf den Text öffnet den Editor
     const summaryPreview = $('#summaryPreview');
     const summaryEditor = $('#summaryEditor');
     const openSummaryEditor = function (event) {
       if (event && event.target.closest('a')) return; // Links in der Beschreibung normal öffnen
-      summaryEditor.hidden = false;
-      summaryPreview.hidden = true;
+      editSummary();
       const area = $('#tSummary');
-      if (area) {
-        area.focus();
-        area.setSelectionRange(area.value.length, area.value.length);
-      }
+      area.focus();
+      area.setSelectionRange(area.value.length, area.value.length);
     };
     summaryPreview.addEventListener('click', openSummaryEditor);
     summaryPreview.addEventListener('keydown', function (event) {
@@ -1310,8 +1618,7 @@
       }
     });
     $('#cancelSummary').addEventListener('click', function () {
-      const area = $('#tSummary');
-      if (area) area.value = t.summary || '';
+      $('#tSummary').value = t.summary || '';
       summaryEditor.hidden = true;
       summaryPreview.hidden = false;
     });
@@ -1331,7 +1638,7 @@
     });
 
     // Bilder aus der Zwischenablage: als Datei anhängen; in Kommentar/Beschreibung als Bild einsetzen
-    $('#ticketBody').addEventListener('paste', async function (event) {
+    body.addEventListener('paste', async function (event) {
       const items = (event.clipboardData && event.clipboardData.items) ? Array.prototype.slice.call(event.clipboardData.items) : [];
       const imageItem = items.find(function (item) { return item.kind === 'file' && /^image\//.test(item.type); });
       if (!imageItem) return;
@@ -1360,13 +1667,13 @@
         const count = $('#fileCount');
         if (count) count.textContent = String(Number(count.textContent || 0) + 1);
         updateAttachCount();
-        dirtyTicket = true;
         if (target && (target.id === 'tSummary' || target.closest('#commentForm') || target.classList.contains('comment-edit-area'))) {
           const snippet = '![' + name + '](' + out.file.url + ')';
           const start = target.selectionStart || 0;
           const end = target.selectionEnd || 0;
           target.value = target.value.slice(0, start) + snippet + target.value.slice(end);
           target.selectionStart = target.selectionEnd = start + snippet.length;
+          target.dispatchEvent(new Event('input', { bubbles: true }));
           toast('Bild eingefügt und angehängt');
         } else {
           toast('Bild als Datei angehängt');
@@ -1374,41 +1681,46 @@
       } catch (err) {
         toast(err.message, 'error');
       }
-    });
+    }, { signal: signal });
 
     // Reiter
+    const showTab = function (key) {
+      ticketTab = key;
+      $$('[data-tk-tab]').forEach(function (tab) { tab.classList.toggle('active', tab.dataset.tkTab === key); });
+      $$('[data-tk-pane]').forEach(function (pane) { pane.hidden = pane.dataset.tkPane !== key; });
+    };
     $$('[data-tk-tab]').forEach(function (tab) {
-      tab.addEventListener('click', function () {
-        ticketTab = tab.dataset.tkTab;
-        $$('[data-tk-tab]').forEach(function (other) { other.classList.toggle('active', other === tab); });
-        $$('[data-tk-pane]').forEach(function (pane) { pane.hidden = pane.dataset.tkPane !== ticketTab; });
-      });
+      tab.addEventListener('click', function () { showTab(tab.dataset.tkTab); });
     });
 
     // ⋯-Menü im Kopf
     const moreBtn = $('#ticketMore');
     const moreMenu = $('#ticketMoreMenu');
     if (moreBtn && moreMenu) {
-      moreBtn.addEventListener('click', function (event) {
-        event.stopPropagation();
+      moreBtn.addEventListener('click', function () {
         moreMenu.hidden = !moreMenu.hidden;
         moreBtn.setAttribute('aria-expanded', moreMenu.hidden ? 'false' : 'true');
       });
-      $('#ticketBody').addEventListener('click', function (event) {
-        if (!moreMenu.hidden && !event.target.closest('.tk-more-wrap')) {
-          moreMenu.hidden = true;
-          moreBtn.setAttribute('aria-expanded', 'false');
-        }
+      document.addEventListener('click', function (event) {
+        if (moreMenu.hidden || event.target.closest('.tk-more-wrap')) return;
+        moreMenu.hidden = true;
+        moreBtn.setAttribute('aria-expanded', 'false');
+      }, { signal: signal });
+      const viewBtn = $('#ticketView');
+      if (viewBtn) viewBtn.addEventListener('click', function () {
+        try { localStorage.setItem('kanban-ticket-view', ticketAsPanel() ? 'window' : 'panel'); } catch (e) { /* gilt dann nicht länger */ }
+        showTicketDialog();
+        viewBtn.textContent = ticketAsPanel() ? 'Als Fenster anzeigen' : 'Neben dem Board anzeigen';
+        moreMenu.hidden = true;
       });
       $$('[data-run-rule]', moreMenu).forEach(function (btn) {
         btn.addEventListener('click', async function () {
           moreMenu.hidden = true;
           btn.disabled = true;
           try {
-            const res = await api('automation.run', { rule_id: Number(btn.dataset.runRule), ticket_id: currentTicketId });
+            const res = await change('automation.run', { rule_id: Number(btn.dataset.runRule), ticket_id: t.id });
             toast('Automatik: ' + (res.result || 'fertig'));
-            dirtyTicket = true;
-            await reloadTicket(currentTicketId);
+            await reloadTicket(t.id);
           } catch (err) {
             toast(err.message, 'error');
             btn.disabled = false;
@@ -1474,12 +1786,11 @@
     if (epicSelect) {
       epicSelect.addEventListener('change', async function () {
         try {
-          const result = await api('epic.assign', {
+          const result = await change('epic.assign', {
             ticket_id: t.id,
             epic_id: epicSelect.value ? Number(epicSelect.value) : null
           });
           t.epic_id = result.epic_id;
-          dirtyTicket = true;
           toast(result.epic_id ? 'Epic zugeordnet.' : 'Epic-Zuordnung entfernt.');
         } catch (err) {
           toast(err.message, 'error');
@@ -1499,8 +1810,7 @@
           return Number(el.dataset.labelToggle);
         });
         try {
-          await api('ticket.labels.set', { ticket_id: t.id, label_ids: ids });
-          dirtyTicket = true;
+          await change('ticket.labels.set', { ticket_id: t.id, label_ids: ids });
         } catch (err) {
           btn.classList.toggle('selected', wasSelected);
           toast(err.message, 'error');
@@ -1518,7 +1828,7 @@
           const button = addForm.querySelector('button[type=submit]');
           button.disabled = true;
           try {
-            const created = await api('ticket.create', {
+            const created = await change('ticket.create', {
               bucket_id: Number(addForm.elements.bucket_id.value),
               title: title,
               epic_id: t.id
@@ -1549,7 +1859,7 @@
           if (!select || !select.value) return;
           addExisting.disabled = true;
           try {
-            await api('epic.assign', { ticket_id: Number(select.value), epic_id: t.id });
+            await change('epic.assign', { ticket_id: Number(select.value), epic_id: t.id });
             await reloadTicket(t.id);
           } catch (err) {
             addExisting.disabled = false;
@@ -1564,7 +1874,7 @@
           const input = event.target.closest('[data-child-due]');
           if (!input) return;
           try {
-            await api('ticket.update', { id: Number(input.dataset.childDue), due_date: input.value || null });
+            await change('ticket.update', { id: Number(input.dataset.childDue), due_date: input.value || null });
             toast('Frist gespeichert');
           } catch (err) {
             toast(err.message, 'error');
@@ -1582,7 +1892,7 @@
         const button = depForm.querySelector('button[type=submit]');
         button.disabled = true;
         try {
-          await api('dependency.add', { ticket_id: t.id, depends_on_id: Number(select.value) });
+          await change('dependency.add', { ticket_id: t.id, depends_on_id: Number(select.value) });
           await reloadTicket(t.id);
         } catch (err) {
           button.disabled = false;
@@ -1598,7 +1908,7 @@
         if (!btn) return;
         btn.disabled = true;
         try {
-          await api('dependency.remove', { id: Number(btn.dataset.depRemove) });
+          await change('dependency.remove', { id: Number(btn.dataset.depRemove) });
           await reloadTicket(t.id);
         } catch (err) {
           btn.disabled = false;
@@ -1638,16 +1948,16 @@
     if (copyLink) {
       copyLink.addEventListener('click', async function () {
         const url = window.location.origin + ticketShortPathForKey(t.key || ticketKey(t.id));
-        try {
-          await navigator.clipboard.writeText(url);
-          toast('Aufgaben-Link kopiert');
-        } catch (err) {
-          window.prompt('Aufgaben-Link', url);
-        }
+        copyText(url, 'Aufgaben-Link kopiert');
       });
     }
 
     const checklistEl = $('#checklist');
+    refreshChecklist();
+    $('#clFold').addEventListener('click', function (event) {
+      event.target.setAttribute('aria-expanded', event.target.getAttribute('aria-expanded') === 'true' ? 'false' : 'true');
+      refreshChecklist();
+    });
     checklistEl.addEventListener('change', async function (event) {
       const checkbox = event.target.closest('input[type=checkbox]');
       if (!checkbox) return;
@@ -1656,26 +1966,11 @@
       const wasDone = item.classList.contains('done');
 
       if (wasDone) {
-        // Lösen nur mit dem zweiten Klick
-        if (item.dataset.confirm !== '1') {
-          checkbox.checked = true;
-          item.dataset.confirm = '1';
-          item.classList.add('confirm');
-          toast('Zum Lösen noch einmal klicken.');
-          if (item._confirmTimer) window.clearTimeout(item._confirmTimer);
-          item._confirmTimer = window.setTimeout(function () {
-            delete item.dataset.confirm;
-            item.classList.remove('confirm');
-          }, 3000);
-          return;
-        }
-        delete item.dataset.confirm;
-        item.classList.remove('confirm');
+        if (askSecondClick(item, checkbox)) return;
         checkbox.disabled = true;
-        dirtyTicket = true;
         try {
-          await api('checklist.toggle', { id: Number(item.dataset.id), done: 0 });
-          item.classList.remove('done');
+          await change('checklist.toggle', { id: Number(item.dataset.id), done: 0 });
+          item.classList.remove('done', 'fresh');
           const meta = item.querySelector('.cl-done-meta');
           if (meta) {
             meta.hidden = true;
@@ -1692,10 +1987,9 @@
       }
 
       checkbox.disabled = true;
-      dirtyTicket = true;
       try {
-        const result = await api('checklist.toggle', { id: Number(item.dataset.id), done: 1 });
-        item.classList.add('done');
+        const result = await change('checklist.toggle', { id: Number(item.dataset.id), done: 1 });
+        item.classList.add('done', 'fresh');
         const info = result.item || {};
         const meta = item.querySelector('.cl-done-meta');
         if (meta) {
@@ -1731,9 +2025,8 @@
           convertBtn.disabled = false;
           return;
         }
-        dirtyTicket = true;
         try {
-          const result = await api('checklist.to_ticket', { id: Number(item.dataset.id) });
+          const result = await change('checklist.to_ticket', { id: Number(item.dataset.id) });
           item.remove();
           refreshChecklist();
           addDependencyRow(result.dependency);
@@ -1748,9 +2041,8 @@
       const btn = event.target.closest('[data-cl-delete]');
       if (!btn) return;
       const item = btn.closest('.cl-item');
-      dirtyTicket = true;
       try {
-        await api('checklist.delete', { id: Number(item.dataset.id) });
+        await change('checklist.delete', { id: Number(item.dataset.id) });
         item.remove();
         refreshChecklist();
       } catch (err) {
@@ -1763,9 +2055,8 @@
       const input = event.target.elements.text;
       const value = input.value.trim();
       if (!value) return;
-      dirtyTicket = true;
       try {
-        const result = await api('checklist.add', { ticket_id: t.id, text: value });
+        const result = await change('checklist.add', { ticket_id: t.id, text: value });
         checklistEl.insertAdjacentHTML('beforeend', checklistHTML(result.item));
         input.value = '';
         refreshChecklist();
@@ -1842,14 +2133,13 @@
         if (!value) return;
         saveBtn.disabled = true;
         try {
-          const result = await api('comment.update', { id: Number(node.dataset.id), text: value });
+          const result = await change('comment.update', { id: Number(node.dataset.id), text: value });
           textBox.innerHTML = result.comment.html;
           node.dataset.raw = result.comment.text;
           if (result.comment.edited_at && !node.querySelector('.comment-edited')) {
             node.querySelector('.comment-head').insertAdjacentHTML('beforeend', '<span class="comment-edited">bearbeitet</span>');
           }
           area.hidden = true; actions.hidden = true; textBox.hidden = false;
-          dirtyTicket = true;
         } catch (err) {
           toast(err.message, 'error');
         } finally {
@@ -1862,8 +2152,7 @@
       const node = btn.closest('.comment');
       if (!(await askConfirm('Kommentar löschen?', 'Der Kommentar wird dauerhaft entfernt. Antworten darauf bleiben stehen.'))) return;
       try {
-        const removed = await api('comment.delete', { id: Number(node.dataset.id) });
-        dirtyTicket = true;
+        const removed = await change('comment.delete', { id: Number(node.dataset.id) });
         const dropComment = function (el) {
           if (!el) return;
           const thread = el.classList.contains('reply') ? null : el.closest('.comment-thread');
@@ -1887,13 +2176,16 @@
       const area = event.target.elements.text;
       const value = area.value.trim();
       if (!value) return;
-      dirtyTicket = true;
       try {
-        const result = await api('comment.add', { ticket_id: t.id, text: value });
+        const result = await change('comment.add', { ticket_id: t.id, text: value });
         const empty = commentsEl.querySelector('p.muted');
         if (empty) empty.remove();
         commentsEl.insertAdjacentHTML('beforeend', commentHTML(result.comment));
         area.value = '';
+        commentDraft(t.id, '');
+        growField(area);
+        showTab('comments');
+        commentsEl.lastElementChild.scrollIntoView({ block: 'nearest' });
         const commentCount = $('#commentCount');
         if (commentCount) commentCount.textContent = String(commentsEl.querySelectorAll('.comment:not(.comment-deleted)').length);
         setWatchState(true);
@@ -1913,7 +2205,7 @@
       const rootId = Number(parentNode.dataset.root || parentNode.dataset.id);
       const rootNode = commentsEl.querySelector('.comment:not(.reply)[data-id="' + rootId + '"]');
       try {
-        const result = await api('comment.add', { ticket_id: t.id, text: value, parent_id: Number(parentNode.dataset.id) });
+        const result = await change('comment.add', { ticket_id: t.id, text: value, parent_id: Number(parentNode.dataset.id) });
         if (rootNode) {
           let box = rootNode.nextElementSibling;
           if (!box || !box.classList.contains('comment-replies')) {
@@ -1926,7 +2218,6 @@
         }
         form.reset();
         form.hidden = true;
-        dirtyTicket = true;
         const commentCount = $('#commentCount');
         if (commentCount) commentCount.textContent = String(commentsEl.querySelectorAll('.comment:not(.comment-deleted)').length);
         setWatchState(true);
@@ -2015,15 +2306,18 @@
     }
 
     const setArchived = async function (archive) {
+      if (archive && boardEl) {
+        if (await closeTicket()) archiveCard(t.id, t.key);
+        return;
+      }
       try {
-        await api(archive ? 'ticket.archive' : 'ticket.restore', { id: t.id });
-        toast(archive ? 'Archiviert – zu finden unter „Archiv“.' : 'Wieder auf dem Board.');
-        dirtyTicket = true;
+        await change(archive ? 'ticket.archive' : 'ticket.restore', { id: t.id });
         if (archive) {
+          toastAfterReload('Archiviert – zu finden unter „Archiv“.');
           $('#ticketDialog').close();
         } else {
+          toast('Wieder auf dem Board.');
           await reloadTicket(t.id);
-          dirtyTicket = true;
         }
       } catch (err) {
         toast(err.message, 'error');
@@ -2044,11 +2338,8 @@
         : 'Die Aufgabe mit Checkliste, Kommentaren und Dateien wird endgültig entfernt. Das kann nicht rückgängig gemacht werden.';
       if (!(await askConfirm(question, text, isEpic ? 'Epic löschen' : 'Aufgabe löschen'))) return;
       try {
-        await api('ticket.delete', { id: t.id });
-        dirtyTicket = false;
+        await change('ticket.delete', { id: t.id });
         $('#ticketDialog').close();
-        clearTicketUrl();
-        window.location.reload();
       } catch (err) {
         toast(err.message, 'error');
       }
@@ -2056,7 +2347,7 @@
 
     const newSketch = $('#newSketch');
     if (newSketch) {
-      newSketch.addEventListener('click', function () { openSketchEditor(t.id, null); });
+      newSketch.addEventListener('click', async function () { if (await leaveTicket()) openSketchEditor(t.id, null); });
     }
     loadSketches(t.id);
     renderFilesList(data.files || []);
@@ -2243,6 +2534,11 @@
     fields.assignee_id.innerHTML = '<option value="">Niemand</option>' + boot.users.map(function (u) {
       return '<option value="' + u.id + '">' + esc(u.display_name) + (u.is_active ? '' : ' (inaktiv)') + '</option>';
     }).join('');
+    fields.title.value = preset.title || '';
+    form.dataset.quick = preset.quick ? '1' : '';
+    fields.assignee_id.value = preset.assignee_id ? String(preset.assignee_id) : '';
+    if (preset.priority) fields.priority.value = preset.priority;
+    const presetLabels = preset.label_ids || [];
     enhanceUserSelect(fields.assignee_id);
     fields.assignee_id.dispatchEvent(new Event('kanban:refresh'));
     fields.due_date.value = preset.due_date || '';
@@ -2255,14 +2551,14 @@
     }
     if (fields.issue_type) fields.issue_type.value = preset.is_epic ? 'epic' : (preset.issue_type || 'task');
     const moreBox = $('#createMore');
-    if (moreBox) moreBox.open = !!preset.epic_id;
+    if (moreBox) moreBox.open = !!(preset.epic_id || (preset.priority && preset.priority !== 'normal') || presetLabels.length);
 
     const labelBox = $('#createLabels');
     if (labelBox) {
       const labels = boot.labels || [];
       labelBox.innerHTML = labels.length
         ? labels.map(function (label) {
-          return '<button type="button" class="label-toggle" data-create-label="' + label.id + '" style="--c:' + esc(label.color) + '">' + esc(label.name) + '</button>';
+          return '<button type="button" class="label-toggle' + (presetLabels.indexOf(label.id) !== -1 ? ' selected' : '') + '" data-create-label="' + label.id + '" style="--c:' + esc(label.color) + '">' + esc(label.name) + '</button>';
         }).join('')
         : '<span class="muted">Noch keine Labels – im Menü „Tags“ anlegen.</span>';
     }
@@ -2335,7 +2631,15 @@
             break;
           }
         }
-        window.location.reload();
+        if (!boardEl) {
+          window.location.reload();
+          return;
+        }
+        if (submit) submit.disabled = false;
+        $('#createTicketDialog').close();
+        if (createForm.dataset.quick) closeQuickAdd();
+        await refreshBoard(true);
+        showNewCard(created);
       } catch (err) {
         toast(err.message, 'error');
         if (submit) submit.disabled = false;
@@ -2420,7 +2724,8 @@
         } else {
           await api('bucket.create', data);
         }
-        window.location.reload();
+        $('#bucketDialog').close();
+        refreshBoard(true);
       } catch (err) {
         toast(err.message, 'error');
       }
@@ -2447,7 +2752,8 @@
       event.preventDefault();
       try {
         await api('bucket.delete', { id: moveBucketId, move_to: Number(moveForm.elements.target.value) });
-        window.location.reload();
+        $('#moveDialog').close();
+        refreshBoard(true);
       } catch (err) {
         toast(err.message, 'error');
       }
@@ -2455,10 +2761,10 @@
   }
 
   async function deleteBucket(id) {
-    if (!(await askConfirm('Bucket löschen?', 'Falls noch Aufgaben darin liegen, fragt das System nach einem Ziel-Bucket.', 'Löschen'))) return;
+    if (!(await askConfirm('Spalte löschen?', 'Liegen noch Aufgaben darin, folgt die Frage, wohin sie sollen.', 'Löschen'))) return;
     try {
       await api('bucket.delete', { id: id });
-      window.location.reload();
+      refreshBoard(true);
     } catch (err) {
       if (err.code === 'tickets_exist') {
         openMoveDialog(id, (err.data && err.data.count) || 0);
@@ -2532,38 +2838,232 @@
     });
   }
 
-  /* ---------------- Drag & Drop ---------------- */
+  /* ---------------- Board ohne Neuladen ----------------
+     Filter, Suche und Änderungen holen die Seite im Hintergrund und tauschen nur das Board aus.
+     Scrollstelle, Fokus, aufgeklappte Checklisten und die Schnelleingabe bleiben stehen. */
 
+  const boardEl = $('#board');
+  let boardRun = 0;               // nur die jüngste Anfrage zählt
+  let boardPending = false;       // Änderung wartet, bis niemand mehr tippt oder zieht
+  let boardTimer = 0;
   let dragCard = null;
+  let dragColumn = null;
   let justDragged = false;
+
+  function boardBusy() {
+    if (dragCard || dragColumn || popMenu || modalOpen()) return true;
+    const el = document.activeElement;
+    return !!(el && boardEl.contains(el) && el.matches('textarea, select, input:not([type="checkbox"])'));
+  }
+
+  async function fetchBoard(url) {
+    const res = await fetch(url, { credentials: 'same-origin', headers: { 'X-Live': '1' } });
+    const doc = res.ok ? new DOMParser().parseFromString(await res.text(), 'text/html') : null;
+    if (!doc || !doc.getElementById('board')) throw new Error('Das Board antwortet gerade nicht.');
+    return doc;
+  }
+
+  function applyBoard(doc) {
+    const fresh = doc.getElementById('board');
+    const active = document.activeElement || document.body;
+    const activeCard = boardEl.contains(active) ? active.closest('.card') : null;
+    const focusOn = active.dataset.checkId ? '[data-check-id="' + active.dataset.checkId + '"]'
+      : activeCard ? '.card[data-id="' + activeCard.dataset.id + '"]'
+      : active.dataset.tool ? '[data-tool="' + active.dataset.tool + '"]' : '';
+    const typing = active === quickField ? [quickField.selectionStart, quickField.selectionEnd] : null;
+    const quickColumn = quickAdd.isConnected ? quickAdd.closest('.column').dataset.bucket : '';
+    const scrollX = boardEl.scrollLeft;
+    const scrollY = window.scrollY;
+
+    boardEl.innerHTML = fresh.innerHTML;
+    boardEl.className = fresh.className;
+    ['laneMode', 'filterWho', 'filterLabel'].forEach(function (name) { boardEl.dataset[name] = fresh.dataset[name] || ''; });
+
+    const bar = $('#boardToolbar');
+    const freshBar = doc.getElementById('boardToolbar');
+    const search = $('input[type="search"]', bar);
+    const moreOpen = !!$('.people-more[open]', bar);
+    $$('input[type="hidden"]', bar).forEach(function (el) { el.remove(); });
+    $$('input[type="hidden"]', freshBar).forEach(function (el) { search.form.prepend(document.importNode(el)); });
+    if (search !== active) search.value = $('input[type="search"]', freshBar).value;
+    $('.board-tools', bar).innerHTML = $('.board-tools', freshBar).innerHTML;
+    if (moreOpen && $('.people-more', bar)) $('.people-more', bar).open = true;
+    $('#boardNotes').innerHTML = doc.getElementById('boardNotes').innerHTML;
+
+    const next = JSON.parse(doc.getElementById('boot').textContent);
+    ['users', 'buckets', 'labels', 'epics', 'ticketNumbers'].forEach(function (name) { boot[name] = next[name]; });
+
+    if (quickColumn) placeQuickAdd(quickColumn);
+    applyCardFolds();
+    buildColumnJump();
+    applyLaneCollapse();
+    alignLanes();
+    highlightTerms(boardEl);
+    markOpenCard(currentTicketId);
+    syncOpenTicket();
+    boardEl.scrollLeft = scrollX;
+    window.scrollTo(0, scrollY);
+    if (typing) {
+      quickField.focus({ preventScroll: true });
+      quickField.setSelectionRange(typing[0], typing[1]);
+    } else if (focusOn && $(focusOn)) {
+      $(focusOn).focus({ preventScroll: true });
+    }
+  }
+
+  /* force: eigene Änderung, sofort zeigen – sonst erst, wenn niemand mitten in etwas steckt */
+  async function refreshBoard(force) {
+    if (!boardEl) return;
+    window.clearTimeout(boardTimer);
+    boardPending = false;
+    const run = ++boardRun;
+    try {
+      const doc = await fetchBoard(pageUrl);
+      if (run !== boardRun) return;
+      if (dragCard || dragColumn || (!force && boardBusy())) boardPending = true; else applyBoard(doc);
+    } catch (e) {
+      boardPending = true;
+    }
+  }
+
+  function refreshBoardSoon() {
+    window.clearTimeout(boardTimer);
+    boardTimer = window.setTimeout(refreshBoard, 350);
+  }
+
+  /* Filter ändern; keepHistory für „Zurück“ und für jeden Buchstaben in der Suche */
+  async function loadBoard(href, keepHistory) {
+    const url = new URL(href, window.location.href);
+    const source = url.href;
+    url.searchParams.delete('lanes'); // merkt sich der Server
+    pageUrl = url.href;
+    if (!currentTicketId) window.history[keepHistory ? 'replaceState' : 'pushState'](null, '', pageUrl);
+    boardEl.classList.add('is-loading');
+    const run = ++boardRun;
+    try {
+      const doc = await fetchBoard(source);
+      if (run !== boardRun) return;
+      applyBoard(doc);
+      const hit = $('.card', boardEl);
+      // am Handy ist nur eine Spalte zu sehen: von einer leeren zur ersten mit Treffern
+      if (hit && columnJump.offsetHeight && !$('.card', currentColumn())) boardEl.scrollLeft = columnLeft(hit.closest('.column'));
+    } catch (e) {
+      window.location.href = source;
+    }
+  }
+
+  let searchTimer = 0;
+  function searchBoard() {
+    window.clearTimeout(searchTimer);
+    const url = new URL('index.php', pageUrl);
+    new FormData($('#boardToolbar .searchbox')).forEach(function (value, name) {
+      if (value.trim()) url.searchParams.set(name, value.trim());
+    });
+    loadBoard(url.href, true);
+  }
+
+  if (boardEl) {
+    document.addEventListener('click', function (event) {
+      const link = event.target.closest('#boardToolbar a[href]');
+      if (!link || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      if (link.matches('.person-chip, .chip')) link.classList.toggle('active'); // sofort zeigen, der Server folgt
+      loadBoard(link.href);
+    });
+    document.addEventListener('click', function (event) {
+      const more = $('.people-more[open]');
+      if (more && !more.contains(event.target)) more.open = false;
+    });
+    $('#boardToolbar').addEventListener('input', function () {
+      window.clearTimeout(searchTimer);
+      searchTimer = window.setTimeout(searchBoard, 300);
+    });
+    $('#boardToolbar').addEventListener('submit', function (event) {
+      event.preventDefault();
+      searchBoard();
+    });
+  }
+
+  /* ---------------- Rückgängig ---------------- */
+
+  let lastUndo = null;
+  let undoToast = null;
+
+  /* Ohne Text gibt es keine Meldung, nur Strg+Z */
+  function offerUndo(text, run) {
+    if (undoToast) undoToast.hide();
+    lastUndo = run;
+    undoToast = text ? toast(text, 'ok', { label: 'Rückgängig', run: undoLast }) : null;
+  }
+
+  async function undoLast() {
+    const run = lastUndo;
+    if (!run) return;
+    lastUndo = null;
+    if (undoToast) undoToast.hide();
+    undoToast = null;
+    try {
+      await run();
+      toast('Rückgängig gemacht');
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+    refreshBoard(true);
+  }
+
+  document.addEventListener('keydown', function (event) {
+    if (!lastUndo || !(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== 'z') return;
+    if (modalOpen() || event.target.isContentEditable || event.target.matches('textarea, select, input:not([type="checkbox"])')) return;
+    event.preventDefault();
+    undoLast();
+  });
+
+  /* ---------------- Karten verschieben ---------------- */
 
   function clearDropStyles() {
     $$('.drop-target').forEach(function (el) { el.classList.remove('drop-target'); });
     $$('.drop-before').forEach(function (el) { el.classList.remove('drop-before'); });
   }
 
-  function countColumnTasks(list) {
-    return list ? list.querySelectorAll('.card:not(.card-epic)').length : 0;
+  /* Aufgaben einer Spalte ohne Epics, samt der gerade weggefilterten */
+  function countColumnTasks(column) {
+    return $$('.card:not(.card-epic)', column).length + Number(column.dataset.tasksHidden || 0);
   }
 
-  function updateColumnWip(column) {
-    if (!column) return;
-    const limit = Number(column.dataset.wipLimit || 0);
-    if (!limit) return;
-    const list = column.querySelector('.cards');
-    const badge = column.querySelector('.wip-badge');
-    if (!list || !badge) return;
-    const tasks = countColumnTasks(list);
-    badge.textContent = tasks + '/' + limit;
-    badge.classList.toggle('full', tasks === limit);
-    badge.classList.toggle('over', tasks > limit);
-    badge.title = 'WIP-Limit: ' + limit + ' Aufgaben · ' + tasks + ' in dieser Spalte';
+  function recountColumns() {
+    $$('.column', boardEl).forEach(function (column) {
+      const cards = $$('.card', column).length;
+      $('.column-head .count', column).textContent = String(cards);
+
+      const limit = Number(column.dataset.wipLimit || 0);
+      const badge = $('.wip-badge', column);
+      if (limit && badge) {
+        const tasks = countColumnTasks(column);
+        badge.textContent = tasks + '/' + limit;
+        badge.classList.toggle('full', tasks === limit);
+        badge.classList.toggle('over', tasks > limit);
+        badge.title = 'WIP-Limit: ' + limit + ' Aufgaben · ' + tasks + ' in dieser Spalte';
+      }
+      syncColumnPill(column);
+
+      $$('.lane', column).forEach(function (lane) {
+        $('.lane-count', lane).textContent = String($$('.card', lane).length);
+      });
+      $$('.cards:not([data-lane])', column).forEach(function (list) {
+        const empty = $('.empty-col', list);
+        if (cards && empty) empty.remove();
+        else if (!cards && !empty) list.insertAdjacentHTML('beforeend', '<p class="empty-col">Keine Aufgaben</p>');
+      });
+    });
+    alignLanes();
   }
 
   document.addEventListener('dragstart', function (event) {
-    const card = event.target.closest('.card');
+    const card = event.target.closest && event.target.closest('.card'); // markierter Text hat kein closest
     if (!card) return;
     if (event.target.closest('input, textarea, select, button, label, form')) return;
+    closePop(false);
+    cardTools.remove();
     dragCard = card;
     card.classList.add('dragging');
     try {
@@ -2573,11 +3073,13 @@
   });
 
   document.addEventListener('dragend', function () {
-    if (dragCard) dragCard.classList.remove('dragging');
+    if (!dragCard) return;
+    dragCard.classList.remove('dragging');
     dragCard = null;
     justDragged = true;
     window.setTimeout(function () { justDragged = false; }, 150);
     clearDropStyles();
+    if (boardPending) refreshBoardSoon();
   });
 
   document.addEventListener('dragover', function (event) {
@@ -2595,83 +3097,67 @@
     if (over && over !== dragCard) over.classList.add('drop-before');
   });
 
-  /* Gemeinsam für Maus und Finger: Karte in eine Liste verschieben */
+  /* Gemeinsam für Maus, Finger und Schnellaktionen: Karte in eine Liste verschieben */
   async function moveCardTo(card, list, beforeId) {
+    const id = Number(card.dataset.id);
     const bucketId = Number(list.dataset.cards);
     const column = list.closest('.column');
-    const wipLimit = Number(column ? column.dataset.wipLimit : 0);
-    const isTask = !card.classList.contains('card-epic');
-    const sourceBucket = Number(card.dataset.bucket);
+    const columnName = $('.column-head h2', column).textContent;
+    const newColumn = bucketId !== Number(card.dataset.bucket);
+    const isEpic = card.classList.contains('card-epic');
+    const wipLimit = Number(column.dataset.wipLimit || 0);
+    const fromLane = card.closest('.cards').dataset.lane || '';
+    const toLane = list.dataset.lane || '';
 
-    if (isTask && wipLimit > 0 && bucketId !== sourceBucket) {
-      const targetTasks = countColumnTasks(list) + 1;
-      if (targetTasks > wipLimit) {
-        const bucketName = column && column.querySelector('.column-head h2')
-          ? column.querySelector('.column-head h2').textContent
-          : 'diese Spalte';
-        const proceed = await askConfirm(
-          'WIP-Limit überschreiten?',
-          'In „' + bucketName + '“ sind dann ' + targetTasks + ' von ' + wipLimit + ' Aufgaben. Trotzdem verschieben?',
-          'Trotzdem verschieben'
-        );
-        if (!proceed) {
-          clearDropStyles();
-          return false;
-        }
+    if (newColumn && !isEpic && wipLimit > 0 && countColumnTasks(column) + 1 > wipLimit) {
+      const proceed = await askConfirm(
+        'WIP-Limit überschreiten?',
+        'In „' + columnName + '“ sind dann ' + (countColumnTasks(column) + 1) + ' von ' + wipLimit + ' Aufgaben. Trotzdem verschieben?',
+        'Trotzdem verschieben'
+      );
+      if (!proceed) {
+        clearDropStyles();
+        return false;
       }
     }
 
-    const sourceList = card.parentNode;
-    const fromLane = sourceList && sourceList.dataset ? sourceList.dataset.lane || '' : '';
-    const toLane = list.dataset.lane || '';
-    if (beforeId !== null) {
-      const target = list.querySelector('.card[data-id="' + beforeId + '"]');
-      if (target) list.insertBefore(card, target);
-      else list.appendChild(card);
-    } else {
-      list.appendChild(card);
-    }
+    const hadFocus = card.contains(document.activeElement);
+    cardTools.remove();
+    list.insertBefore(card, beforeId === null ? null : $('.card[data-id="' + beforeId + '"]', list));
+    if (hadFocus) card.focus({ preventScroll: true });
     card.dataset.bucket = String(bucketId);
-    list.querySelectorAll('.empty-col').forEach(function (el) { el.remove(); });
     clearDropStyles();
+    recountColumns();
 
-    $$('.column').forEach(function (col) {
-      const count = col.querySelectorAll('.card').length;
-      const badge = col.querySelector('.column-head .count');
-      if (badge) badge.textContent = String(count);
-      $$('.cards', col).forEach(function (el) {
-        if (!el.dataset.lane && el.querySelectorAll('.card').length === 0 && !el.querySelector('.empty-col')) {
-          el.insertAdjacentHTML('beforeend', '<p class="empty-col">Keine Aufgaben</p>');
-        }
-      });
-      $$('.lane', col).forEach(function (lane) {
-        const laneCount = lane.querySelector('.lane-count');
-        if (laneCount) laneCount.textContent = String(lane.querySelectorAll('.card').length);
-      });
-      updateColumnWip(col);
-      const pill = document.querySelector('.column-jump-pill[data-bucket="' + col.dataset.bucket + '"] .column-jump-count');
-      if (pill) pill.textContent = String(count);
-    });
-    alignLanes();
-
+    const done = [];
+    const undo = [];
     try {
-      await api('ticket.move', { id: Number(card.dataset.id), bucket_id: bucketId, before_id: beforeId });
-      if (toLane && fromLane && toLane !== fromLane && !card.classList.contains('card-epic') && (toLane.charAt(0) === 'u' || toLane.charAt(0) === 'e')) {
-        const laneId = Number(toLane.split(':')[1]) || null;
-        if (toLane.charAt(0) === 'u') {
-          await api('ticket.update', { id: Number(card.dataset.id), assignee_id: laneId });
-          toast(laneId ? 'Bearbeiter geändert.' : 'Bearbeiter entfernt.');
-        } else {
-          await api('epic.assign', { ticket_id: Number(card.dataset.id), epic_id: laneId });
-          toast(laneId ? 'Epic geändert.' : 'Aus dem Epic genommen.');
-        }
-        window.setTimeout(function () { window.location.reload(); }, 600);
+      const moved = await api('ticket.move', { id: id, bucket_id: bucketId, before_id: beforeId });
+      undo.push(function () { return api('ticket.move', { id: id, bucket_id: moved.before.bucket_id, before_id: moved.before.before_id }); });
+      if (newColumn) done.push('nach „' + columnName + '“ verschoben');
+
+      // Andere Zeile: Bearbeiter oder Epic folgt der Zeile
+      const kind = fromLane && toLane !== fromLane ? toLane.charAt(0) : '';
+      const newId = Number(toLane.split(':')[1]) || null;
+      const oldId = Number(fromLane.split(':')[1]) || null;
+      if (kind === 'u') {
+        await api('ticket.update', { id: id, assignee_id: newId });
+        undo.push(function () { return api('ticket.update', { id: id, assignee_id: oldId }); });
+        done.push(newId ? 'Bearbeiter geändert' : 'Bearbeiter entfernt');
+      } else if (kind === 'e' && !isEpic) {
+        await api('epic.assign', { ticket_id: id, epic_id: newId });
+        undo.push(function () { return api('epic.assign', { ticket_id: id, epic_id: oldId }); });
+        done.push(newId ? 'Epic geändert' : 'aus dem Epic genommen');
       }
     } catch (err) {
       toast(err.message, 'error');
-      window.setTimeout(function () { window.location.reload(); }, 400);
+      refreshBoard(true);
       return false;
     }
+    offerUndo(done.length ? card.dataset.key + ' ' + done.join(', ') : '', async function () {
+      for (const step of undo.reverse()) await step();
+    });
+    refreshBoardSoon();
     return true;
   }
 
@@ -2682,8 +3168,414 @@
     event.preventDefault();
     const card = dragCard;
     const over = event.target.closest('.card');
-    const beforeId = over && over !== card ? Number(over.dataset.id) : null;
-    await moveCardTo(card, list, beforeId);
+    if (over === card) return;
+    await moveCardTo(card, list, over ? Number(over.dataset.id) : null);
+  });
+
+  /* ---------------- Spalten umsortieren ---------------- */
+
+  function columnOrder() {
+    return $$('.column', boardEl).map(function (column) { return Number(column.dataset.bucket); });
+  }
+
+  /* Speichert die Reihenfolge, in der die Spalten gerade stehen; before ist die alte */
+  async function saveColumnOrder(column, before) {
+    const order = columnOrder();
+    if (order.join() === before.join()) return;
+    try {
+      await api('bucket.reorder', { ids: order });
+      offerUndo('Spalte „' + $('h2', column).textContent + '“ verschoben', function () { return api('bucket.reorder', { ids: before }); });
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+    refreshBoard(true);
+  }
+
+  /* Am Rechner hängt das Menü am ⋯ der Spalte, am Handy an ihrem Knopf in der Spaltenleiste */
+  function openColumnMenu(anchor, column) {
+    const order = columnOrder();
+    const at = order.indexOf(Number(column.dataset.bucket));
+    const item = function (pick, icon, text) { return '<button type="button" data-pick="' + pick + '">' + icon + '<span>' + text + '</span></button>'; };
+    openPop(anchor, '<h4>' + esc($('h2', column).textContent) + '</h4>' + item('edit', ICON.pen, 'Bearbeiten') +
+      (at > 0 ? item('left', ICON.left, 'Nach links') : '') + (at < order.length - 1 ? item('right', ICON.right, 'Nach rechts') : '') +
+      '<hr>' + item('delete', ICON.trash, 'Löschen'), function (pick) {
+      if (pick === 'edit') openBucketDialog(bucketById(column.dataset.bucket));
+      else if (pick === 'delete') deleteBucket(Number(column.dataset.bucket));
+      else {
+        if (pick === 'left') column.previousElementSibling.before(column); else column.nextElementSibling.after(column);
+        saveColumnOrder(column, order);
+      }
+    });
+  }
+
+  if (boardEl) {
+    let orderBefore = [];
+    boardEl.addEventListener('dragstart', function (event) {
+      if (!event.target.matches || !event.target.matches('.column-head')) return;
+      const column = event.target.parentNode;
+      const box = column.getBoundingClientRect();
+      dragColumn = column;
+      orderBefore = columnOrder();
+      closePop(false);
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', $('h2', column).textContent);
+      event.dataTransfer.setDragImage(column, event.clientX - box.left, event.clientY - box.top);
+      window.setTimeout(function () { column.classList.toggle('dragging', dragColumn === column); }); // erst nach dem Bild am Mauszeiger
+    });
+    // Die Spalte rückt schon beim Ziehen an ihren neuen Platz
+    boardEl.addEventListener('dragover', function (event) {
+      if (!dragColumn) return;
+      event.preventDefault();
+      const over = event.target.closest('.column');
+      if (!over || over === dragColumn) return;
+      const box = over.getBoundingClientRect();
+      boardEl.insertBefore(dragColumn, event.clientX < box.left + box.width / 2 ? over : over.nextSibling);
+    });
+    boardEl.addEventListener('drop', function (event) {
+      if (dragColumn) event.preventDefault();
+    });
+    boardEl.addEventListener('dragend', function (event) {
+      if (!dragColumn) return;
+      const column = dragColumn;
+      dragColumn = null;
+      column.classList.remove('dragging');
+      if (event.dataTransfer.dropEffect === 'none') { // mit Esc abgebrochen oder daneben losgelassen
+        orderBefore.forEach(function (id) { boardEl.insertBefore($('.column[data-bucket="' + id + '"]', boardEl), $('.add-bucket', boardEl)); });
+      }
+      saveColumnOrder(column, orderBefore);
+      if (boardPending) refreshBoardSoon();
+    });
+  }
+
+  /* ---------------- Schnellaktionen auf der Karte ----------------
+     Eine Knopfleiste für alle Karten; sie wandert zur Karte unter der Maus oder mit Tastaturfokus. */
+
+  const PRIORITIES = [
+    ['urgent', 'Dringend', '⇈', '#d13438'],
+    ['high', 'Hoch', '↑', '#ca5010'],
+    ['normal', 'Normal', '→', '#0f6cbd'],
+    ['low', 'Niedrig', '↓', '#6b778c']
+  ];
+  const cardTools = document.createElement('div');
+  cardTools.className = 'card-tools';
+  cardTools.innerHTML = [['done', 'Erledigt', ICON.check], ['who', 'Person zuweisen', ICON.user], ['due', 'Frist setzen', ICON.calendar], ['more', 'Mehr', ICON.dots]]
+    .map(function (tool) {
+      return '<button type="button" data-card-tool="' + tool[0] + '" title="' + tool[1] + '" aria-label="' + tool[1] + '"' +
+        (tool[0] === 'done' ? '' : ' aria-haspopup="menu" aria-expanded="false"') + '>' + tool[2] + '</button>';
+    }).join('');
+
+  function bucketById(id) {
+    return (boot.buckets || []).find(function (bucket) { return bucket.id === Number(id); }) || null;
+  }
+
+  function doneBucket() {
+    return (boot.buckets || []).find(function (bucket) { return bucket.is_done; }) || null;
+  }
+
+  function showCardTools(card) {
+    if (popMenu || dragCard || card.contains(cardTools)) return;
+    const bucket = bucketById(card.dataset.bucket);
+    $('[data-card-tool="done"]', cardTools).hidden = !doneBucket() || !!(bucket && bucket.is_done);
+    $('.card-meta', card).appendChild(cardTools);
+  }
+
+  if (boardEl) {
+    boardEl.addEventListener('pointerover', function (event) {
+      const card = event.pointerType === 'mouse' ? event.target.closest('.card') : null;
+      if (card) showCardTools(card);
+    });
+    boardEl.addEventListener('focusin', function (event) {
+      if (event.target.classList.contains('card') && event.target.matches(':focus-visible')) showCardTools(event.target);
+    });
+  }
+
+  function personMenuHTML(current) {
+    const people = (boot.users || []).filter(function (user) { return user.is_active; });
+    people.sort(function (a, b) { return (me && b.id === me.id ? 1 : 0) - (me && a.id === me.id ? 1 : 0); });
+    return (people.length > 7 ? '<input type="search" data-pop-filter placeholder="Person suchen …" aria-label="Person suchen">' : '') +
+      people.map(function (user) {
+        return '<button type="button" data-pick="' + user.id + '"' + (user.id === current ? ' aria-current="true"' : '') + '>' +
+          avatarHTML(user.display_name, user.color) + '<span>' + esc(user.display_name) + '</span></button>';
+      }).join('') +
+      '<button type="button" data-pick="0"' + (current ? '' : ' aria-current="true"') + '>' + avatarHTML() + '<span>Niemand</span></button>';
+  }
+
+  function dateMenuHTML(current) {
+    return [['Heute', 0], ['Morgen', 1], ['Nächsten Montag', daysToMonday()]].map(function (item) {
+      const day = dayFromNow(item[1]);
+      return '<button type="button" data-pick="' + day + '"' + (day === current ? ' aria-current="true"' : '') + '><span>' + item[0] + '</span><small>' + dayLabel(day) + '</small></button>';
+    }).join('') +
+      '<label class="pop-date"><span>Anderer Tag</span><input type="date" data-pick-date value="' + esc(current) + '"></label>' +
+      (current ? '<button type="button" data-pick=""><span>Kein Datum</span></button>' : '');
+  }
+
+  function cardMenuHTML(card) {
+    return '<h4>Verschieben nach</h4>' + (boot.buckets || []).map(function (bucket) {
+      return '<button type="button" data-pick="move:' + bucket.id + '"' + (bucket.id === Number(card.dataset.bucket) ? ' disabled' : '') + '>' +
+        '<i class="pop-dot" style="--c:' + esc(bucket.color) + '"></i><span>' + esc(bucket.name) + '</span></button>';
+    }).join('') +
+      '<h4>Priorität</h4><div class="pop-row">' + PRIORITIES.map(function (prio) {
+        return '<button type="button" data-pick="prio:' + prio[0] + '" title="' + prio[1] + '" aria-label="' + prio[1] + '"' + (prio[0] === card.dataset.prio ? ' aria-current="true"' : '') + '><b style="--c:' + prio[3] + '">' + prio[2] + '</b></button>';
+      }).join('') + '</div><hr>' +
+      '<button type="button" data-pick="check">' + ICON.check + '<span>Checkliste ergänzen</span></button>' +
+      '<button type="button" data-pick="link">' + ICON.link + '<span>Link kopieren</span></button>' +
+      '<button type="button" data-pick="archive">' + ICON.archive + '<span>Archivieren</span></button>';
+  }
+
+  function listInColumn(bucketId, card) {
+    const lane = card.closest('.cards').dataset.lane || '';
+    const lists = $$('.cards[data-cards="' + bucketId + '"]', boardEl);
+    return lists.find(function (list) { return (list.dataset.lane || '') === lane; }) || lists[0];
+  }
+
+  /* Eine Angabe an der Karte ändern, mit „Rückgängig“ */
+  async function updateCard(card, field, value, text) {
+    const old = { assignee_id: Number(card.dataset.who) || null, due_date: card.dataset.due || null, priority: card.dataset.prio }[field];
+    if (value === old) return;
+    const send = function (to) {
+      const data = { id: Number(card.dataset.id) };
+      data[field] = to;
+      return api('ticket.update', data);
+    };
+    try {
+      await send(value);
+      offerUndo(card.dataset.key + ': ' + text, function () { return send(old); });
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+    refreshBoard(true);
+  }
+
+  async function archiveCard(id, key) {
+    try {
+      await api('ticket.archive', { id: id });
+      offerUndo(key + ' archiviert', function () { return api('ticket.restore', { id: id }); });
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+    refreshBoard(true);
+  }
+
+  function useCardTool(button) {
+    const card = button.closest('.card');
+    const tool = button.dataset.cardTool;
+    if (tool === 'done') {
+      moveCardTo(card, listInColumn(doneBucket().id, card), null);
+    } else if (tool === 'who') {
+      openPop(button, personMenuHTML(Number(card.dataset.who)), function (value) {
+        const person = boot.users.find(function (user) { return user.id === Number(value); });
+        updateCard(card, 'assignee_id', Number(value) || null, person ? 'jetzt bei ' + person.display_name : 'niemandem zugewiesen');
+      });
+    } else if (tool === 'due') {
+      openPop(button, dateMenuHTML(card.dataset.due), function (value) {
+        updateCard(card, 'due_date', value || null, value ? 'fällig ' + dayLabel(value) : 'ohne Frist');
+      });
+    } else if (tool === 'more') {
+      openPop(button, cardMenuHTML(card), function (value) {
+        const parts = value.split(':');
+        if (parts[0] === 'move') {
+          moveCardTo(card, listInColumn(parts[1], card), null);
+        } else if (parts[0] === 'prio') {
+          updateCard(card, 'priority', parts[1], 'Priorität ' + PRIORITIES.find(function (prio) { return prio[0] === parts[1]; })[1].toLowerCase());
+        } else if (value === 'check') {
+          setCardFold(card, true);
+          $('.card-check-form input', card).focus();
+        } else if (value === 'link') {
+          copyText(window.location.origin + ticketShortPathForKey(card.dataset.key), 'Aufgaben-Link kopiert');
+        } else if (value === 'archive') {
+          archiveCard(Number(card.dataset.id), card.dataset.key);
+        }
+      });
+    }
+  }
+
+  /* ---------------- Aufgabe direkt in die Spalte tippen ----------------
+     „Bewertungen prüfen morgen @mira !hoch #Shop“: Person, Priorität und Label dürfen überall stehen,
+     ein Datum zählt nur am Ende. Was erkannt ist, wird im Feld hinterlegt und darunter genannt. */
+
+  const quickAdd = document.createElement('form');
+  quickAdd.className = 'quick-add';
+  quickAdd.innerHTML = '<div class="quick-field"><div class="quick-mirror" aria-hidden="true"></div>' +
+    '<textarea rows="1" maxlength="260" placeholder="Was ist zu tun?" aria-label="Neue Aufgabe" enterkeyhint="done"></textarea></div>' +
+    '<p class="quick-found" aria-live="polite"></p><p class="quick-hint">Enter legt an · <button type="button" title="Umschalt+Enter">Alle Felder</button></p>';
+  const quickField = $('textarea', quickAdd);
+
+  function quickPerson(name) {
+    const wanted = foldText(name);
+    const people = (boot.users || []).filter(function (user) { return user.is_active; });
+    const byName = people.filter(function (user) { return foldText(user.display_name).split(/\s+/).indexOf(wanted) !== -1; });
+    return people.find(function (user) { return foldText(user.username) === wanted; }) || (byName.length === 1 ? byName[0] : null);
+  }
+
+  function quickDate(phrase) {
+    const text = foldText(phrase).replace(/ae/g, 'a').replace(/ue/g, 'u').replace(/^((bis|am|fur|zum|fallig)\s+)+/, '');
+    const near = ['heute', 'morgen', 'ubermorgen'].indexOf(text);
+    if (near !== -1) return dayFromNow(near);
+    const weekday = ['sonntag', 'montag', 'dienstag', 'mittwoch', 'donnerstag', 'freitag', 'samstag'].indexOf(text);
+    if (weekday !== -1) return dayFromNow((weekday - new Date().getDay() + 7) % 7 || 7);
+    if (text === 'nachste woche') return dayFromNow(daysToMonday());
+    const span = text.match(/^in (\d{1,3}) (tag|tagen|woche|wochen)$/);
+    if (span) return dayFromNow(Number(span[1]) * (span[2].charAt(0) === 'w' ? 7 : 1));
+    const parts = text.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})?$/);
+    if (!parts) return null;
+    const thisYear = new Date().getFullYear();
+    const make = function (year) {
+      const date = new Date(year, Number(parts[2]) - 1, Number(parts[1]), 12);
+      return date.getMonth() === Number(parts[2]) - 1 && date.getDate() === Number(parts[1]) ? isoDay(date) : null;
+    };
+    if (parts[3]) return make(Number(parts[3]) + (parts[3].length === 2 ? 2000 : 0));
+    const day = make(thisYear);
+    return day && day < dayFromNow(0) ? make(thisYear + 1) : day;
+  }
+
+  /* Zerlegt die Eingabe in Titel und Angaben; marks sind die erkannten Wörter */
+  function parseQuickAdd(text) {
+    const task = { title: '', due_date: null, person: null, priority: null, labels: [], marks: [] };
+    const words = [];
+    const pattern = /\S+/g;
+    let match;
+    while ((match = pattern.exec(text)) !== null) words.push({ text: match[0], start: match.index, end: match.index + match[0].length, used: false });
+
+    words.forEach(function (word) {
+      const name = foldText(word.text.slice(1).replace(/[.,;:]+$/, ''));
+      const sign = word.text.charAt(0);
+      if (!name) return;
+      if (sign === '@') {
+        const person = quickPerson(name);
+        if (person) { task.person = person; word.used = true; }
+      } else if (sign === '!') {
+        const prio = PRIORITIES.find(function (item) { return foldText(item[1]) === name || item[0] === name; });
+        if (prio) { task.priority = prio; word.used = true; }
+      } else if (sign === '#') {
+        const label = (boot.labels || []).find(function (item) { return foldText(item.name).replace(/\s+/g, '') === name || foldText(item.name).replace(/\s+/g, '-') === name; });
+        if (label) { task.labels.push(label); word.used = true; }
+      }
+    });
+
+    // Mindestens ein Wort bleibt als Titel übrig
+    const rest = words.filter(function (word) { return !word.used; });
+    for (let count = Math.min(5, rest.length - 1); count > 0 && !task.due_date; count--) {
+      const tail = rest.slice(-count);
+      task.due_date = quickDate(tail.map(function (word) { return word.text; }).join(' '));
+      if (task.due_date) tail.forEach(function (word) { word.used = true; });
+    }
+
+    // Passend zum Filter, sonst wäre die neue Karte gleich wieder weg
+    if (!task.person) task.person = (boot.users || []).find(function (user) { return user.id === Number(boardEl.dataset.filterWho); }) || null;
+    const filterLabel = (boot.labels || []).find(function (label) { return label.id === Number(boardEl.dataset.filterLabel); });
+    if (filterLabel && task.labels.indexOf(filterLabel) === -1) task.labels.push(filterLabel);
+
+    task.marks = words.filter(function (word) { return word.used; });
+    task.title = words.filter(function (word) { return !word.used; }).map(function (word) { return word.text; }).join(' ');
+    return task;
+  }
+
+  function syncQuickAdd() {
+    const text = quickField.value;
+    const task = parseQuickAdd(text);
+    let at = 0;
+    let html = '';
+    task.marks.forEach(function (word) {
+      html += esc(text.slice(at, word.start)) + '<mark>' + esc(word.text) + '</mark>';
+      at = word.end;
+    });
+    $('.quick-mirror', quickAdd).innerHTML = html + esc(text.slice(at)) + '\u200b';
+    const found = [
+      task.due_date ? 'fällig ' + dayLabel(task.due_date) : '',
+      task.person ? task.person.display_name : '',
+      task.priority ? 'Priorität ' + task.priority[1].toLowerCase() : ''
+    ].concat(task.labels.map(function (label) { return label.name; })).filter(Boolean).join(' · ');
+    $('.quick-found', quickAdd).textContent = found;
+    $('.quick-found', quickAdd).hidden = !found;
+  }
+
+  function placeQuickAdd(bucketId) {
+    const button = $('.column[data-bucket="' + bucketId + '"] .add-card', boardEl);
+    if (button) button.parentNode.insertBefore(quickAdd, button);
+  }
+
+  function openQuickAdd(bucketId) {
+    placeQuickAdd(bucketId);
+    syncQuickAdd();
+    quickField.focus({ preventScroll: true });
+    quickAdd.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+
+  function closeQuickAdd() {
+    quickField.value = '';
+    quickAdd.remove();
+    if (boardPending) refreshBoardSoon();
+  }
+
+  /* Neue Karte kurz hervorheben; blendet ein Filter sie aus, sagt es eine Meldung */
+  function showNewCard(created) {
+    const card = $('.card[data-id="' + created.id + '"]', boardEl);
+    if (!card) {
+      toast(created.key + ' angelegt, der Filter blendet sie aus', 'ok', { label: 'Öffnen', run: function () { openTicket(created.id); } });
+      return;
+    }
+    card.classList.add('is-new');
+    (quickAdd.isConnected ? quickAdd : card).scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+
+  function quickPreset(task) {
+    return {
+      bucket_id: Number(quickAdd.closest('.column').dataset.bucket),
+      title: task.title,
+      due_date: task.due_date,
+      assignee_id: task.person ? task.person.id : null,
+      priority: task.priority ? task.priority[0] : 'normal',
+      label_ids: task.labels.map(function (label) { return label.id; })
+    };
+  }
+
+  async function saveQuickAdd() {
+    const text = quickField.value;
+    const data = quickPreset(parseQuickAdd(text));
+    if (!data.title) return;
+    quickField.value = ''; // gleich weitertippen
+    syncQuickAdd();
+    try {
+      const created = await api('ticket.create', data);
+      if (data.label_ids.length) await api('ticket.labels.set', { ticket_id: created.id, label_ids: data.label_ids });
+      await refreshBoard(true);
+      showNewCard(created);
+    } catch (err) {
+      if (!quickField.value) {
+        quickField.value = text;
+        syncQuickAdd();
+      }
+      toast(err.message, 'error');
+    }
+  }
+
+  function openQuickDetails() {
+    openCreateTicket(Object.assign({ quick: true }, quickPreset(parseQuickAdd(quickField.value))));
+  }
+
+  quickField.addEventListener('input', syncQuickAdd);
+  quickAdd.addEventListener('mousedown', function (event) {
+    if (event.target.closest('button')) event.preventDefault(); // Schreibmarke bleibt im Feld
+  });
+  $('button', quickAdd).addEventListener('click', openQuickDetails);
+  quickAdd.addEventListener('submit', function (event) { event.preventDefault(); });
+  quickAdd.addEventListener('focusout', function () {
+    window.setTimeout(function () {
+      if (quickAdd.isConnected && document.hasFocus() && !quickAdd.contains(document.activeElement) && !quickField.value.trim()) closeQuickAdd();
+    }, 150);
+  });
+  document.addEventListener('keydown', function (event) {
+    // Das @-Menü hat Vorrang; je nach Reihenfolge ist es noch offen oder hat die Taste schon genommen
+    if (event.target !== quickField || event.defaultPrevented || event.isComposing || $('.mention-menu:not([hidden])')) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      if (event.shiftKey) openQuickDetails(); else saveQuickAdd();
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      const button = quickAdd.nextElementSibling;
+      closeQuickAdd();
+      if (button) button.focus({ preventScroll: true });
+    }
   });
 
   /* ---------------- Verschieben per Finger (Handy/Tablet) ----------------
@@ -2708,23 +3600,10 @@
 
     function columnsList() { return $$('.column', board); }
 
-    function currentColumnIndex() {
+    function showNeighbour(step) {
       const cols = columnsList();
-      const pad = parseFloat(getComputedStyle(board).paddingLeft) || 0;
-      let best = 0;
-      let bestDist = Infinity;
-      cols.forEach(function (col, i) {
-        const dist = Math.abs(col.offsetLeft - board.offsetLeft - pad - board.scrollLeft);
-        if (dist < bestDist) { bestDist = dist; best = i; }
-      });
-      return best;
-    }
-
-    function scrollToColumn(index) {
-      const cols = columnsList();
-      if (index < 0 || index >= cols.length) return;
-      const pad = parseFloat(getComputedStyle(board).paddingLeft) || 0;
-      board.scrollTo({ left: cols[index].offsetLeft - board.offsetLeft - pad, behavior: 'smooth' });
+      const next = cols[cols.indexOf(currentColumn()) + step];
+      if (next) board.scrollTo({ left: columnLeft(next), behavior: 'smooth' });
     }
 
     function startDrag(card, x, y) {
@@ -2754,11 +3633,12 @@
       if (!el) return null;
       const pill = el.closest('.column-jump-pill');
       if (pill && pill.dataset.bucket) {
-        const list = board.querySelector('.cards[data-cards="' + pill.dataset.bucket + '"]');
-        return list ? { list: list, beforeEl: null, pill: pill } : null;
+        return { list: listInColumn(pill.dataset.bucket, drag.card), beforeEl: null, pill: pill };
       }
-      const list = el.closest('.cards') || (el.closest('.column') ? el.closest('.column').querySelector('.cards') : null);
-      if (!list || !board.contains(list)) return null;
+      const column = el.closest('.column');
+      const lane = el.closest('.lane');
+      if (!column || !board.contains(column)) return null;
+      const list = el.closest('.cards') || (lane ? $('.cards', lane) : listInColumn(column.dataset.bucket, drag.card));
       let beforeEl = null;
       const over = el.closest('.card');
       if (over && over !== drag.card && list.contains(over)) {
@@ -2780,7 +3660,6 @@
 
     function showTarget(target) {
       clearDropStyles();
-      $$('.column-jump-pill.drop-target').forEach(function (p) { p.classList.remove('drop-target'); });
       if (!target) return;
       target.list.classList.add('drop-target');
       if (target.pill) target.pill.classList.add('drop-target');
@@ -2796,11 +3675,11 @@
       const edge = drag.x < edgeZone ? -1 : (drag.x > w - edgeZone ? 1 : 0);
       if (edge !== drag.edge) { drag.edge = edge; drag.edgeSince = now; }
       if (edge !== 0 && now - drag.edgeSince > 450) {
-        scrollToColumn(currentColumnIndex() + edge);
+        showNeighbour(edge);
         drag.edgeSince = now + 450; // nächster Wechsel frühestens nach 900 ms
       }
       // Oben/unten: Seite scrollen (unter der Kopfzeile, über der Navigation)
-      const top = (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--mobile-head')) || 52) + 60;
+      const top = $('.sidebar').offsetHeight + 60;
       const bottom = h - 90;
       if (drag.y < top) window.scrollBy(0, -Math.min(14, (top - drag.y) / 3 + 2));
       else if (drag.y > bottom) window.scrollBy(0, Math.min(14, (drag.y - bottom) / 3 + 2));
@@ -2822,15 +3701,13 @@
       window.setTimeout(function () { justDragged = false; }, 350);
       const target = drop && d.moved ? findTargetFor(d) : null;
       clearDropStyles();
-      $$('.column-jump-pill.drop-target').forEach(function (p) { p.classList.remove('drop-target'); });
+      if (boardPending) refreshBoardSoon();
       if (!target) return;
       const beforeId = target.beforeEl ? Number(target.beforeEl.dataset.id) : null;
       const sameSpot = target.list === d.card.parentNode &&
         ((beforeId === null && !nextCard(d.card)) || (target.beforeEl && target.beforeEl === nextCard(d.card)));
       if (sameSpot) return;
-      moveCardTo(d.card, target.list, beforeId).then(function (ok) {
-        if (ok && target.pill) toast('Verschoben nach „' + (target.pill.querySelector('.column-jump-name') || target.pill).textContent + '“');
-      });
+      moveCardTo(d.card, target.list, beforeId);
     }
 
     function nextCard(card) {
@@ -2850,7 +3727,7 @@
       if (event.touches.length !== 1 || drag) return;
       const card = event.target.closest('.card');
       if (!card || !board.contains(card)) return;
-      if (event.target.closest('input, textarea, select, button, a, form, [data-check-add]')) return;
+      if (event.target.closest('input, textarea, select, button, a, form')) return;
       const t = event.touches[0];
       cancelPending();
       pending = {
@@ -2898,12 +3775,80 @@
     });
   })();
 
-  /* ---------------- Checklisten auf Karten ---------------- */
+  /* ---------------- Checkliste auf der Karte ----------------
+     Auf der Karte steht nur ein Ring mit dem Stand. Ein Klick darauf klappt die Liste auf;
+     welche Karten offen sind, bleibt beim Auffrischen des Boards erhalten. */
+
+  const openFolds = new Set();
 
   function cardCheckHTML(item) {
     return '<li class="card-check' + (item.done ? ' done' : '') + '">' +
       '<label><input type="checkbox" data-check-id="' + item.id + '"' + (item.done ? ' checked' : '') + '>' +
-      '<span class="card-check-text">' + esc(item.text) + '</span><span class="card-check-tick" aria-hidden="true">✓</span></label></li>';
+      '<span class="card-check-text">' + esc(item.text) + '</span></label></li>';
+  }
+
+  function ringHTML(done, total) {
+    const share = total ? Math.round(Math.min(done, total) / total * 100) : 0;
+    return '<svg class="ring' + (total && done >= total ? ' full' : '') + '" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/>' +
+      '<circle class="v" cx="8" cy="8" r="6" pathLength="100" stroke-dasharray="' + share + ' 100"/></svg><span>' + done + '/' + total + '</span>';
+  }
+
+  function setCardFold(card, open) {
+    const fold = card ? card.querySelector('.card-fold') : null;
+    if (!fold) return;
+    fold.hidden = !open;
+    const ring = card.querySelector('[data-check-toggle]');
+    if (ring) ring.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) openFolds.add(card.dataset.id); else openFolds.delete(card.dataset.id);
+    alignLanes();
+  }
+
+  function applyCardFolds() {
+    openFolds.forEach(function (id) {
+      setCardFold(document.querySelector('#board .card[data-id="' + id + '"]'), true);
+    });
+  }
+
+  function updateCardProgress(card) {
+    const total = Number(card.dataset.clTotal || 0);
+    const done = Math.max(0, Math.min(total, Number(card.dataset.clDone || 0)));
+    let ring = card.querySelector('[data-check-toggle]');
+    if (!total) {
+      if (ring) ring.remove();
+      return;
+    }
+    if (!ring) {
+      const row = card.querySelector('.card-meta');
+      if (!row) return;
+      ring = document.createElement('button');
+      ring.type = 'button';
+      ring.className = 'card-ring';
+      ring.tabIndex = -1;
+      ring.setAttribute('data-check-toggle', '');
+      ring.setAttribute('aria-expanded', openFolds.has(card.dataset.id) ? 'true' : 'false');
+      row.insertBefore(ring, row.querySelector('.card-comments, .avatar'));
+    }
+    ring.innerHTML = ringHTML(done, total);
+    ring.title = 'Checkliste: ' + done + ' von ' + total + ' erledigt';
+  }
+
+  /* Ein gesetzter Haken löst sich erst beim zweiten Klick innerhalb von 3 Sekunden */
+  function askSecondClick(item, checkbox) {
+    if (item.dataset.confirm === '1') {
+      delete item.dataset.confirm;
+      item.classList.remove('confirm');
+      return false;
+    }
+    checkbox.checked = true;
+    item.dataset.confirm = '1';
+    item.classList.add('confirm');
+    toast('Zum Lösen noch einmal klicken.');
+    if (item._confirmTimer) window.clearTimeout(item._confirmTimer);
+    item._confirmTimer = window.setTimeout(function () {
+      delete item.dataset.confirm;
+      item.classList.remove('confirm');
+    }, 3000);
+    return true;
   }
 
   document.addEventListener('submit', async function (event) {
@@ -2921,45 +3866,8 @@
 
     try {
       const result = await api('checklist.add', { ticket_id: Number(card.dataset.id), text: text });
-      let list = card.querySelector('.card-checklist');
-      if (!list) {
-        list = document.createElement('ul');
-        list.className = 'card-checklist';
-        const addWrap = card.querySelector('.card-check-add');
-        if (addWrap) card.insertBefore(list, addWrap);
-        else card.appendChild(list);
-      }
-      if (!card.querySelector('[data-cl-bar]')) {
-        const bar = document.createElement('div');
-        bar.className = 'card-progress';
-        bar.setAttribute('data-cl-bar', '');
-        bar.innerHTML = '<span style="width:0%"></span>';
-        card.insertBefore(bar, list);
-      }
-      list.insertAdjacentHTML('beforeend', cardCheckHTML(result.item));
-
-      const total = Number(card.dataset.clTotal || 0) + 1;
-      card.dataset.clTotal = String(total);
-      let meta = card.querySelector('[data-cl-meta]');
-      if (!meta) {
-        const row = card.querySelector('.card-meta');
-        if (row) {
-          meta = document.createElement('span');
-          meta.className = 'meta';
-          meta.setAttribute('data-cl-meta', '');
-          meta.title = 'Checkliste';
-          meta.innerHTML = ICON.check + '<span>' + (card.dataset.clDone || '0') + '/' + total + '</span>';
-          const spacer = row.querySelector('.spacer');
-          if (spacer) row.insertBefore(meta, spacer);
-          else row.appendChild(meta);
-        }
-      } else {
-        const span = meta.querySelector('span');
-        if (span) span.textContent = (card.dataset.clDone || '0') + '/' + total;
-      }
-
-      const label = card.querySelector('[data-check-add] span');
-      if (label) label.textContent = 'Punkt';
+      card.querySelector('.card-checklist').insertAdjacentHTML('beforeend', cardCheckHTML(result.item));
+      card.dataset.clTotal = String(Number(card.dataset.clTotal || 0) + 1);
       updateCardProgress(card);
       input.value = '';
       input.focus();
@@ -2978,34 +3886,12 @@
     if (!item || !card) return;
 
     const wasDone = item.classList.contains('done');
-    const total = Number(card.dataset.clTotal || 0);
-    let done = Number(card.dataset.clDone || 0);
-
-    // Auf der Karte braucht jede Änderung zwei Klicks.
-    if (item.dataset.confirm !== '1') {
-      checkbox.checked = wasDone;
-      item.dataset.confirm = '1';
-      item.classList.add('confirm');
-      toast(wasDone ? 'Zum Lösen noch einmal klicken.' : 'Zum Abhaken noch einmal klicken.');
-      if (item._confirmTimer) window.clearTimeout(item._confirmTimer);
-      item._confirmTimer = window.setTimeout(function () {
-        delete item.dataset.confirm;
-        item.classList.remove('confirm');
-      }, 3000);
-      return;
-    }
-
-    delete item.dataset.confirm;
-    item.classList.remove('confirm');
-    const targetDone = wasDone ? 0 : 1;
+    if (wasDone && askSecondClick(item, checkbox)) return;
     checkbox.disabled = true;
     try {
-      await api('checklist.toggle', { id: Number(checkbox.dataset.checkId), done: targetDone });
-      item.classList.toggle('done', targetDone === 1);
-      done += targetDone === 1 ? 1 : -1;
-      if (done < 0) done = 0;
-      if (done > total) done = total;
-      card.dataset.clDone = String(done);
+      await api('checklist.toggle', { id: Number(checkbox.dataset.checkId), done: wasDone ? 0 : 1 });
+      item.classList.toggle('done', !wasDone);
+      card.dataset.clDone = String(Number(card.dataset.clDone || 0) + (wasDone ? -1 : 1));
       updateCardProgress(card);
     } catch (err) {
       checkbox.checked = wasDone;
@@ -3015,14 +3901,52 @@
     }
   });
 
-  function updateCardProgress(card) {
-    const total = Number(card.dataset.clTotal || 0);
-    const done = Number(card.dataset.clDone || 0);
-    const meta = card.querySelector('[data-cl-meta] span');
-    if (meta) meta.textContent = done + '/' + total;
-    const bar = card.querySelector('[data-cl-bar] span');
-    if (bar) bar.style.width = (total ? Math.round(done / total * 100) : 0) + '%';
+  /* ---------------- Karten mit der Tastatur ----------------
+     Pfeiltasten wechseln die Karte, Enter öffnet sie, Leertaste klappt die Checkliste auf. */
+
+  function visibleCards(root) {
+    return $$('.card', root).filter(function (card) { return card.offsetParent !== null; });
   }
+
+  function neighbourCard(card, key) {
+    const column = card.closest('.column');
+    if (!column) return null;
+    if (key === 'ArrowUp' || key === 'ArrowDown') {
+      const list = visibleCards(column);
+      return list[list.indexOf(card) + (key === 'ArrowDown' ? 1 : -1)] || null;
+    }
+    const columns = $$('.column', column.parentNode);
+    const step = key === 'ArrowRight' ? 1 : -1;
+    const top = card.getBoundingClientRect().top;
+    for (let i = columns.indexOf(column) + step; columns[i]; i += step) {
+      const near = visibleCards(columns[i]).sort(function (a, b) {
+        return Math.abs(a.getBoundingClientRect().top - top) - Math.abs(b.getBoundingClientRect().top - top);
+      })[0];
+      if (near) return near;
+    }
+    return null;
+  }
+
+  document.addEventListener('keydown', function (event) {
+    const card = event.target;
+    if (!card || !card.classList || !card.classList.contains('card')) return;
+    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      openTicket(card.dataset.id);
+    } else if (event.key === ' ') {
+      event.preventDefault();
+      const fold = card.querySelector('.card-fold');
+      if (Number(card.dataset.clTotal || 0) > 0) setCardFold(card, fold.hidden);
+      else openTicket(card.dataset.id);
+    } else if (/^Arrow/.test(event.key)) {
+      const next = neighbourCard(card, event.key);
+      if (next) {
+        event.preventDefault();
+        next.focus();
+      }
+    }
+  });
 
   /* ---------------- Poker-Bewertung ---------------- */
 
@@ -3136,7 +4060,8 @@
     const closeBtn = event.target.closest('[data-close]');
     if (closeBtn) {
       const dialog = closeBtn.closest('dialog');
-      if (dialog) dialog.close();
+      if (dialog && dialog.id === 'ticketDialog') closeTicket();
+      else if (dialog) dialog.close();
       return;
     }
 
@@ -3170,10 +4095,45 @@
       return;
     }
 
+    const boardToggle = event.target.closest('[data-board-toggle]');
+    if (boardToggle) {
+      const bar = $('#boardToolbar');
+      const open = bar.classList.toggle('show-' + boardToggle.dataset.boardToggle);
+      boardToggle.setAttribute('aria-expanded', String(open));
+      if (boardToggle.dataset.boardToggle === 'search') {
+        const field = $('input[type="search"]', bar);
+        if (open) {
+          field.focus();
+        } else if (field.value) { // zuklappen heißt: wieder alles zeigen
+          field.value = '';
+          searchBoard();
+        }
+      }
+      return;
+    }
+
+    const stepBtn = event.target.closest('[data-ticket-step]');
+    if (stepBtn) {
+      stepTicket(Number(stepBtn.dataset.ticketStep));
+      return;
+    }
+
+    // Verweise wie WEB-9 gleich hier öffnen, statt die Seite neu zu laden
+    const link = event.target.closest('a[href]');
+    if (link && (boardEl || link.closest('#ticketBody')) && !(event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)) {
+      const url = new URL(link.href, window.location.href);
+      const linkedId = url.origin === window.location.origin && !url.search ? ticketIdFromUrl(url) : 0;
+      if (linkedId) {
+        event.preventDefault();
+        openTicket(linkedId, !!link.closest('#ticketBody'));
+        return;
+      }
+    }
+
     const epicOpen = event.target.closest('[data-epic-open]');
     if (epicOpen) {
       event.preventDefault();
-      openTicket(Number(epicOpen.dataset.epicOpen));
+      openTicket(epicOpen.dataset.epicOpen, !!epicOpen.closest('#ticketBody'));
       return;
     }
 
@@ -3216,39 +4176,25 @@
       const action = actionEl.dataset.action;
 
       if (action === 'bucket-menu') {
-        const column = actionEl.closest('.column');
-        const menu = column ? column.querySelector('.col-menu') : null;
-        const wasOpen = menu ? !menu.hidden : false;
-        closeMenus();
-        if (menu) menu.hidden = wasOpen;
-        return;
-      }
-      if (action === 'bucket-edit') {
-        const column = actionEl.closest('.column');
-        const bucket = column ? boot.buckets.find(function (b) { return b.id === Number(column.dataset.bucket); }) : null;
-        closeMenus();
-        if (bucket) openBucketDialog(bucket);
-        return;
-      }
-      if (action === 'bucket-delete') {
-        const column = actionEl.closest('.column');
-        closeMenus();
-        if (column) deleteBucket(Number(column.dataset.bucket));
+        openColumnMenu(actionEl, actionEl.closest('.column'));
         return;
       }
       if (action === 'new-bucket') {
-        closeMenus();
         openBucketDialog(null);
         return;
       }
       if (action === 'new-epic') {
-        closeMenus();
         openCreateTicket({ is_epic: true });
+        return;
+      }
+      if (action === 'new-ticket' && actionEl.classList.contains('add-card')) {
+        openQuickAdd(actionEl.dataset.bucket);
         return;
       }
       if (action === 'new-ticket') {
         openCreateTicket({
-          bucket_id: actionEl.dataset.bucket ? Number(actionEl.dataset.bucket) : null,
+          // der runde Knopf am Handy legt in der Spalte an, die gerade zu sehen ist
+          bucket_id: Number(actionEl.dataset.bucket || (actionEl.classList.contains('mobile-fab') && boardEl && $('.column', boardEl) && currentColumn().dataset.bucket)) || null,
           due_date: actionEl.dataset.due || null
         });
         return;
@@ -3286,24 +4232,23 @@
         }
         return;
       }
-    } else {
-      closeMenus();
     }
 
     if (justDragged) return;
 
-    const addBtn = event.target.closest('[data-check-add]');
-    if (addBtn) {
-      const wrap = addBtn.closest('.card-check-add');
-      const form = wrap ? wrap.querySelector('[data-check-form]') : null;
-      if (form) {
-        form.hidden = !form.hidden;
-        if (!form.hidden) form.elements.text.focus();
-      }
+    const cardTool = event.target.closest('[data-card-tool]');
+    if (cardTool) {
+      useCardTool(cardTool);
       return;
     }
-    if (event.target.closest('[data-check-form]')) return;
-    if (event.target.closest('.card-check')) return;
+
+    const foldBtn = event.target.closest('[data-check-toggle]');
+    if (foldBtn) {
+      const foldCard = foldBtn.closest('.card');
+      setCardFold(foldCard, foldCard.querySelector('.card-fold').hidden);
+      return;
+    }
+    if (event.target.closest('.card-fold')) return;
 
     const cardSketch = event.target.closest('[data-card-sketch]');
     if (cardSketch) {
@@ -3325,7 +4270,7 @@
 
     const ticketChip = event.target.closest('[data-ticket]');
     if (ticketChip) {
-      openTicket(ticketChip.dataset.ticket);
+      openTicket(ticketChip.dataset.ticket, !!ticketChip.closest('#ticketBody'));
       return;
     }
 
@@ -3363,7 +4308,6 @@
     notifToggle.addEventListener('click', async function (event) {
       event.stopPropagation();
       const opening = notifMenu.hidden;
-      closeMenus();
       notifMenu.hidden = !opening;
       notifToggle.setAttribute('aria-expanded', opening ? 'true' : 'false');
       if (!opening) return;
@@ -3468,8 +4412,8 @@
     function place(field) {
       const rect = field.getBoundingClientRect();
       let top = rect.bottom + 4;
-      if (top + 300 > window.innerHeight) {
-        top = Math.max(8, rect.top - 304);
+      if (top + menu.offsetHeight > window.innerHeight) {
+        top = Math.max(8, rect.top - menu.offsetHeight - 4);
       }
       menu.style.left = Math.max(8, Math.min(window.innerWidth - 300, rect.left)) + 'px';
       menu.style.top = top + 'px';
@@ -3483,12 +4427,12 @@
       state.index = 0;
       menu.innerHTML = items.map(function (user, index) {
         return '<button type="button" class="mention-item' + (index === 0 ? ' active' : '') + '" data-mention-index="' + index + '">' +
-          '<span class="avatar sm" style="--c:' + esc(user.color || '#8a8886') + '">' + esc(initials(user.display_name)) + '</span>' +
+          avatarHTML(user.display_name, user.color) +
           '<span class="mention-name">' + esc(user.display_name) + '<small>@' + esc(user.username) + '</small></span>' +
           '</button>';
       }).join('') + '<div class="mention-hint">↑↓ wählen · Enter einfügen · Esc schließen</div>';
-      place(field);
       menu.hidden = false;
+      place(field);
     }
 
     function choose(index) {
@@ -3594,9 +4538,29 @@
 
     const W = 1100;
     const H = 620;
+    // Breite der Kästen nach der wirklichen Schriftbreite, damit nichts übersteht
+    const measure = (function () {
+      const ctx = document.createElement('canvas').getContext('2d');
+      const family = getComputedStyle(document.body).fontFamily;
+      return function (text, size) {
+        ctx.font = '600 ' + size + 'px ' + family;
+        return ctx.measureText(text).width;
+      };
+    })();
+    const NODE_MAX = 230;
+    function fitText(text, size, max) {
+      let value = String(text);
+      if (measure(value, size) <= max) return value;
+      while (value.length > 1 && measure(value + '…', size) > max) value = value.slice(0, -1);
+      return value.trimEnd() + '…';
+    }
     const nodes = rawNodes.map(function (node, index) {
       const angle = rawNodes.length > 1 ? (index / rawNodes.length) * Math.PI * 2 : 0;
+      const metaText = fitText((node.key || ticketKey(node.id)) + ' · ' + (Number(node.is_epic) === 1 ? 'Epic · ' : '') + node.bucket_name, 12.5, NODE_MAX - 24);
+      const titleText = fitText(node.title, 13.5, NODE_MAX - 24);
       return {
+        metaText: metaText,
+        titleText: titleText,
         id: Number(node.id),
         title: node.title,
         is_epic: Number(node.is_epic) === 1,
@@ -3605,8 +4569,8 @@
         isDone: Number(node.is_done) === 1,
         assignee: node.assignee,
         labels: node.labels || [],
-        w: Math.min(210, Math.max(124, 44 + String(node.title).length * 6.2)),
-        h: 56,
+        w: Math.min(NODE_MAX, Math.max(124, 26 + Math.max(measure(titleText, 13.5), measure(metaText, 12.5)))),
+        h: (node.labels || []).length ? 60 : 48,
         x: W / 2 + Math.cos(angle) * 240,
         y: H / 2 + Math.sin(angle) * 170,
         vx: 0,
@@ -3724,11 +4688,6 @@
       }
     }
 
-    function shortTitle(title) {
-      const value = String(title);
-      return value.length > 25 ? value.slice(0, 24) + '…' : value;
-    }
-
     function renderEdges(list) {
       const active = {};
       list.forEach(function (node) { active[node.id] = true; });
@@ -3755,15 +4714,14 @@
     }
 
     function nodeHTML(node) {
-      const meta = (node.is_epic ? '♛ ' : '') + node.bucketName + (node.isDone ? ' · erledigt' : '');
-      const labels = node.labels.slice(0, 5).map(function (label, index) {
-        return '<circle cx="' + (14 + index * 11) + '" cy="' + (node.h / 2 - 9) + '" r="3.5" fill="' + esc(label.color) + '"><title>' + esc(label.name) + '</title></circle>';
+      const labels = node.labels.slice(0, 8).map(function (label, index) {
+        return '<circle cx="' + (16 + index * 11) + '" cy="' + (node.h - 11) + '" r="3.5" fill="' + esc(label.color) + '"><title>' + esc(label.name) + '</title></circle>';
       }).join('');
       return '<g class="rel-node' + (node.isDone ? ' done' : '') + (node.is_epic ? ' epic' : '') + '" data-ticket-id="' + node.id + '" transform="translate(' + (node.x - node.w / 2) + ',' + (node.y - node.h / 2) + ')">' +
         '<title>' + esc(node.key || ticketKey(node.id)) + ' ' + esc(node.title) + '\n' + esc(node.bucketName) + (node.assignee ? ' · ' + esc(node.assignee) : '') + (node.labels.length ? '\nLabels: ' + esc(node.labels.map(function (l) { return l.name; }).join(', ')) : '') + '</title>' +
         '<rect width="' + node.w + '" height="' + node.h + '" rx="9" style="stroke:' + esc(node.bucketColor) + '"></rect>' +
-        '<text class="rel-node-meta" x="12" y="17" style="fill:' + esc(node.bucketColor) + '">' + esc(node.key || ticketKey(node.id)) + ' · ' + esc(meta) + '</text>' +
-        '<text class="rel-node-title" x="12" y="36">' + esc(shortTitle(node.title)) + '</text>' +
+        '<text class="rel-node-meta" x="12" y="19" style="--c:' + esc(node.bucketColor) + '">' + esc(node.metaText) + '</text>' +
+        '<text class="rel-node-title" x="12" y="37">' + esc(node.titleText) + '</text>' +
         labels +
         '</g>';
     }
@@ -3864,31 +4822,19 @@
       if (bg) themeMeta.setAttribute('content', bg);
     }
     if (themeBtn) themeBtn.title = 'Farbschema: ' + themeNames[theme];
-    if (themeMenu) {
-      $$('[data-theme-choice]', themeMenu).forEach(function (btn) {
-        btn.classList.toggle('active', btn.dataset.themeChoice === theme);
-      });
-    }
+    $$('[data-theme-choice]').forEach(function (btn) { btn.classList.toggle('active', btn.dataset.themeChoice === theme); });
   }
 
   setTheme(document.documentElement.getAttribute('data-theme') || 'dark');
 
   if (themeBtn && themeMenu) {
-    themeBtn.addEventListener('click', function (event) {
-      event.stopPropagation();
-      themeMenu.hidden = !themeMenu.hidden;
-    });
-    themeMenu.addEventListener('click', function (event) {
-      const choice = event.target.closest('[data-theme-choice]');
-      if (!choice) return;
-      setTheme(choice.dataset.themeChoice);
-      themeMenu.hidden = true;
-    });
+    themeBtn.addEventListener('click', function () { themeMenu.hidden = !themeMenu.hidden; });
     document.addEventListener('click', function (event) {
-      if (!event.target.closest('.theme-wrap')) themeMenu.hidden = true;
+      const choice = event.target.closest('[data-theme-choice]');
+      if (choice) setTheme(choice.dataset.themeChoice);
+      if (choice || !event.target.closest('.theme-wrap')) themeMenu.hidden = true;
     });
   }
-
 
   /* ---------------- Personenauswahl als Suchfeld ----------------
      Macht aus einem <select> mit Personen ein Suchfeld mit höchstens 5 Treffern.
@@ -3925,22 +4871,31 @@
       const o = select.options[select.selectedIndex];
       return o ? o.textContent.trim() : '';
     };
-    const fold = function (s) { return String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); };
+    const faceOf = function (value, label) {
+      const person = (boot.users || []).find(function (user) { return String(user.id) === value; });
+      return value && value !== 'none' ? avatarHTML(label, person && person.color) : avatarHTML();
+    };
+    const face = document.createElement('span');
+    face.className = 'user-picker-face';
+    if (select.classList.contains('tk-select')) wrap.insertBefore(face, input);
+    const showCurrent = function () {
+      input.value = currentLabel();
+      face.innerHTML = faceOf(select.value, currentLabel());
+    };
     let active = 0;
     let shown = [];
     let showAll = false;
 
     function render() {
-      const q = fold(input.value.trim());
+      const q = foldText(input.value.trim());
       const all = options();
       const isCurrent = input.value.trim() === currentLabel();
-      const matches = all.filter(function (o) { return !q || isCurrent || fold(o.label).indexOf(q) !== -1; });
+      const matches = all.filter(function (o) { return !q || isCurrent || foldText(o.label).indexOf(q) !== -1; });
       shown = showAll ? matches : matches.slice(0, PICKER_MAX);
       if (active >= shown.length) active = 0;
       list.innerHTML = shown.map(function (o, i) {
-        const initialsText = o.value && o.value !== 'none' ? initials(o.label) : '–';
         return '<button type="button" class="user-picker-item' + (i === active ? ' active' : '') + (o.value === select.value ? ' selected' : '') + '" data-value="' + esc(o.value) + '" role="option">' +
-          '<span class="avatar sm">' + esc(initialsText) + '</span><span>' + esc(o.label) + '</span></button>';
+          faceOf(o.value, o.label) + '<span>' + esc(o.label) + '</span></button>';
       }).join('') +
         (!showAll && matches.length > PICKER_MAX ? '<button type="button" class="user-picker-more user-picker-showall">' + (matches.length - PICKER_MAX) + ' weitere anzeigen <span>oder Suche verfeinern</span></button>' : '') +
         (!matches.length ? '<div class="user-picker-more">Niemand gefunden</div>' : '');
@@ -3950,17 +4905,17 @@
     function close(restore) {
       list.hidden = true;
       input.setAttribute('aria-expanded', 'false');
-      if (restore) input.value = currentLabel();
+      if (restore) showCurrent();
     }
     function choose(value) {
       if (select.value !== value) {
         select.value = value;
         select.dispatchEvent(new Event('change', { bubbles: true }));
       }
-      input.value = currentLabel();
+      showCurrent();
       close(false);
     }
-    input.value = currentLabel();
+    showCurrent();
     input.addEventListener('focus', function () { input.select(); active = 0; showAll = false; render(); });
     input.addEventListener('input', function () { active = 0; showAll = false; render(); });
     input.addEventListener('keydown', function (event) {
@@ -3977,7 +4932,7 @@
       if (item) choose(item.dataset.value);
     });
     input.addEventListener('blur', function () { window.setTimeout(function () { close(true); }, 120); });
-    select.addEventListener('kanban:refresh', function () { input.value = currentLabel(); });
+    select.addEventListener('kanban:refresh', showCurrent);
   }
 
   /* ---------------- Ersatz für Inline-Ereignisse (CSP) ---------------- */
@@ -3985,7 +4940,13 @@
     const auto = event.target.closest('[data-autosubmit]');
     if (auto && auto.form) { auto.form.submit(); return; }
     const lanes = event.target.closest('[data-lanes-select]');
-    if (lanes) window.location.href = 'index.php?view=board&lanes=' + encodeURIComponent(lanes.value);
+    if (lanes) {
+      $$('.lane-mode').forEach(function (label) { label.classList.toggle('selected', label.contains(lanes)); });
+      $('#laneDialog').close();
+      const url = new URL(pageUrl);
+      url.searchParams.set('lanes', lanes.value);
+      loadBoard(url.href, true);
+    }
   });
   document.addEventListener('submit', function (event) {
     const form = event.target.closest('form[data-confirm]');
@@ -4110,12 +5071,22 @@
       weeks.forEach(function (w, i) {
         if (i % labelEvery === 0 || i === weeks.length - 1) svg.appendChild(el('text', { x: x(i), y: H - 8, class: 'report-axis', 'text-anchor': 'middle' }, w.label));
       });
+      // Beschriftungen am Linienende: liegen die Werte nah beieinander, auseinanderrücken
+      const endWeek = weeks[weeks.length - 1];
+      const endY = { created: y(endWeek.created) + 4, done: y(endWeek.done) + 4 };
+      const upper = endY.created <= endY.done ? 'created' : 'done';
+      const lower = upper === 'created' ? 'done' : 'created';
+      if (endY[lower] - endY[upper] < 16) {
+        const middle = Math.min(H - B - 6, Math.max(T + 12, (endY.created + endY.done) / 2));
+        endY[upper] = middle - 8;
+        endY[lower] = middle + 8;
+      }
       [['created', 'report-s1', 'Erstellt'], ['done', 'report-s2', 'Erledigt']].forEach(function (s) {
         const d = weeks.map(function (w, i) { return (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(w[s[0]]).toFixed(1); }).join(' ');
         svg.appendChild(el('path', { d: d, class: 'report-line ' + s[1] }));
         const last = weeks.length - 1;
         svg.appendChild(el('circle', { cx: x(last), cy: y(weeks[last][s[0]]), r: 4, class: 'report-dot ' + s[1] }));
-        svg.appendChild(el('text', { x: x(last) + 8, y: y(weeks[last][s[0]]) + (s[0] === 'created' ? -4 : 12), class: 'report-label' }, s[2] + ' ' + weeks[last][s[0]]));
+        svg.appendChild(el('text', { x: x(last) + 8, y: endY[s[0]], class: 'report-label' }, s[2] + ' ' + weeks[last][s[0]]));
       });
       const cross = el('line', { y1: T, y2: H - B, class: 'report-cross', visibility: 'hidden' });
       svg.appendChild(cross);
@@ -4229,7 +5200,7 @@
         dlg.className = 'dialog small';
         dlg.innerHTML = '<div class="dialog-form"><header class="dlg-head"><h2>Tastenkürzel</h2><button type="button" class="icon-btn" data-close title="Schließen">' + ICON.x + '</button></header>' +
           '<div class="dialog-body"><table class="shortcut-table"><tbody>' +
-          [['c', 'Neue Aufgabe'], ['/', 'Suchen'], ['g dann b', 'Board'], ['g dann s', 'Suche'], ['g dann k', 'Kalender'], ['g dann u', 'Übersicht'], ['g dann r', 'Berichte'], ['g dann a', 'Archiv'], ['m', 'Kommentar schreiben (in einer Aufgabe)'], ['Esc', 'Fenster schließen'], ['?', 'Diese Hilfe']]
+          [['c', 'Neue Aufgabe'], ['/', 'Suchen'], ['↑ ↓ ← →', 'Karte wechseln (Board)'], ['Enter', 'Karte öffnen'], ['Leertaste', 'Checkliste der Karte aufklappen'], ['g dann b', 'Board'], ['g dann s', 'Suche'], ['g dann k', 'Kalender'], ['g dann u', 'Übersicht'], ['g dann r', 'Berichte'], ['g dann a', 'Archiv'], ['m', 'Kommentar schreiben (in einer Aufgabe)'], ['Strg+Enter', 'Kommentar oder Beschreibung absenden'], ['Strg+Z', 'Verschieben oder Archivieren zurücknehmen (Board)'], ['Esc', 'Aufgabe oder Fenster schließen'], ['?', 'Diese Hilfe']]
             .map(function (row) { return '<tr><td><kbd>' + row[0].split(' dann ').join('</kbd> dann <kbd>') + '</kbd></td><td>' + row[1] + '</td></tr>'; }).join('') +
           '</tbody></table></div></div>';
         document.body.appendChild(dlg);
@@ -4252,17 +5223,15 @@
       if (key === 'g') { pendingG = Date.now(); return; }
       if (key === '?') { event.preventDefault(); showHelp(); return; }
       if (key === 'm' && ticketOpen) {
-        const area = document.querySelector('#commentForm textarea');
-        const tab = document.querySelector('[data-tk-tab="comments"]');
-        if (tab) tab.click();
-        if (area) { event.preventDefault(); area.focus(); area.scrollIntoView({ block: 'center' }); }
+        event.preventDefault();
+        $('#commentForm textarea').focus();
         return;
       }
-      if (document.querySelector('dialog[open]')) return;
+      if (modalOpen()) return;
       if (key === 'c') { event.preventDefault(); openCreateTicket({}); return; }
       if (key === '/') {
         event.preventDefault();
-        const box = document.querySelector('.searchbox input, #searchQ, input[name="q"]');
+        const box = document.querySelector('.searchbox input[type="search"], #searchQ, input[name="q"]:not([type="hidden"])');
         if (box) box.focus(); else window.location.href = 'index.php?view=search';
       }
     });
@@ -4290,90 +5259,83 @@
     });
   }
 
-  function buildColumnJump() {
-  const boardEl = $('#board');
-  const oldJump = $('.column-jump');
-  if (oldJump) oldJump.remove();
-  if (boardEl) {
-    const columns = $$('.column', boardEl);
-    if (columns.length > 1) {
-      // Spaltenanfang relativ zum Scrollbereich (ohne den Innenabstand des Boards)
-      const colLeft = function (col) {
-        return col.offsetLeft - boardEl.offsetLeft - (parseFloat(getComputedStyle(boardEl).paddingLeft) || 0);
-      };
-      const sidebarEl = $('.sidebar');
-      const setHeadHeight = function () {
-        if (sidebarEl) document.documentElement.style.setProperty('--mobile-head', sidebarEl.offsetHeight + 'px');
-      };
-      setHeadHeight();
-      window.addEventListener('resize', setHeadHeight);
-      const jump = document.createElement('div');
-      jump.className = 'column-jump';
-      jump.setAttribute('role', 'tablist');
-      const pills = columns.map(function (col, index) {
-        const pill = document.createElement('button');
-        pill.type = 'button';
-        pill.className = 'column-jump-pill';
-        pill.dataset.bucket = col.dataset.bucket || '';
-        pill.style.setProperty('--bucket', getComputedStyle(col).getPropertyValue('--bucket') || 'var(--muted)');
-        const name = col.querySelector('.column-head h2');
-        const count = col.querySelector('.column-head .count');
-        pill.innerHTML = '<span class="bucket-dot"></span><span class="column-jump-name"></span><span class="column-jump-count"></span>';
-        pill.querySelector('.column-jump-name').textContent = name ? name.textContent.trim() : ('Spalte ' + (index + 1));
-        pill.querySelector('.column-jump-count').textContent = count ? count.textContent.trim() : '';
-        pill.addEventListener('click', function () {
-          boardEl.scrollTo({ left: colLeft(col), behavior: 'smooth' });
-        });
-        jump.appendChild(pill);
-        return pill;
-      });
-      boardEl.parentNode.insertBefore(jump, boardEl);
+  /* Spaltenleiste: zeigt, wo man ist; Tippen springt hin, beim zweiten Mal kommt das Spaltenmenü */
+  const columnJump = document.createElement('div');
+  columnJump.className = 'column-jump';
 
-      let activeIndex = -1;
-      const markActive = function () {
-        const left = boardEl.scrollLeft;
-        let best = 0;
-        let bestDist = Infinity;
-        columns.forEach(function (col, index) {
-          const dist = Math.abs(colLeft(col) - left);
-          if (dist < bestDist) { bestDist = dist; best = index; }
-        });
-        if (best === activeIndex) return;
-        activeIndex = best;
-        pills.forEach(function (pill, index) { pill.classList.toggle('active', index === best); });
-        const pill = pills[best];
-        if (pill && jump.scrollWidth > jump.clientWidth) {
-          jump.scrollTo({ left: pill.offsetLeft - jump.clientWidth / 2 + pill.offsetWidth / 2, behavior: 'smooth' });
-        }
-      };
-      let jumpTimer = 0;
-      if (boardEl._jumpScroll) boardEl.removeEventListener('scroll', boardEl._jumpScroll);
-      boardEl._jumpScroll = function () {
-        clearTimeout(jumpTimer);
-        jumpTimer = setTimeout(markActive, 60);
-      };
-      boardEl.addEventListener('scroll', boardEl._jumpScroll, { passive: true });
-      markActive();
-    }
+  function columnLeft(column) {
+    return column.offsetLeft - boardEl.offsetLeft - (parseFloat(getComputedStyle(boardEl).paddingLeft) || 0);
   }
+
+  /* Die Spalte, die am Handy gerade zu sehen ist */
+  function currentColumn() {
+    return $$('.column', boardEl).sort(function (a, b) {
+      return Math.abs(columnLeft(a) - boardEl.scrollLeft) - Math.abs(columnLeft(b) - boardEl.scrollLeft);
+    })[0];
+  }
+
+  function columnPill(column) {
+    return $('.column-jump-pill[data-bucket="' + column.dataset.bucket + '"]', columnJump);
+  }
+
+  function markColumnPill() {
+    const pill = columnPill(currentColumn());
+    if (pill.classList.contains('active')) return;
+    $$('.active', columnJump).forEach(function (el) { el.classList.remove('active'); });
+    pill.classList.add('active');
+    columnJump.scrollTo({ left: pill.offsetLeft - columnJump.clientWidth / 2 + pill.offsetWidth / 2, behavior: 'smooth' });
+  }
+
+  function syncColumnPill(column) {
+    const badge = $('.board-reset') ? null : $('.wip-badge', column); // beim Filtern zählen die Treffer, nicht das Limit
+    const count = $('.column-jump-count', columnPill(column));
+    count.textContent = (badge || $('.column-head .count', column)).textContent;
+    count.classList.toggle('over', !!badge && badge.classList.contains('over'));
+    count.classList.toggle('full', !!badge && badge.classList.contains('full'));
+  }
+
+  function buildColumnJump() {
+    const columns = boardEl ? $$('.column', boardEl) : [];
+    if (!columns.length) return;
+    if (!columnJump.isConnected) boardEl.before(columnJump);
+    columnJump.classList.toggle('can-edit', !!$('.column-menu', boardEl));
+    columnJump.innerHTML = columns.map(function (column) {
+      return '<button type="button" class="column-jump-pill" data-bucket="' + column.dataset.bucket + '" style="' + esc(column.getAttribute('style')) + '">' +
+        '<span class="bucket-dot"></span><span>' + esc($('h2', column).textContent) + '</span><span class="column-jump-count"></span></button>';
+    }).join('');
+    columns.forEach(syncColumnPill);
+    markColumnPill();
+  }
+
+  columnJump.addEventListener('click', function (event) {
+    const pill = event.target.closest('.column-jump-pill');
+    if (!pill) return;
+    const column = $('.column[data-bucket="' + pill.dataset.bucket + '"]', boardEl);
+    if (pill.classList.contains('active') && $('.column-menu', column)) openColumnMenu(pill, column);
+    else boardEl.scrollTo({ left: columnLeft(column), behavior: 'smooth' });
+  });
+  if (boardEl) {
+    let jumpTimer = 0;
+    boardEl.addEventListener('scroll', function () {
+      window.clearTimeout(jumpTimer);
+      jumpTimer = window.setTimeout(markColumnPill, 60);
+    }, { passive: true });
   }
   buildColumnJump();
 
   /* ---------------- Suchbegriffe hervorheben ---------------- */
   function highlightTerms(root) {
-    const params = new URLSearchParams(window.location.search);
-    const raw = (params.get('q') || '').trim();
+    const raw = (new URL(pageUrl).searchParams.get('q') || '').trim();
     if (!raw) return;
-    const fold = function (s) { return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); };
-    const terms = raw.split(/[^\p{L}\p{N}]+/u).filter(function (w) { return w.length >= 2; }).map(fold);
+    const terms = raw.split(/[^\p{L}\p{N}]+/u).filter(function (w) { return w.length >= 2; }).map(foldText);
     if (!terms.length) return;
-    $$('.card h3, .card-desc, .search-title, .search-excerpt', root || document).forEach(function (el) {
+    $$('.card h3, .search-title, .search-excerpt', root || document).forEach(function (el) {
       const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
       const nodes = [];
       while (walker.nextNode()) nodes.push(walker.currentNode);
       nodes.forEach(function (node) {
         const text = node.nodeValue;
-        const folded = fold(text);
+        const folded = foldText(text);
         const ranges = [];
         terms.forEach(function (term) {
           let from = 0;
@@ -4403,10 +5365,8 @@
   (function initLive() {
     if (!boot.me) return;
     const INTERVAL = 20000;
-    const board = $('#board');
     let version = null;
     let unread = null;
-    let pendingBoard = false;
     let timer = 0;
     let busy = false;
 
@@ -4426,38 +5386,6 @@
       }
     }
 
-    function boardBusy() {
-      if (dragCard || document.body.classList.contains('touch-dragging')) return true;
-      if (document.querySelector('dialog[open]')) return true;
-      const el = document.activeElement;
-      return !!(el && board && board.contains(el) && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
-    }
-
-    async function refreshBoard() {
-      if (!board) return;
-      pendingBoard = false;
-      try {
-        const res = await fetch(window.location.href, { credentials: 'same-origin', headers: { 'X-Live': '1' } });
-        if (!res.ok) return;
-        const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
-        const fresh = doc.getElementById('board');
-        if (!fresh || boardBusy()) { pendingBoard = !!fresh; return; }
-        const scrollX = board.scrollLeft;
-        const scrollY = window.scrollY;
-        board.innerHTML = fresh.innerHTML;
-        board.className = fresh.className;
-        board.scrollLeft = scrollX;
-        window.scrollTo(0, scrollY);
-        buildColumnJump();
-        applyLaneCollapse();
-        alignLanes();
-        highlightTerms(board);
-        const note = doc.querySelector('.search-note');
-        const oldNote = document.querySelector('.search-note');
-        if (note && oldNote) oldNote.textContent = note.textContent;
-      } catch (e) { /* nächster Versuch */ }
-    }
-
     async function poll() {
       if (busy || document.hidden) return;
       busy = true;
@@ -4470,12 +5398,9 @@
         }
         unread = res.unread;
         setBadges(res.unread);
-        if (board) {
-          if (version !== null && res.version !== version) {
-            if (boardBusy()) pendingBoard = true; else await refreshBoard();
-          } else if (pendingBoard && !boardBusy()) {
-            await refreshBoard();
-          }
+        if (boardEl) {
+          if (version !== null && res.version !== version) boardPending = true;
+          if (boardPending && !boardBusy()) await refreshBoard();
           version = res.version;
         } else if (document.body.dataset.livePage === '1') {
           if (version !== null && res.version !== version) pendingPage = true;
@@ -4526,8 +5451,8 @@
       note.innerHTML = '<span></span><button type="button" class="btn small primary">Neu laden</button>';
       note.querySelector('span').textContent = (name || 'Jemand') + ' hat diese Aufgabe gerade geändert.';
       note.querySelector('button').addEventListener('click', function () {
-
-        reloadTicket(currentTicketId).then(function () { dirtyTicket = true; });
+        ticketChanged();
+        reloadTicket(currentTicketId).catch(function (err) { toast(err.message, 'error'); });
       });
       const head = body.querySelector('.dlg-head');
       if (head) head.insertAdjacentElement('afterend', note); else body.prepend(note);
@@ -4542,8 +5467,8 @@
     });
     const dlg = $('#ticketDialog');
     if (dlg) dlg.addEventListener('close', function () {
-      if (pendingBoard) window.setTimeout(refreshBoard, 50);
-      if (pendingPage && !board) window.setTimeout(function () { if (!pageBusy()) reloadPage(); }, 300);
+      if (boardPending) refreshBoardSoon();
+      if (pendingPage && !boardEl) window.setTimeout(function () { if (!pageBusy()) reloadPage(); }, 300);
     });
     poll().then(schedule);
   })();
@@ -5439,13 +6364,14 @@
   (function initLaneDialog() {
     const dialog = $('#laneDialog');
     const form = $('#laneForm');
-    const open = $('#laneManage');
     if (!dialog || !form) return;
     const reset = function () {
       form.reset();
       form.elements.id.value = '';
     };
-    if (open) open.addEventListener('click', function () { reset(); dialog.showModal(); form.elements.name.focus(); });
+    document.addEventListener('click', function (event) {
+      if (event.target.closest('#laneManage')) { reset(); dialog.showModal(); }
+    });
     $('#laneNew').addEventListener('click', function () { reset(); form.elements.name.focus(); });
     dialog.addEventListener('click', async function (event) {
       const edit = event.target.closest('[data-lane-edit]');
@@ -5815,8 +6741,7 @@
 
   const filterDialog = $('#filterDialog');
   const filterForm = $('#filterForm');
-  const filterManage = $('#filterManage');
-  if (filterDialog && filterForm && filterManage) {
+  if (filterDialog && filterForm) {
     const filterId = $('#filterId');
 
     const resetFilterForm = function () {
@@ -5825,7 +6750,8 @@
       if (filterForm.elements.name) filterForm.elements.name.focus();
     };
 
-    filterManage.addEventListener('click', function () {
+    document.addEventListener('click', function (event) {
+      if (!event.target.closest('#filterManage')) return;
       filterForm.reset();
       if (filterId) filterId.value = '';
       filterDialog.showModal();
@@ -5889,67 +6815,62 @@
     });
   }
 
-  function ticketIdForNumber(number) {
-    const numbers = boot.ticketNumbers || {};
-    const wanted = Number(number);
-    for (const id in numbers) {
-      if (Number(numbers[id]) === wanted) return Number(id);
-    }
-    return 0;
-  }
-
-  function ticketIdFromLocation() {
-    const raw = new URLSearchParams(window.location.search).get('ticket');
-    if (raw && /^\d+$/.test(raw)) return Number(raw);
-    if (raw) {
-      const keyMatch = raw.match(/^([A-Za-z][A-Za-z0-9]{1,7})-(\d+)$/);
-      if (keyMatch) {
-        const code = (boot.projectCode || '').toUpperCase();
-        if (code && keyMatch[1].toUpperCase() === code) return ticketIdForNumber(keyMatch[2]);
-        return 0;
-      }
-    }
-    const pathMatch = window.location.pathname.match(/\/([A-Za-z][A-Za-z0-9]{1,7})-(\d+)\/?$/);
-    if (pathMatch) {
-      const code = (boot.projectCode || '').toUpperCase();
-      if (code && pathMatch[1].toUpperCase() === code) return ticketIdForNumber(pathMatch[2]);
-    }
-    return 0;
-  }
-
-  const ticketParam = ticketIdFromLocation() || Number(boot.ticket || 0);
+  const ticketParam = ticketIdFromUrl(new URL(window.location.href)) || Number(boot.ticket || 0);
   if (ticketParam > 0) {
     window.setTimeout(function () { openTicket(ticketParam); }, 250);
   }
 
   $$('dialog.dialog').forEach(function (dialog) {
     dialog.addEventListener('click', function (event) {
-      if (event.target !== dialog) return;
-      if (dialog.id === 'sketchDialog') return;
-      dialog.close();
+      if (event.target !== dialog || dialog.id === 'sketchDialog') return;
+      if (dialog.id === 'ticketDialog') closeTicket(); else dialog.close();
     });
   });
 
   const ticketDialog = $('#ticketDialog');
   if (ticketDialog) {
+    ticketDialog.addEventListener('cancel', function (event) {
+      if (event.target !== ticketDialog) return;
+      event.preventDefault();
+      closeTicket();
+    });
     ticketDialog.addEventListener('close', function () {
+      if (ticketDialog.open) return; // nur zwischen Leiste und Fenster gewechselt
+      const id = currentTicketId;
       currentTicketId = null;
-      clearTicketUrl();
-      if (dirtyTicket) {
-        dirtyTicket = false;
-        window.location.reload();
-      }
+      ticketRun++;
+      ticketListeners.abort();
       $('#ticketBody').innerHTML = '';
+      document.body.classList.remove('panel-open');
+      window.history.replaceState(null, '', pageUrl);
+      markOpenCard(null);
+      if (dirtyTicket && !boardEl) window.location.reload();
+      dirtyTicket = false;
+      const card = boardEl && $('.card[data-id="' + id + '"]', boardEl);
+      if (card && (document.activeElement === document.body || !document.activeElement)) card.focus({ preventScroll: true });
+    });
+    // Die Leiste ist kein Fenster, Esc schließt sie deshalb nicht von selbst
+    document.addEventListener('keydown', function (event) {
+      if (event.key !== 'Escape' || event.defaultPrevented || !ticketDialog.open || modalOpen()) return;
+      event.preventDefault();
+      if (!$('#ticketMoreMenu').hidden) $('#ticketMore').click();
+      else if (event.target.matches('#ticketBody textarea')) event.target.blur();
+      else closeTicket();
+    });
+    window.addEventListener('resize', function () {
+      if (document.body.classList.contains('panel-open')) holdColumns();
     });
   }
 
-  window.addEventListener('popstate', function () {
-    const dialog = $('#ticketDialog');
-    const ticketId = ticketIdFromLocation();
+  window.addEventListener('popstate', async function () {
+    const ticketId = ticketIdFromUrl(new URL(window.location.href));
     if (ticketId > 0) {
-      if (dialog && !dialog.open) openTicket(ticketId, { fromHistory: true });
-    } else if (dialog && dialog.open) {
-      dialog.close();
+      openTicket(ticketId);
+    } else if (currentTicketId) {
+      const id = currentTicketId;
+      if (!(await closeTicket())) window.history.pushState(null, '', ticketShortPath(id));
+    } else if (boardEl && pageAddress() !== pageUrl) {
+      loadBoard(window.location.href, true);
     }
   });
 })();

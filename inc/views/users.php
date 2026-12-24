@@ -18,7 +18,7 @@ foreach ($users as $u) {
 </div>
 
 <div class="card-panel">
-  <table class="table">
+  <table class="table users-table">
     <thead>
       <tr>
         <th>Nutzer</th>

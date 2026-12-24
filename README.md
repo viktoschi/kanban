@@ -1,6 +1,6 @@
 # Kanban
 
-Ein schlankes Kanban-Board für ein Team: Buckets mit Farben, Aufgaben mit
+Ein schlankes Kanban-Board für ein Team: Spalten mit Farben, Aufgaben mit
 Checklisten, Kommentaren, Dateianhängen, Verlauf, Fristen/Kalender und
 Zeichnungen (Excalidraw). Läuft auf normalem PHP-Webhosting (cPanel), ohne
 Node auf dem Server.
@@ -16,10 +16,15 @@ Details im Abschnitt „Sicherheit“ unten.
 - Ein Board, alle Benutzer arbeiten gemeinsam daran
 - **Projekte** mit eigenen Boards, Labels, Board-Filtern und gespeicherten Suchen;
   Projektwechsel in der Seitenleiste, Anlegen und Verwalten unter „Projekte“
-- Buckets (Spalten) mit Name und Farbe, anlegen/umbenennen/löschen
+- **Spalten** mit Name und Farbe: anlegen, bearbeiten, löschen und umsortieren (Spaltenkopf ziehen oder ⋯-Menü)
+- **Kompakte Karten**: Titel, Epic und Labels, darunter Nummer, Frist, Checkliste und Person; die Kurzbeschreibung
+  erscheint beim Zeigen auf den Titel. Beim Zeigen oder per Tastatur: Erledigt, Person, Frist und weitere Aktionen
+- **Schnelleingabe** am Ende jeder Spalte: `Bewertungen prüfen morgen @mira !hoch #Shop`, Enter legt an,
+  Umschalt+Enter öffnet alle Felder
+- **Personenfilter**: Klick auf ein Gesicht über dem Board zeigt nur dessen Karten, mehrere sind möglich
 - Aufgaben: Titel, Kurzbeschreibung, Priorität, Zuweisung, Fälligkeitsdatum,
   Zusammenfassung mit **Markdown** (Überschriften, Listen, Tabellen, Code, Links),
-  Vorschau im Dialog, Bearbeiten per Knopf, `@username` für Erwähnungen
+  Klick auf den Text zum Bearbeiten, `@username` für Erwähnungen; Adressen und Kürzel wie `WEB-9` werden zu Links
 - **Board-Filter** global für alle Benutzer: eigene Filter mit Name und **JQL** anlegen,
   bearbeiten und löschen; Standardfilter „Meine Aufgaben“ und „Offene Aufgaben“;
   mehrere Filter lassen sich kombinieren; der JQL-Editor vervollständigt Felder,
@@ -36,24 +41,26 @@ Details im Abschnitt „Sicherheit“ unten.
   anlegen auf der Suchseite, öffnen und löschen unter „Gespeicherte Suchen“
 - **Aufgabentypen** Aufgabe und Story (grünes Lesezeichen auf der Karte), Epic wird beim Anlegen als Typ gewählt;
   Teilschritte laufen über die Checkliste; JQL: `type = story`, `type IN (task, story)`
-- **Aufgabenfenster** schlicht: Beobachten, Link und ⋯-Menü (Poker, Löschen) im Kopf; Kurzbeschreibung und
+- **Aufgabe neben dem Board**: ab 1100 px Breite öffnet sie als Leiste rechts, das Board bleibt bedienbar; über das
+  ⋯-Menü lässt sie sich auf ein Fenster umstellen
+- **Aufgabenfenster** schlicht: Beobachten, Link und ⋯-Menü (Poker, Archivieren) im Kopf; Kurzbeschreibung und
   Beschreibung speichern ohne Extra-Knopf; Checkliste mit Enter; Kommentare, Anhänge, Verknüpfungen und Verlauf als Reiter;
   rechts eine Eigenschaftsliste (Status, Bearbeiter, Priorität, Typ, Epic, Start, Fällig, Labels)
 - **Epics** als eigener Kartentyp (Kronen-Symbol): Aufgaben bündeln, Status,
   Bearbeiter und Fristen der Aufgaben direkt im Epic sehen und bearbeiten
 - **Labels** auf allen Karten (auch Epics): farbige Kategorien, Filter auf dem Board
 - **Tag-Cloud** im Menü „Tags“ mit Häufigkeit; Klick filtert das Board nach Label
-- **WIP-Limits** pro Spalte: einstellbar im Bucket-Dialog (0 = unbegrenzt),
+- **WIP-Limits** pro Spalte: einstellbar beim Bearbeiten der Spalte (0 = unbegrenzt),
   zählen nur Aufgaben, Epics nicht; weiche Warnung beim Überschreiten
-- **Abhängigkeiten** zwischen Aufgaben („wartet auf“), Ketten-Anzeige auf der Karte
-  (orange bei offenen Blockern) und Netzplan im Menü „Beziehungen“
+- **Abhängigkeiten** zwischen Aufgaben („wartet auf“), Schild „wartet“ auf der Karte,
+  solange eine davon offen ist, und Netzplan im Menü „Beziehungen“
 - Aufgaben per ID verlinkbar: `index.php?view=board&ticket=42` oder `ticket.php?id=42`
 - Beim Öffnen einer Aufgabe steht der Aufgaben-Link in der Adresszeile, Zurück schließt sie wieder
-- Drag & Drop zwischen Buckets; am Handy Karte lange drücken und ziehen (am Rand halten wechselt die Spalte, Ablegen auf einem Spalten-Knopf der Spaltenleiste schiebt ans Ende)
+- Drag & Drop zwischen Spalten, mit „Rückgängig“ (auch Strg+Z); am Handy Karte lange drücken und ziehen (am Rand halten wechselt die Spalte, Ablegen auf einem Spalten-Knopf der Spaltenleiste schiebt ans Ende)
 - Einheitliche Schriftstufen über CSS-Variablen `--fs-xs` bis `--fs-2xl` am Anfang von `assets/style.css`
-- Checklisten mit Fortschrittsbalken, auf der Karte je zwei Klicks zum Abhaken
-  und Absetzen (Häkchen am Text) und beim Aufgaben-Anlegen erfassbar; in der Aufgabe
-  steht, wer wann abgehakt hat, Abhaken geht dort mit einem, Lösen mit zwei Klicks
+- Checklisten: Auf der Karte zeigt ein Ring den Stand, ein Klick darauf klappt die Punkte auf; Abhaken geht mit einem,
+  Lösen mit zwei Klicks; beim Anlegen einer Aufgabe erfassbar; in der Aufgabe steht, wer wann abgehakt hat
+- Board mit der Tastatur bedienbar (Pfeiltasten, Enter, Leertaste), alle Kürzel zeigt `?`
 - Kommentare mit Avatar und `@benutzername`-Erwähnungen; beim Tippen von `@`
   erscheint eine Namensliste mit den passenden Benutzernamen
 - E-Mail-Benachrichtigungen für Erwähnungen, Kommentare und beobachtete Aufgaben,
@@ -67,7 +74,9 @@ Details im Abschnitt „Sicherheit“ unten.
 - Zeichnungen mit Excalidraw direkt an der Aufgabe (Vorschau auf der Karte + Vollbild-Editor)
 - Poker: gewichtete Priorisierung (Weighted Scoring) nach Nutzen, Kritikalität und Risiko
 - Sieben Farbschemata: Nacht (neutral), Loden (grün), Fuchs (warm), Bordeaux (Weinrot), Mitternacht (Nachtblau), Kohle (reines Schwarz für OLED-Handys), Hell
-- Handy-Layout: Navigation unten mit „Mehr“-Menü, Spaltenleiste zum Springen im Board, im Aufgabenfenster stehen Status, Bearbeiter und Fristen oben
+- Handy-Layout: eine schmale Kopfzeile mit Projekt, Suche, Filter und Glocke, Navigation unten mit „Mehr“-Menü
+  (weitere Seiten, Farben, Abmelden); im Board eine Spaltenleiste zum Springen, ein zweiter Tipp auf die aktive Spalte
+  öffnet ihr Menü; in der Aufgabe stehen Status, Bearbeiter und Fristen oben
 - Kompaktes Layout, Suche und Filter „Meine Aufgaben“
 
 ## Voraussetzungen
@@ -145,7 +154,7 @@ PDFs öffnen im Browser, alles andere wird als Download angeboten. Maximal
 
 Jede Änderung an einer Aufgabe wird in `ticket_events` protokolliert und in der
 Aufgabe unter „Verlauf“ angezeigt: Titel, Beschreibung, Priorität, Zuweisung,
-Fälligkeit, Bucket, Checklistenpunkte, Kommentare, Dateien, Bewertungen und
+Fälligkeit, Status, Checklistenpunkte, Kommentare, Dateien, Bewertungen und
 neu angelegte Zeichnungen.
 
 ## Kalender-Abo (ICS)

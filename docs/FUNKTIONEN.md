@@ -200,3 +200,18 @@ damit ein anderer Agent weiß, wo was liegt. Hochladen: `python D:\coding\repos\
 - **PHP:** Mindestversion ist 8.1; die CI prüft 8.1, 8.3 und 8.5.
 - **Checkliste:** `checklist.add` lieferte die ID des Verlaufseintrags statt der des Punkts; direkt nach dem Anlegen abhaken schlug fehl.
 - **Tests:** `tests/smoke.php` läuft bei jedem Push (Hauptlauf und Umbau einer Datenbank von vor 1.55).
+
+## Version 1.56.0 (24.12.2026) – Board überarbeitet
+- **Karten:** Titel, Schilder (wartet, Epic, Labels), eine Zeile mit Nummer, Frist, Checkliste, Kommentaren und Person (`inc/views/_card.php`). Die Kurzbeschreibung steht im Hinweistext des Titels. Der Ring (`progress_ring()`) klappt die Checkliste auf; welche Karten offen sind, merkt sich `openFolds`.
+- **Board ohne Neuladen:** `fetchBoard()` holt die Seite mit `X-Live: 1`, `applyBoard()` tauscht `#board`, `#boardToolbar` und `#boardNotes` und behält Scrollstelle, Fokus, aufgeklappte Checklisten und Schnelleingabe. Filter, Suche und fremde Änderungen laufen darüber. Solange jemand zieht oder auf dem Board tippt, wartet die Auffrischung (`boardPending`).
+- **Personenfilter** `who=3,5` (0 = ohne Bearbeiter), Gesichter aus `board_people()`. Das WIP-Limit zählt auch weggefilterte Aufgaben (`data-tasks-hidden`).
+- **Schnelleingabe** in der Spalte (`parseQuickAdd()`): Datum am Ende (heute, morgen, Freitag, 24.12., in 3 Tagen), `@person`, `!priorität`, `#label`. Ein aktiver Personen- oder Labelfilter gilt auch für die neue Karte.
+- **Schnellaktionen** auf der Karte (Erledigt, Person, Frist, Mehr) bei Maus und Tastaturfokus; ein gemeinsames Auswahlmenü `openPop()`.
+- **Aufgabe als Leiste:** ab 1100 px Breite `dialog.show()` mit `.is-panel`, sonst Fenster. Umschalten im ⋯-Menü (`localStorage` `kanban-ticket-view`). ↑/↓ wechselt zur nächsten Karte. Angefangene Kommentare bleiben je Aufgabe stehen, ungespeicherte Beschreibungen fragen nach.
+- **Spalten umsortieren:** `bucket.reorder` mit `ids` von links nach rechts, nur Projekt-Admins. Ziehen am Spaltenkopf oder ⋯-Menü, am Handy über den Knopf der aktiven Spalte.
+- **Rückgängig** (Meldung und Strg+Z) für Verschieben, Archivieren, Spaltenreihenfolge und Schnellaktionen. `ticket.move` liefert dafür `before` (alte Spalte und Karte dahinter) und setzt `updated_at` nur noch bei der verschobenen Karte.
+- **Links im Text:** Nackte Adressen und Kürzel wie `WEB-9` werden zu Verweisen (`markdown_ticket_ref()`). Gibt es die Aufgabe nicht oder fehlt der Zugriff auf ihr Projekt, bleibt das Kürzel gewöhnlicher Text.
+- **Tastatur:** Karten sind erreichbar, Pfeiltasten wechseln, Enter öffnet, Leertaste klappt die Checkliste auf.
+- **Handy:** eine feste Kopfzeile (`--mobile-head`), Suche und Filter klappen über Knöpfe auf, Abmelden und Farben unter „Mehr“. Beim Ziehen auf einen Spalten-Knopf bleibt der Bearbeiter jetzt erhalten (mit Zeilen änderte er sich).
+- **Korrekturen:** Die Liste zeigt ohne Auswahl keine technischen Spalten mehr (`search_known_columns()`). Poker zeigt nur offene, nicht archivierte Aufgaben. Lesbare Beschriftungen in Berichten und Beziehungen. Handy-Tabellen verlieren keine Spalten mehr.
+- **Begriffe:** In der Oberfläche heißt es durchgehend „Spalte“ oder „Status“; API, Datenbank und JQL behalten `bucket`.

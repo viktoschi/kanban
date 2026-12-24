@@ -140,7 +140,7 @@ foreach ($tcDayCounts as $tcDate => $tcCount) {
             <span class="tcal-num"><?= (int)$tcCell->format('j') ?></span>
             <span class="tcal-event-dot" data-event-dot<?= $tcCount > 0 ? '' : ' hidden' ?>></span>
             <span class="tcal-conflict" data-count="<?= $tcCount ?>"<?= $tcCount > 1 ? '' : ' hidden' ?>><?= $tcCount ?></span>
-            <?php if ($tcAddTicket): ?><button type="button" class="tcal-add" data-action="new-ticket" data-due="<?= h($tcDate) ?>" title="Aufgabe an diesem Tag">+</button><?php endif; ?>
+            <?php if ($tcAddTicket): ?><button type="button" class="tcal-add" data-action="new-ticket" data-due="<?= h($tcDate) ?>" title="Neue Aufgabe am <?= $tcCell->format('d.m.') ?>">+</button><?php endif; ?>
           </div>
         <?php endfor; ?>
       </div>

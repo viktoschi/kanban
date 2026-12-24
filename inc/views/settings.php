@@ -27,7 +27,7 @@ $projectCount = projects_total_count();
     <?php if ($isAdmin): ?>
     <section class="card-panel settings-section">
       <h2><?= icon('settings') ?> Projekt</h2>
-      <form method="post" action="index.php?view=settings" class="project-edit-form">
+      <form method="post" action="index.php?view=settings" class="project-edit-form settings-form">
         <input type="hidden" name="form" value="project.update">
         <input type="hidden" name="_csrf" value="<?= h(csrf_token()) ?>">
         <input type="hidden" name="id" value="<?= $projectId ?>">
@@ -37,12 +37,12 @@ $projectCount = projects_total_count();
         <label class="field">Farbe
           <input type="color" name="color" value="<?= h($project['color']) ?>" class="color-input">
         </label>
-        <label class="field"><span><input type="checkbox" name="scrum_enabled" value="1" <?= !empty($project['scrum_enabled']) ? 'checked' : '' ?>> Scrum für dieses Projekt (Sprints und Backlog-Ansicht)</span></label>
         <?php if (is_admin($user)): ?>
         <label class="field">Folio-Bereich <span class="hint">Wiki-Suche; alle Mitglieder dieses Projekts sehen dessen Seiten</span>
           <input name="folio_space" value="<?= h($project['folio_space'] ?? '') ?>" maxlength="80" pattern="[A-Za-z0-9._\-]*" placeholder="<?= FOLIO_SPACE !== '' ? h(FOLIO_SPACE) . ' (Vorgabe)' : 'z. B. team' ?>" autocomplete="off" spellcheck="false">
         </label>
         <?php endif; ?>
+        <label class="check"><input type="checkbox" name="scrum_enabled" value="1" <?= !empty($project['scrum_enabled']) ? 'checked' : '' ?>> <span>Scrum für dieses Projekt (Sprints und Backlog-Ansicht)</span></label>
         <p class="hint project-code-fixed">Kürzel: <code><?= h($project['short_code']) ?></code> (nach dem Anlegen fest)</p>
         <button type="submit" class="btn small primary">Speichern</button>
       </form>

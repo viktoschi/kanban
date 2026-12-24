@@ -18,6 +18,7 @@ function icon(string $name, string $class = ''): string
         'dots' => '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
         'trash' => '<path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M7 7l1 13h8l1-13"/>',
         'x' => '<path d="M6 6l12 12M18 6 6 18"/>',
+        'block' => '<circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/>',
         'left' => '<path d="m14 6-6 6 6 6"/>',
         'right' => '<path d="m10 6 6 6-6 6"/>',
         'flag' => '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
@@ -52,6 +53,13 @@ function issue_type_icon(string $type): string
         return '';
     }
     return '<span class="type-icon type-story" title="Story" aria-label="Story">' . icon('story') . '</span>';
+}
+
+/** Kleiner Ring für den Stand einer Checkliste; grün, sobald alles erledigt ist. */
+function progress_ring(int $done, int $total): string
+{
+    $share = $total > 0 ? (int)round(min($done, $total) / $total * 100) : 0;
+    return '<svg class="ring' . ($total > 0 && $done >= $total ? ' full' : '') . '" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><circle class="v" cx="8" cy="8" r="6" pathLength="100" stroke-dasharray="' . $share . ' 100"/></svg>';
 }
 
 function boot_json(): string
@@ -151,6 +159,10 @@ function layout_top(string $title, string $active, array $user): void
 {
     $flash = pull_flash();
     $admin = is_admin($user);
+    $themes = [
+        'dark' => ['Nacht', '#343a46'], 'loden' => ['Loden', '#4f8a68'], 'fuchs' => ['Fuchs', '#b4622f'], 'bordeaux' => ['Bordeaux', '#8e2b3f'],
+        'mitternacht' => ['Mitternacht', '#2f5d9e'], 'kohle' => ['Kohle', '#2a2a2e'], 'light' => ['Hell', '#e8eaf0'],
+    ];
     $currentProject = current_project();
     $projects = projects_all();
     $pendingUsers = 0;
@@ -211,7 +223,7 @@ function layout_top(string $title, string $active, array $user): void
 <link rel="stylesheet" href="assets/style.css?v=<?= h(APP_VERSION) ?>">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%235b5fc7'/%3E%3Ctext x='16' y='22' font-size='18' font-family='Segoe UI,Arial' font-weight='700' fill='white' text-anchor='middle'%3EK%3C/text%3E%3C/svg%3E">
 </head>
-<body<?= in_array($active, ['home', 'search', 'calendar'], true) ? ' data-live-page="1"' : '' ?>>
+<body data-view="<?= h($active) ?>"<?= in_array($active, ['home', 'search', 'calendar'], true) ? ' data-live-page="1"' : '' ?>>
 <div class="app">
   <aside class="sidebar">
     <a class="brand" href="index.php?view=home">
@@ -253,6 +265,18 @@ function layout_top(string $title, string $active, array $user): void
         <?php endif; ?>
         <a class="nav-item <?= $active === 'profile' ? 'active' : '' ?>" href="index.php?view=profile"><?= icon('user') ?><span>Profil</span></a>
       </div>
+      <div class="nav-mobile">
+        <form method="post" action="index.php">
+          <input type="hidden" name="form" value="logout">
+          <input type="hidden" name="_csrf" value="<?= h(csrf_token()) ?>">
+          <button class="nav-item"><?= icon('logout') ?><span>Abmelden</span></button>
+        </form>
+        <div class="theme-row" role="group" aria-label="Farbschema">
+          <?php foreach ($themes as $theme => [$themeName, $themeColor]): ?>
+            <button type="button" data-theme-choice="<?= $theme ?>" title="<?= $themeName ?>" aria-label="Farbschema <?= $themeName ?>"><span class="theme-dot" style="--c:<?= $themeColor ?>"></span></button>
+          <?php endforeach; ?>
+        </div>
+      </div>
     </nav>
     <div class="sidebar-foot">
       <a class="me" href="index.php?view=profile">
@@ -267,13 +291,9 @@ function layout_top(string $title, string $active, array $user): void
       <div class="theme-wrap">
         <button type="button" class="icon-btn light" id="themeToggle" title="Farbschema wechseln"><?= icon('palette') ?></button>
         <div class="theme-menu" id="themeMenu" hidden>
-          <button type="button" data-theme-choice="dark"><span class="theme-dot" style="--c:#343a46"></span>Nacht</button>
-          <button type="button" data-theme-choice="loden"><span class="theme-dot" style="--c:#4f8a68"></span>Loden</button>
-          <button type="button" data-theme-choice="fuchs"><span class="theme-dot" style="--c:#b4622f"></span>Fuchs</button>
-          <button type="button" data-theme-choice="bordeaux"><span class="theme-dot" style="--c:#8e2b3f"></span>Bordeaux</button>
-          <button type="button" data-theme-choice="mitternacht"><span class="theme-dot" style="--c:#2f5d9e"></span>Mitternacht</button>
-          <button type="button" data-theme-choice="kohle"><span class="theme-dot" style="--c:#2a2a2e"></span>Kohle</button>
-          <button type="button" data-theme-choice="light"><span class="theme-dot" style="--c:#e8eaf0"></span>Hell</button>
+          <?php foreach ($themes as $theme => [$themeName, $themeColor]): ?>
+            <button type="button" data-theme-choice="<?= $theme ?>"><span class="theme-dot" style="--c:<?= $themeColor ?>"></span><?= $themeName ?></button>
+          <?php endforeach; ?>
         </div>
       </div>
     </div>
@@ -286,6 +306,11 @@ function layout_top(string $title, string $active, array $user): void
       <?php endif; ?>
       <span class="today"><?= h(de_weekday(time()) . ', ' . date('j.') . ' ' . de_month((int)date('n'))) ?></span>
       <span class="grow"></span>
+      <div class="topbar-tools">
+      <?php if ($active === 'board'): // am Handy sind Suche und Filter eingeklappt ?>
+        <button type="button" class="icon-btn board-toggle" data-board-toggle="search" aria-controls="boardToolbar" aria-expanded="<?= is_string($_GET['q'] ?? null) && trim($_GET['q']) !== '' ? 'true' : 'false' ?>" aria-label="Karten filtern"><?= icon('search') ?></button>
+        <button type="button" class="icon-btn board-toggle" data-board-toggle="tools" aria-controls="boardToolbar" aria-expanded="false" aria-label="Personen, Filter und Zeilen"><?= icon('filter') ?></button>
+      <?php endif; ?>
       <div class="notif-wrap">
         <button type="button" class="icon-btn notif-toggle" id="notifToggle" aria-label="Benachrichtigungen" aria-expanded="false" title="Benachrichtigungen">
           <?= icon('bell') ?>
@@ -321,6 +346,7 @@ function layout_top(string $title, string $active, array $user): void
           <a class="notif-all" href="index.php?view=notifications">Alle anzeigen</a>
         </div>
       </div>
+      </div>
       <button type="button" class="btn primary topbar-new" data-action="new-ticket"><?= icon('plus') ?><span>Neue Aufgabe</span></button>
     </header>
     <div class="content">
@@ -344,12 +370,12 @@ function layout_bottom(): void
       <a class="mobile-tab<?= $tabActive(['board']) ?>" href="index.php?view=board"><?= icon('board') ?><span>Board</span></a>
       <a class="mobile-tab<?= $tabActive(['search', 'searches']) ?>" href="index.php?view=search"><?= icon('search') ?><span>Suche</span></a>
       <a class="mobile-tab<?= $tabActive(['calendar']) ?>" href="index.php?view=calendar&amp;v=2"><?= icon('calendar') ?><span>Kalender</span></a>
-      <button type="button" class="mobile-tab<?= $tabActive(['tags', 'relations', 'poker', 'settings', 'projects', 'notifications', 'users', 'profile']) ?>" id="mobileMore" aria-expanded="false"><?= icon('dots') ?><span>Mehr</span></button>
+      <button type="button" class="mobile-tab<?= in_array($mobileView, ['home', 'board', 'search', 'searches', 'calendar'], true) ? '' : ' active' ?>" id="mobileMore" aria-expanded="false"><?= icon('dots') ?><span>Mehr</span></button>
     </nav>
   </main>
 </div>
 
-<dialog id="ticketDialog" class="dialog ticket-dialog"><div id="ticketBody"></div></dialog>
+<dialog id="ticketDialog" class="dialog ticket-dialog" aria-label="Aufgabe"><div id="ticketBody"></div></dialog>
 
 <dialog id="sketchDialog" class="dialog sketch-dialog">
   <iframe id="sketchFrame" title="Zeichnung" src="about:blank"></iframe>
@@ -388,7 +414,7 @@ function layout_bottom(): void
       <details class="more-fields" id="createMore">
         <summary>Weitere Angaben <span class="hint">Beschreibung, Priorität, Start, Epic, Labels, Checkliste</span></summary>
         <div class="more-fields-body">
-          <label class="field">Kurzbeschreibung <span class="hint">steht auf der Karte</span>
+          <label class="field">Kurzbeschreibung <span class="hint">erscheint beim Zeigen auf die Karte</span>
             <input name="description" maxlength="1000" autocomplete="off" placeholder="Kurz worum es geht …">
           </label>
           <label class="field">Beschreibung <span class="hint">Markdown</span>
@@ -429,7 +455,7 @@ function layout_bottom(): void
 <dialog id="bucketDialog" class="dialog small">
   <form id="bucketForm" class="dialog-form">
     <header class="dlg-head">
-      <h2 id="bucketTitle">Neuer Bucket</h2>
+      <h2 id="bucketTitle">Neue Spalte</h2>
       <button type="button" class="icon-btn" data-close title="Schließen"><?= icon('x') ?></button>
     </header>
     <div class="dialog-body">
@@ -468,12 +494,12 @@ function layout_bottom(): void
 <dialog id="moveDialog" class="dialog small">
   <form id="moveForm" class="dialog-form">
     <header class="dlg-head">
-      <h2>Bucket löschen</h2>
+      <h2>Spalte löschen</h2>
       <button type="button" class="icon-btn" data-close title="Schließen"><?= icon('x') ?></button>
     </header>
     <div class="dialog-body">
-      <p>In diesem Bucket liegen noch <strong id="moveCount">0</strong> Aufgaben. Wohin sollen sie?</p>
-      <label class="field">Ziel-Bucket
+      <p>In dieser Spalte liegen noch <strong id="moveCount">0</strong> Aufgaben. Wohin sollen sie?</p>
+      <label class="field">Verschieben nach
         <select name="target"></select>
       </label>
     </div>

@@ -108,6 +108,27 @@ function fts_query(string $text): ?string
     return $terms ? implode(' ', $terms) : null;
 }
 
+/**
+ * Personen mit Karten auf dem Board für den Filter: man selbst zuerst, dann nach Namen.
+ *
+ * @param array<int, int> $cardsByPerson Benutzer-ID (0 = niemand) => Anzahl Karten
+ */
+function board_people(array $cardsByPerson, int $userId): array
+{
+    $ids = array_values(array_filter(array_keys($cardsByPerson)));
+    if (!$ids) {
+        return [];
+    }
+    $st = db()->prepare('SELECT id, display_name, color FROM users WHERE id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')
+        ORDER BY CASE WHEN id = ? THEN 0 ELSE 1 END, display_name COLLATE DE');
+    $st->execute([...$ids, $userId]);
+    $people = [];
+    foreach ($st->fetchAll() as $row) {
+        $people[] = $row + ['cards' => $cardsByPerson[(int)$row['id']]];
+    }
+    return $people;
+}
+
 /** Eigene Zeilen (Swimlanes) des aktuellen Projekts. */
 function board_lanes_all(): array
 {
@@ -1272,7 +1293,7 @@ function ticket_event_text(array $e): string
                 case 'due_date':
                     return 'Fälligkeit: ' . ($old !== '' ? fmt_date($old) : '–') . ' → ' . ($new !== '' ? fmt_date($new) : '–');
                 case 'bucket':
-                    return 'Bucket: ' . $old . ' → ' . $new;
+                    return 'Status: ' . $old . ' → ' . $new;
                 case 'epic':
                     return 'Epic: ' . ($old !== '' ? $old : '–') . ' → ' . ($new !== '' ? $new : '–');
                 case 'labels':
@@ -1424,7 +1445,7 @@ function search_auto_ticket_columns(): array
         'assignee_id', 'due_date', 'created_by', 'position', 'created_at',
         'updated_at', 'is_epic', 'epic_id', 'ticket_number', 'issue_type', 'parent_id',
         'score', 'checklist', 'comments', 'files', 'relations', 'labels',
-        'status', 'assignee', 'due', 'epic', 'type', 'board',
+        'status', 'assignee', 'due', 'epic', 'type', 'board', 'archived_at', 'archived_by',
     ];
     try {
         $columns = db()->query('PRAGMA table_info(tickets)')->fetchAll();
@@ -1444,9 +1465,10 @@ function search_auto_ticket_columns(): array
     return $auto;
 }
 
-function search_column_label(string $name): string
+/** Zusatzspalten mit deutschem Namen; nur diese stehen ohne Auswahl in der Liste. */
+function search_known_columns(): array
 {
-    $known = [
+    return [
         'start_date' => 'Startdatum',
         'end_date' => 'Enddatum',
         'customer' => 'Kunde',
@@ -1458,6 +1480,11 @@ function search_column_label(string $name): string
         'url' => 'Link',
         'link' => 'Link',
     ];
+}
+
+function search_column_label(string $name): string
+{
+    $known = search_known_columns();
     if (isset($known[$name])) {
         return $known[$name];
     }
@@ -1467,7 +1494,7 @@ function search_column_label(string $name): string
 /**
  * Spalten der Suchtreffer-Liste. key => [label, sort, default].
  * Die Reihenfolge bestimmt die Spaltenreihenfolge in Tabelle und CSV.
- * Neue Spalten der tickets-Tabelle werden automatisch ergänzt.
+ * Neue Spalten der tickets-Tabelle werden automatisch ergänzt; ohne deutschen Namen nur zum Zuschalten.
  */
 function search_columns(): array
 {
@@ -1502,7 +1529,7 @@ function search_columns(): array
         $columns[$name] = [
             'label' => search_column_label($name),
             'sort' => $name,
-            'default' => true,
+            'default' => isset(search_known_columns()[$name]),
             'auto' => true,
             'type' => $type,
         ];
