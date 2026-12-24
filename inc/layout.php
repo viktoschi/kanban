@@ -308,7 +308,7 @@ function layout_top(string $title, string $active, array $user): void
       <span class="grow"></span>
       <div class="topbar-tools">
       <?php if ($active === 'board'): // am Handy sind Suche und Filter eingeklappt ?>
-        <button type="button" class="icon-btn board-toggle" data-board-toggle="search" aria-controls="boardToolbar" aria-expanded="<?= is_string($_GET['q'] ?? null) && trim($_GET['q']) !== '' ? 'true' : 'false' ?>" aria-label="Karten filtern"><?= icon('search') ?></button>
+        <button type="button" class="icon-btn board-toggle" data-board-toggle="search" aria-controls="boardToolbar" aria-expanded="<?= trim((string)($_GET['q'] ?? '')) !== '' ? 'true' : 'false' ?>" aria-label="Karten filtern"><?= icon('search') ?></button>
         <button type="button" class="icon-btn board-toggle" data-board-toggle="tools" aria-controls="boardToolbar" aria-expanded="false" aria-label="Personen, Filter und Zeilen"><?= icon('filter') ?></button>
       <?php endif; ?>
       <div class="notif-wrap">

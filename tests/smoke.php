@@ -20,6 +20,7 @@ define('KANBAN_NO_SESSION', true);
 define('KANBAN_API_EMBED', true);
 define('KANBAN_API_CAPTURE', true);
 $_SESSION = [];
+$_GET = ['q' => ['x'], 'view' => 'board'];
 $_SERVER += ['HTTP_HOST' => 'localhost', 'SCRIPT_NAME' => '/kanban/api.php'];
 require dirname(__DIR__) . '/api.php';
 
@@ -199,6 +200,8 @@ check('Rückgängig stellt die Reihenfolge her', (int)value('SELECT id FROM tick
 $html = markdown_render('Siehe EINS-' . ticket_number($first) . ', GIBTSNICHT-1 und https://example.com/a(b). `https://example.com/code`');
 check('Kürzel wird zum Link', substr_count($html, 'class="ticket-ref"') === 1);
 check('Adresse ohne Satzzeichen verlinkt, Code nicht', substr_count($html, '<a ') === 2 && str_contains($html, 'href="https://example.com/a(b)"'));
+
+check('Listen in der Adresse fallen weg', $_GET === ['view' => 'board']);
 
 // Liste zeigt keine Spalten aus dem Innenleben
 check('keine technischen Spalten in der Liste', !array_filter(array_keys(search_columns()), static fn (string $key): bool => (bool)preg_match('/archived|position|sprint_id|project_id/', $key)));

@@ -4,6 +4,10 @@ declare(strict_types=1);
 date_default_timezone_set('Europe/Berlin');
 mb_internal_encoding('UTF-8');
 
+// Keine Adresse und kein Formular schickt Listen: ?q[]=x fällt weg, statt überall als „Array“ aufzutauchen
+$_GET = array_filter($_GET, 'is_string');
+$_POST = array_filter($_POST, 'is_string');
+
 const APP_NAME = 'Kanban';
 const APP_VERSION = '1.56.0';
 const MAIL_FROM_NAME = 'Kanban';

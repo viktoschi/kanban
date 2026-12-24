@@ -213,5 +213,5 @@ damit ein anderer Agent weiß, wo was liegt. Hochladen: `python D:\coding\repos\
 - **Links im Text:** Nackte Adressen und Kürzel wie `WEB-9` werden zu Verweisen (`markdown_ticket_ref()`). Gibt es die Aufgabe nicht oder fehlt der Zugriff auf ihr Projekt, bleibt das Kürzel gewöhnlicher Text.
 - **Tastatur:** Karten sind erreichbar, Pfeiltasten wechseln, Enter öffnet, Leertaste klappt die Checkliste auf.
 - **Handy:** eine feste Kopfzeile (`--mobile-head`), Suche und Filter klappen über Knöpfe auf, Abmelden und Farben unter „Mehr“. Beim Ziehen auf einen Spalten-Knopf bleibt der Bearbeiter jetzt erhalten (mit Zeilen änderte er sich).
-- **Korrekturen:** Die Liste zeigt ohne Auswahl keine technischen Spalten mehr (`search_known_columns()`). Poker zeigt nur offene, nicht archivierte Aufgaben. Lesbare Beschriftungen in Berichten und Beziehungen. Handy-Tabellen verlieren keine Spalten mehr.
+- **Korrekturen:** Die Liste zeigt ohne Auswahl keine technischen Spalten mehr (`search_known_columns()`). Poker zeigt nur offene, nicht archivierte Aufgaben. Lesbare Beschriftungen in Berichten und Beziehungen. Handy-Tabellen verlieren keine Spalten mehr. Listen in Adressen (`?q[]=x`) verwirft `inc/config.php`.
 - **Begriffe:** In der Oberfläche heißt es durchgehend „Spalte“ oder „Status“; API, Datenbank und JQL behalten `bucket`.

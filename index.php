@@ -790,7 +790,7 @@ if ($view === 'board') {
 
     // Personenfilter: who=3,5 – die 0 steht für „nicht zugewiesen“
     $whoFilter = [];
-    foreach (explode(',', is_string($_GET['who'] ?? null) ? $_GET['who'] : '') as $rawWho) {
+    foreach (explode(',', (string)($_GET['who'] ?? '')) as $rawWho) {
         if (ctype_digit($rawWho) && count($whoFilter) < 50) {
             $whoFilter[(int)$rawWho] = (int)$rawWho;
         }
