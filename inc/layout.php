@@ -29,10 +29,12 @@ function icon(string $name, string $class = ''): string
         'users' => '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19.5c.7-3.2 2.9-5 5.5-5s4.8 1.8 5.5 5"/><circle cx="17" cy="9" r="2.4"/><path d="M15.5 14.6c2.3.2 4 1.8 4.5 4.4"/>',
         'user' => '<circle cx="12" cy="8" r="4"/><path d="M4.5 20c1-3.7 4-5.8 7.5-5.8s6.5 2.1 7.5 5.8"/>',
         'plus' => '<path d="M12 5v14M5 12h14"/>',
+        'pen' => '<path d="M4 20l4-1 11-11a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/><path d="M13.5 6.5l3 3"/>',
         'search' => '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
         'comment' => '<path d="M21 12a8 8 0 0 1-8 8H7l-4 3v-7a8 8 0 0 1 8-8h2a8 8 0 0 1 8 4Z"/>',
         'check' => '<path d="m4 12 5 5L20 6"/>',
         'clock' => '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>',
+        'repeat' => '<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>',
         'logout' => '<path d="M9 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4"/><path d="M15 8l4 4-4 4M19 12H9"/>',
         'dots' => '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
         'trash' => '<path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M7 7l1 13h8l1-13"/>',
@@ -184,7 +186,7 @@ function layout_top(string $title, string $active, array $user, array $head = []
 <link rel="stylesheet" href="assets/style.css?v=<?= h(APP_VERSION) ?>">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%235b5fc7'/%3E%3Ctext x='16' y='22' font-size='18' font-family='Segoe UI,Arial' font-weight='700' fill='white' text-anchor='middle'%3EK%3C/text%3E%3C/svg%3E">
 </head>
-<body data-view="<?= h($active) ?>"<?= in_array($active, ['home', 'notifications'], true) ? ' data-live-page="soft"' : (in_array($active, ['search', 'calendar'], true) ? ' data-live-page="reload"' : '') ?>>
+<body data-view="<?= h($active) ?>"<?= in_array($active, ['home', 'notifications', 'search', 'calendar'], true) ? ' data-live-page="soft"' : '' ?>>
 <div class="app">
   <aside class="sidebar">
     <a class="brand" href="index.php"><span class="brand-mark">K</span><strong>Kanban</strong></a>
@@ -341,14 +343,15 @@ function layout_bottom(): void
         </label>
       </div>
       <details class="more-fields" id="createMore">
-        <summary>Weitere Angaben <span class="hint">Beschreibung, Priorität, Start, Epic, Labels, Checkliste</span></summary>
+        <summary>Weitere Angaben <span class="hint">Beschreibung, Priorität, Start, Epic, Wiederholung, Labels, Checkliste</span></summary>
         <div class="more-fields-body">
           <label class="field">Kurzbeschreibung <span class="hint">erscheint beim Zeigen auf die Karte</span>
             <input name="description" maxlength="1000" autocomplete="off" placeholder="Kurz worum es geht …">
           </label>
-          <label class="field">Beschreibung <span class="hint">Markdown</span>
-            <textarea name="summary" rows="4" placeholder="Ausführliche Beschreibung …"></textarea>
-          </label>
+          <div class="field">
+            <label for="createSummary">Beschreibung</label>
+            <textarea id="createSummary" name="summary" rows="4" placeholder="Ausführliche Beschreibung …" data-format-field></textarea>
+          </div>
           <div class="grid-2">
             <label class="field">Priorität
               <select name="priority">
@@ -362,9 +365,20 @@ function layout_bottom(): void
               <input type="date" name="start_date">
             </label>
           </div>
-          <label class="field create-epic-field">Epic
-            <select name="epic_id"><option value="">Kein Epic</option></select>
-          </label>
+          <div class="grid-2 create-epic-field">
+            <label class="field">Epic
+              <select name="epic_id"><option value="">Kein Epic</option></select>
+            </label>
+            <label class="field">Wiederholen
+              <select name="repeat" data-repeat>
+                <option value="">Nie</option>
+                <?php foreach (repeat_choices() as $repeatRule => $repeatLabel): ?>
+                  <option value="<?= $repeatRule ?>"><?= $repeatLabel ?></option>
+                <?php endforeach; ?>
+                <option value="own">Eigener Abstand …</option>
+              </select>
+            </label>
+          </div>
           <div class="field">Labels
             <div class="label-picker" id="createLabels"></div>
           </div>

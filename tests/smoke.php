@@ -23,6 +23,7 @@ $_SESSION = [];
 $_GET = ['q' => ['x'], 'view' => 'board'];
 $_SERVER += ['HTTP_HOST' => 'localhost', 'SCRIPT_NAME' => '/kanban/api.php'];
 require dirname(__DIR__) . '/api.php';
+require dirname(__DIR__) . '/inc/form.php';
 
 $checks = 0;
 function check(string $what, bool $ok): void
@@ -40,10 +41,7 @@ function call(string $action, array $input, array $user): array
     try {
         api_handle($action, $input, $user);
     } catch (ApiOutput $out) {
-        if (!empty($out->data['ok'])) {
-            automation_flush();
-        }
-        return $out->data;
+        return $out->data + (empty($out->data['ok']) ? [] : run_follow_ups());
     } catch (InvalidArgumentException $e) {
         return ['ok' => false, 'error' => $e->getMessage()];
     }
@@ -68,6 +66,13 @@ if (($argv[1] ?? '') === 'downgrade') {
         [$table, $column] = explode('.', $c);
         $old->exec("ALTER TABLE $table DROP COLUMN $column");
     }
+    // … und wie vor 1.58
+    $old->exec('DROP TABLE project_forms');
+    $old->exec('DROP TABLE form_posts');
+    $old->exec('DROP INDEX idx_tickets_repeat_from');
+    foreach (['repeat_rule', 'repeat_bucket_id', 'repeat_from_id', 'requester_name', 'requester_email'] as $column) {
+        $old->exec("ALTER TABLE tickets DROP COLUMN $column");
+    }
     $foreign = (int)$old->query("SELECT id FROM sprints LIMIT 1")->fetchColumn();
     $old->exec("UPDATE tickets SET sprint_id = $foreign WHERE project_id <> (SELECT project_id FROM sprints WHERE id = $foreign)");
     // im Test entsteht alles in derselben Sekunde; der Umbau unterscheidet aber nach der Zeit
@@ -82,6 +87,9 @@ if (($argv[1] ?? '') === 'upgrade') {
     $before = (int)file_get_contents(DATA_DIR . '/before');
     check('Umbau: Automatik-Kommentare erkannt', $before > 0 && (int)value('SELECT COUNT(*) FROM comments WHERE automated = 1') === $before);
     check('Umbau: gelöschtes Konto ist keine Automatik', (int)value("SELECT automated FROM comments WHERE text = 'altes Konto'") === 0);
+    check('Umbau: Wiederholung ergänzt', (int)value("SELECT COUNT(*) FROM tickets WHERE repeat_rule = '' AND repeat_from_id IS NULL") === (int)value('SELECT COUNT(*) FROM tickets'));
+    check('Umbau: Formular ergänzt', project_form(1) === null && project_form_save(1, ['do' => 'on']) !== '' && project_form(1)['title'] === value('SELECT name FROM projects WHERE id = 1')
+        && (int)value("SELECT COUNT(*) FROM tickets WHERE requester_name = '' AND requester_email = ''") === (int)value('SELECT COUNT(*) FROM tickets'));
     check('Umbau: fremde Sprints entfernt', (int)value('SELECT COUNT(*) FROM tickets t JOIN sprints s ON s.id = t.sprint_id WHERE s.project_id <> t.project_id') === 0);
     echo "$checks Prüfungen bestanden\n";
     exit;
@@ -266,7 +274,256 @@ $second = $versions();
 check('Live-Abfrage über alle Projekte', $second[0] !== $first[0] && $second[1] === $first[1]);
 check('Datum in Worten', [day_label(date('Y-m-d', strtotime('-1 day'))), day_label($today), day_label(date('Y-m-d', strtotime('+1 day')))] === ['gestern', 'heute', 'morgen']);
 
+// Wiederholung: Termine
+foreach ([
+    ['1d', '2026-12-26', '2026-12-27', '1d'],
+    ['1d', '2026-12-20', '2026-12-27', '1d'], // sechs Tage zu spät
+    ['wd', '2027-01-01', '2027-01-04', 'wd'], // Freitag → Montag
+    ['wd', '2026-12-01', '2026-12-28', 'wd'], // heute ist Samstag
+    ['1w', '2026-12-19', '2027-01-02', '1w'], // heute zählt nicht mehr
+    ['2w', '2027-01-02', '2027-01-16', '2w'],
+    ['1m', '2027-01-31', '2027-02-28', '1m@31'],
+    ['1m@31', '2027-02-28', '2027-03-31', '1m'],
+    ['1m@31', '2027-02-15', '2027-03-15', '1m'], // von Hand verschoben
+    ['1m', '2027-02-28', '2027-03-28', '1m'],
+    ['3m', '2026-11-30', '2027-02-28', '3m@30'],
+    ['6m', '2020-08-31', '2027-02-28', '6m@31'],
+    ['1y', '2028-02-29', '2029-02-28', '1y@29'],
+    ['1y@29', '2031-02-28', '2032-02-29', '1y'],
+] as [$ruleText, $from, $date, $ruleNext]) {
+    check("Wiederholung $ruleText ab $from", repeat_next($ruleText, $from, '2026-12-26') === [$date, $ruleNext]);
+}
+
+// Wiederholung: Erledigen legt die nächste an, Zurückholen nimmt sie wieder weg
+$day = static fn (int $days): string => date('Y-m-d', strtotime(($days < 0 ? '' : '+') . $days . ' days'));
+$row = static function (int $id): array {
+    $st = db()->prepare('SELECT * FROM tickets WHERE id = ?');
+    $st->execute([$id]);
+    return $st->fetch() ?: [];
+};
+$label = (int)call('label.create', ['name' => 'Wöchentlich', 'color' => '#6264a7'], $anna)['label']['id'];
+$weekly = (int)call('ticket.create', ['bucket_id' => $old[1], 'title' => 'Wochenbericht', 'summary' => 'Zahlen **sammeln**', 'priority' => 'high', 'assignee_id' => (int)$cleo['id'],
+    'start_date' => $day(-3), 'due_date' => $day(-1), 'repeat' => '1w'], $anna)['id'];
+call('ticket.labels.set', ['ticket_id' => $weekly, 'label_ids' => [$label]], $anna);
+foreach (['Zahlen holen', 'Bericht senden'] as $text) {
+    $point = call('checklist.add', ['ticket_id' => $weekly, 'text' => $text], $anna)['item']['id'];
+}
+call('checklist.toggle', ['id' => $point, 'done' => true], $anna);
+db()->exec('DELETE FROM notifications');
+$done = call('ticket.move', ['id' => $weekly, 'bucket_id' => $doneBucket], $anna);
+$nextId = (int)($done['repeated'][0]['id'] ?? 0);
+$next = $row($nextId);
+check('Erledigt: die nächste ist da', count($done['repeated']) === 1 && $done['repeated'][0]['due'] === $day(6) && [$next['start_date'], $next['due_date'], (int)$next['bucket_id'], $next['repeat_rule']] === [$day(4), $day(6), $old[1], '1w']);
+check('mit allem, was dazugehört', [$next['title'], $next['summary'], $next['priority'], (int)$next['assignee_id'], (int)$next['created_by'], (int)$next['sprint_id']] === ['Wochenbericht', 'Zahlen **sammeln**', 'high', (int)$cleo['id'], (int)$anna['id'], $sprint]
+    && array_column(ticket_labels($nextId), 'id') == [$label] && array_column(ticket_checklist($nextId), 'text') === ['Zahlen holen', 'Bericht senden'] && array_sum(array_column(ticket_checklist($nextId), 'done')) === 0);
+check('die Regel ist mitgezogen', $row($weekly)['repeat_rule'] === '' && call('ticket.get', ['id' => $weekly], $anna)['ticket']['repeat_next']['id'] === $nextId);
+check('Regeln für neue Aufgaben laufen dafür nicht', comments_of($nextId, $anna) === [] && (int)value('SELECT COUNT(*) FROM tickets WHERE title LIKE ?', ['Folge zu ' . ticket_key($nextId, $p1) . '%']) === 0);
+check('Person erfährt davon', (int)value('SELECT COUNT(*) FROM notifications WHERE user_id = ? AND ticket_id = ?', [$cleo['id'], $nextId]) === 1);
+check('im Verlauf beider Aufgaben', call('ticket.get', ['id' => $nextId], $anna)['events'][0]['text'] === 'Aufgabe erstellt, Wiederholung von ' . ticket_key($weekly, $p1)
+    && call('ticket.get', ['id' => $weekly], $anna)['events'][0]['text'] === 'Nächste Aufgabe angelegt: ' . ticket_key($nextId, $p1));
+$back = call('ticket.move', ['id' => $weekly] + $done['before'], $anna);
+check('Zurückholen nimmt sie wieder weg', $back['ok'] && !isset($back['repeated']) && $row($nextId) === [] && $row($weekly)['repeat_rule'] === '1w');
+
+call('ticket.update', ['id' => $weekly, 'repeat_bucket_id' => $old[2]], $anna);
+$nextId = (int)call('ticket.update', ['id' => $weekly, 'bucket_id' => $doneBucket], $anna)['repeated'][0]['id'];
+check('gewünschte Spalte', (int)$row($nextId)['bucket_id'] === $old[2]);
+call('comment.add', ['ticket_id' => $nextId, 'text' => 'angefangen'], $cleo);
+call('ticket.move', ['id' => $weekly, 'bucket_id' => $old[1]], $anna);
+check('angefangene bleibt', $row($nextId)['repeat_rule'] === '1w' && $row($weekly)['repeat_rule'] === '');
+$twice = call('ticket.update', ['id' => $weekly, 'repeat' => '1d'], $anna);
+check('keine zweite Reihe', !$twice['ok'] && str_contains($twice['error'], ticket_key($nextId, $p1)) && !isset(call('ticket.move', ['id' => $weekly, 'bucket_id' => $doneBucket], $anna)['repeated']));
+
+$plainTask = (int)call('ticket.create', ['bucket_id' => $old[0], 'title' => 'ohne Datum', 'repeat' => '2w'], $anna)['id'];
+$startOnly = (int)call('ticket.create', ['bucket_id' => $old[0], 'title' => 'nur Start', 'start_date' => $day(2), 'repeat' => '5d'], $anna)['id'];
+$bulk = call('bulk.update', ['ids' => [$plainTask, $startOnly], 'fields' => ['bucket_id' => $doneBucket]], $anna)['repeated'];
+check('viele auf einmal; ohne Datum ab heute', count($bulk) === 2 && $bulk[0]['due'] === $day(14) && $bulk[1]['due'] === null && $row((int)$bulk[1]['id'])['start_date'] === $day(7));
+$late = (int)call('ticket.create', ['bucket_id' => $doneBucket, 'title' => 'schon erledigt'], $anna)['id'];
+check('Einschalten an einer erledigten legt gleich an', (int)$row((int)call('ticket.update', ['id' => $late, 'repeat' => '1m'], $anna)['repeated'][0]['id'])['bucket_id'] === $old[0]);
+$epic = (int)call('ticket.create', ['bucket_id' => $old[0], 'title' => 'Epic', 'is_epic' => 1, 'repeat' => '1w'], $anna)['id'];
+check('Epics wiederholen sich nicht', $row($epic)['repeat_rule'] === '' && !call('ticket.update', ['id' => $epic, 'repeat' => '1w'], $anna)['ok']);
+foreach (['0w', '1x', '100d', '1w@31', 'wöchentlich', ['1w']] as $bad) {
+    $refused = call('ticket.update', ['id' => $startOnly, 'repeat' => $bad], $anna);
+    check('ungültig: ' . json_encode($bad, JSON_UNESCAPED_UNICODE), $refused === ['ok' => false, 'error' => 'Diese Wiederholung gibt es nicht.']);
+}
+
+// Eine Regel, die Erledigtes weglegt, und eine, die selbst erledigt
+call('automation.save', ['name' => 'Weg damit', 'trigger' => ['type' => 'moved', 'column' => $doneBucket], 'conditions' => [], 'actions' => [['type' => 'archive']]], $anna);
+call('automation.save', ['name' => 'Fertig', 'trigger' => ['type' => 'checklist_complete'], 'conditions' => [], 'actions' => [['type' => 'move', 'column' => $doneBucket]]], $anna);
+$daily = (int)call('ticket.create', ['bucket_id' => $old[1], 'title' => 'Kasse', 'repeat' => 'wd'], $anna)['id'];
+$moved = call('ticket.move', ['id' => $daily, 'bucket_id' => $doneBucket], $anna);
+check('archiviert und trotzdem fortgesetzt', $row($daily)['archived_at'] !== null && count($moved['repeated']) === 1);
+$point = call('checklist.add', ['ticket_id' => (int)$moved['repeated'][0]['id'], 'text' => 'zählen'], $anna)['item']['id'];
+$ticked = call('checklist.toggle', ['id' => $point, 'done' => true], $anna);
+check('Regel erledigt, die nächste entsteht', count($ticked['repeated'] ?? []) === 1 && $row((int)$ticked['repeated'][0]['id'])['repeat_rule'] === 'wd');
+$other = call('bulk.move', ['ids' => [$nextId], 'project_id' => $p2], $anna);
+check('Projektwechsel nimmt die Spalte mit', $other['ok'] && value('SELECT name FROM buckets WHERE id = ?', [$row($nextId)['repeat_bucket_id']]) === value('SELECT name FROM buckets WHERE id = ?', [$old[2]]));
+$repeating = 'SELECT COUNT(*) FROM tickets t WHERE t.project_id = ' . $p1 . ' AND ';
+$found = (int)value($repeating . jql_parse('repeat IS NOT EMPTY', board_filter_context((int)$anna['id']))['where']);
+check('Suche nach Wiederholungen', $found > 0 && $found === (int)value($repeating . "t.repeat_rule <> ''"));
+
+try {
+    jql_matching_ids('assignee = currentUser()', 0);
+    check('currentUser() ohne Person', false);
+} catch (InvalidArgumentException $e) {
+    check('currentUser() ohne Person', str_contains($e->getMessage(), 'angemeldete Person'));
+}
+// Eine Regel, deren Suche nicht mehr stimmt, hält nichts anderes auf
+$save = static fn (string $name, array $trigger, array $actions, array $conditions = []): int => (int)(call('automation.save',
+    ['name' => $name, 'trigger' => $trigger, 'conditions' => $conditions, 'actions' => $actions], $anna)['id'] ?? 0);
+$byColumn = [['field' => 'jql', 'value' => 'status = "Kaputt"']];
+db()->prepare("UPDATE buckets SET name = 'Kaputt' WHERE id = ?")->execute([$old[2]]);
+$save('Alte Spalte', ['type' => 'created'], [['type' => 'priority', 'value' => 'low']], $byColumn);
+$save('Alte Spalte täglich', ['type' => 'schedule', 'every' => 'hourly', 'jql' => 'status = "Kaputt"'], [['type' => 'priority', 'value' => 'low']]);
+$save('Alte Spalte überfällig', ['type' => 'overdue'], [['type' => 'priority', 'value' => 'low']], $byColumn);
+$save('Danach', ['type' => 'created'], [['type' => 'checklist', 'items' => 'lief trotzdem']]);
+$save('Danach stündlich', ['type' => 'schedule', 'every' => 'hourly', 'jql' => 'title = "trotz Fehler"'], [['type' => 'checklist', 'items' => 'auch das']]);
+db()->prepare("UPDATE buckets SET name = 'Anders' WHERE id = ?")->execute([$old[2]]);
+$made = call('ticket.create', ['bucket_id' => $old[0], 'title' => 'trotz Fehler', 'due_date' => '2020-01-01'], $anna);
+automation_run_all_scheduled();
+check('Regel mit alter Spalte hält nichts auf', $made['ok'] && array_column(ticket_checklist((int)$made['id']), 'text') === ['lief trotzdem', 'auch das']);
+check('sie meldet es selbst', (int)value("SELECT COUNT(*) FROM automation_rules WHERE name LIKE 'Alte Spalte%' AND last_error LIKE '%Kaputt%'") === 3
+    && (int)value("SELECT COUNT(DISTINCT rule_id) FROM automation_log WHERE ok = 0 AND message LIKE '%Kaputt%'") === 3);
+db()->exec("DELETE FROM automation_rules WHERE name LIKE 'Alte Spalte%' OR name LIKE 'Danach%'");
+$GLOBALS['KANBAN_AUTOMATION_RULES'] = [];
+
+// Formular ohne Konto: Einstellungen
+db()->prepare('UPDATE users SET is_admin = 0 WHERE id = ?')->execute([$cleo['id']]);
+project_form_save($p1, ['do' => 'on']);
+$form = project_form($p1);
+check('Formular eingeschaltet', $form['title'] === 'Eins' && form_by_token($form['token']) === $form && form_by_token('') === null);
+$foreign = (int)value('SELECT id FROM buckets WHERE project_id = ? LIMIT 1', [$p2]);
+$settings = ['do' => 'save', 'title' => 'Anfrage stellen', 'intro' => 'Bitte **kurz** beschreiben', 'bucket_id' => (string)$old[1], 'label_id' => (string)$label, 'assignee_id' => (string)$cleo['id']];
+project_form_save($p1, $settings + ['need_email' => '1']);
+$saved = static fn (): array => array_map('intval', array_intersect_key(project_form($p1), array_flip(['need_email', 'bucket_id', 'label_id', 'assignee_id'])));
+check('Einstellungen gespeichert', array_values($saved()) === [1, $old[1], $label, (int)$cleo['id']]);
+project_form_save($p1, ['bucket_id' => (string)$foreign, 'label_id' => '999', 'assignee_id' => '999'] + $settings);
+check('Fremdes wird nicht übernommen', array_values($saved()) === [0, 0, 0, 0]);
+foreach ([['title' => ' '], ['title' => str_repeat('x', 101)], ['intro' => str_repeat('x', 2001)]] as $bad) {
+    try {
+        project_form_save($p1, $bad + $settings);
+        check('falsche Einstellung abgelehnt', false);
+    } catch (InvalidArgumentException) {
+        check('falsche Einstellung abgelehnt', true);
+    }
+}
+project_form_save($p1, $settings);
+$form = project_form($p1);
+
+// Formular ohne Konto: abschicken
+$nonce = static fn (int $i): string => sprintf('%016x', $i);
+$send = static function (array $in, string $nonce, string $ip = '198.51.100.7') use (&$form): int|string|null {
+    $values = form_values($in);
+    try {
+        return form_error($form, $values, $in + ['t' => (string)(time() - 10), 'n' => $nonce]) ?? form_submit($form, $values, $nonce, $ip);
+    } catch (InvalidArgumentException $e) {
+        return $e->getMessage();
+    }
+};
+$ask = ['title' => " Drucker  im\r\nFlur ", 'text' => "Papierstau\r\n\r\n[Bank](https://a.example)\x00\xff \u{202E}exe", 'name' => 'Mia Muster', 'email' => 'mia@example.org'];
+$asked = $send($ask, $nonce(1));
+$task = $row($asked);
+check('Anfrage wird Aufgabe', [$task['title'], $task['requester_name'], $task['requester_email'], $task['created_by'], (int)$task['bucket_id'], (int)$task['assignee_id'], (int)$task['sprint_id'], $task['priority'], $task['issue_type']]
+    === ['Drucker im Flur', 'Mia Muster', 'mia@example.org', null, $old[1], (int)$cleo['id'], (int)sprint_for_new_ticket($p1), 'normal', 'task']);
+check('Text ist gesäubert', $task['summary'] === "Papierstau\n\n[Bank] (https://a.example)? exe" && (int)$task['position'] === (int)value('SELECT MAX(position) FROM tickets WHERE bucket_id = ?', [$old[1]]));
+check('Label und Beobachter', ticket_label_ids($asked) === [$label] && array_column(ticket_watchers($asked), 'username') === ['cleo']);
+$seen = call('ticket.get', ['id' => $asked], $anna);
+$first = array_values(array_filter($seen['events'], static fn (array $e): bool => $e['kind'] === 'created'))[0];
+check('Verlauf nennt die Herkunft', [$first['display_name'], $first['text']] === ['Formular', 'Anfrage von Mia Muster'] && $seen['ticket']['requester_email'] === 'mia@example.org');
+check('Regeln für neue Aufgaben laufen', isset(array_column(comments_of($asked, $anna), 'id', 'text')['Hallo ' . ticket_key($asked, $p1)]));
+$tickets = (int)value('SELECT COUNT(*) FROM tickets');
+check('doppelt abgeschickt bleibt eine', $send($ask, $nonce(1)) === null && (int)value('SELECT COUNT(*) FROM tickets') === $tickets);
+check('Nummer für die Dankeseite', form_receipt($form, $nonce(1)) === ticket_key($asked, $p1) && form_receipt($form, $nonce(2)) === null);
+
+foreach ([
+    'Falle ausgefüllt' => [['website' => 'x'], 'geklappt'], 'zu schnell' => [['t' => (string)time()], 'geklappt'], 'falsche Kennung' => [['n' => 'x'], 'geklappt'],
+    'ohne Titel' => [['title' => " \u{202E} "], 'Worum geht es'], 'ohne Namen' => [['name' => ''], 'Name'], 'Titel zu lang' => [['title' => str_repeat('ä', 151)], 'höchstens 150'],
+    'Text zu lang' => [['text' => str_repeat('ä', 5001)], 'höchstens 5000'], 'keine E-Mail-Adresse' => [['email' => 'mia@'], 'E-Mail-Adresse'],
+] as $what => [$bad, $hint]) {
+    check('abgelehnt: ' . $what, str_contains((string)$send($bad + $ask, $nonce(3)), $hint));
+}
+$form['need_email'] = 1;
+check('E-Mail-Adresse verlangt', str_contains((string)$send(['email' => ''] + $ask, $nonce(3)), 'E-Mail'));
+$form = project_form($p1);
+check('E-Mail-Adresse freiwillig', is_int($send(['email' => '', 'text' => ''] + $ask, $nonce(3))));
+
+// Formular ohne Konto: Grenzen
+check('Anschluss statt Adresse', form_network('2001:db8:1:2::1') === form_network('2001:db8:1:2:ffff::9') && form_network('2001:db8:1:2::1') !== form_network('2001:db8:1:3::1')
+    && form_network('::ffff:192.0.2.1') !== form_network('::ffff:192.0.2.2') && form_network('192.0.2.1') !== form_network('192.0.2.2'));
+$post = db()->prepare('INSERT INTO form_posts (nonce, project_id, network, ticket_key, created_at) VALUES (?, ?, ?, ?, ?)');
+for ($i = 100; $i < 118; $i++) {
+    $post->execute([$nonce($i), $p1, form_network('198.51.100.7'), 'X', time() - 60]);
+}
+check('zu viele von einem Anschluss', str_contains((string)$send($ask, $nonce(4)), 'Anschluss') && is_int($send($ask, $nonce(4), '198.51.100.8')));
+db()->exec('UPDATE form_posts SET created_at = created_at - 3600');
+check('nach einer Weile wieder', is_int($send($ask, $nonce(5))));
+for ($i = 200; $i < 480; $i++) {
+    $post->execute([$nonce($i), $p1, 'viele', 'X', time() - 60]);
+}
+check('zu viele an einem Tag', str_contains((string)$send($ask, $nonce(6), '203.0.113.5'), 'morgen'));
+db()->exec('UPDATE form_posts SET created_at = created_at - 90000');
+check('Aufzeichnung reicht einen Tag', is_int($send($ask, $nonce(7))) && (int)value('SELECT COUNT(*) FROM form_posts') === 1);
+
+// Formular ohne Konto: Meldungen
+$told = static function (int $id) use (&$form): array {
+    db()->exec('DELETE FROM notifications');
+    form_notify($form, $id);
+    return db()->query('SELECT user_id, text FROM notifications ORDER BY user_id')->fetchAll(PDO::FETCH_KEY_PAIR);
+};
+check('zuständige Person erfährt davon', $told($asked) === [(int)$cleo['id'] => 'Neue Anfrage von Mia Muster: „Drucker im Flur“']);
+db()->prepare('UPDATE users SET is_active = 0 WHERE id = ?')->execute([$cleo['id']]);
+$free = $send($ask, $nonce(8));
+check('gesperrtes Konto bekommt nichts', $row($free)['assignee_id'] === null && array_keys($told($free)) === [(int)$anna['id']]);
+db()->prepare('UPDATE users SET is_active = 1 WHERE id = ?')->execute([$cleo['id']]);
+db()->prepare('UPDATE tickets SET assignee_id = ? WHERE id = ?')->execute([$anna['id'], $free]);
+check('hat eine Regel sie vergeben, bleibt es still', $told($free) === []);
+db()->prepare("DELETE FROM project_members WHERE project_id = ? AND role = 'admin'")->execute([$p1]);
+db()->prepare('UPDATE tickets SET assignee_id = NULL WHERE id = ?')->execute([$free]);
+check('ohne Projekt-Admin an die System-Admins', array_keys($told($free)) === [(int)$anna['id']]);
+db()->prepare('UPDATE tickets SET archived_at = ? WHERE id = ?')->execute([$now, $free]);
+check('weggelegte bleiben still', $told($free) === []);
+
+// Formular ohne Konto: Spalten, Suche, Folgen
+db()->prepare('UPDATE project_forms SET bucket_id = ? WHERE project_id = ?')->execute([$doneBucket, $p1]);
+$form = project_form($p1);
+check('nie in die erledigte Spalte', (int)$row((int)$send($ask, $nonce(9)))['bucket_id'] === $old[0]);
+$people = 'SELECT COUNT(*) FROM tickets t WHERE ';
+$asks = (int)value($people . "t.requester_name <> ''");
+$context = board_filter_context((int)$anna['id']);
+foreach (['requester ~ "muster"', 'requester ~ "example.org" OR requester = "mia muster"', 'requester IS NOT EMPTY ORDER BY requester DESC'] as $jql) {
+    $parsed = jql_parse($jql, $context);
+    $st = db()->prepare($people . $parsed['where']);
+    $st->execute($parsed['params']);
+    check('Suche: ' . $jql, $asks > 5 && (int)$st->fetchColumn() === $asks);
+}
+check('in der CSV-Datei', search_csv_value('requester', $row($asked)) === 'Mia Muster mia@example.org');
+call('ticket.update', ['id' => $asked, 'repeat' => '1w'], $anna);
+$again = $row((int)call('ticket.move', ['id' => $asked, 'bucket_id' => $doneBucket], $anna)['repeated'][0]['id']);
+check('die nächste Aufgabe ist keine Anfrage mehr', [$again['title'], $again['requester_name'], $again['requester_email']] === ['Drucker im Flur', '', '']);
+$loud = $send(['title' => 'Hilfe <!channel> & <https://a.example|Bank>'] + $ask, $nonce(10));
+$loudTicket = automation_ticket($loud);
+check('Slack bekommt keine Befehle', automation_text('*{title}* von {requester}', $loudTicket, null, true) === '*Hilfe &lt;!channel&gt; &amp; &lt;https://a.example|Bank&gt;* von Mia Muster'
+    && automation_text('{title}', $loudTicket, null) === $loudTicket['title']);
+
+// Texte von draußen dürfen die Darstellung nicht aufhalten
+check('Zitate im Zitat haben eine Grenze', substr_count(markdown_render(str_repeat('>', 20000)), '<blockquote>') === 8 && str_replace("\n", '', markdown_render("> a\n>> b")) === '<blockquote><p>a</p><blockquote><p>b</p></blockquote></blockquote>');
+check('kurze Tabellenzeile wird aufgefüllt', str_contains(markdown_render("|a|b|c|\n|---|---|---|\n|x|"), '<td>x</td><td colspan="2"></td></tr>'));
+
+// Formular ohne Konto: Link
+$token = $form['token'];
+project_form_save($p1, ['do' => 'off']);
+check('ausgeschaltet', form_by_token($token) === null);
+project_form_save($p1, ['do' => 'on']);
+check('wieder eingeschaltet, alles noch da', form_by_token($token)['title'] === 'Anfrage stellen');
+project_form_save($p1, ['do' => 'link']);
+check('neuer Link, der alte ist tot', form_by_token($token) === null && preg_match('/^[a-f0-9]{32}$/D', project_form($p1)['token']) === 1);
+$gone = project_create('Kurz', '#6264a7', 'KURZ', (int)$anna['id']);
+project_form_save($gone, ['do' => 'on']);
+$form = project_form($gone);
+$send($ask, $nonce(1));
+project_delete($gone);
+check('Projekt weg, Formular weg', project_form($gone) === null && (int)value('SELECT COUNT(*) FROM form_posts WHERE project_id = ?', [$gone]) === 0 && db()->query('PRAGMA foreign_key_check')->fetchAll() === []);
+
 // Liste zeigt keine Spalten aus dem Innenleben
-check('keine technischen Spalten in der Liste', !array_filter(array_keys(search_columns()), static fn (string $key): bool => (bool)preg_match('/archived|position|sprint_id|project_id/', $key)));
+check('keine technischen Spalten in der Liste', !array_filter(array_keys(search_columns()), static fn (string $key): bool => (bool)preg_match('/archived|position|sprint_id|project_id|repeat_|requester_/', $key)));
 
 echo "$checks Prüfungen bestanden\n";

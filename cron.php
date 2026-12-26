@@ -22,6 +22,8 @@ require __DIR__ . '/inc/helpers.php';
 require __DIR__ . '/inc/jql.php';
 require __DIR__ . '/inc/auth.php';
 require __DIR__ . '/inc/notify.php';
+require __DIR__ . '/inc/form.php';
 
+form_posts_clean();
 $count = automation_run_all_scheduled();
 echo date('c') . ' Automatik-Zeitregeln: ' . $count . " Projekt(e) geprüft\n";

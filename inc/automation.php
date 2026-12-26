@@ -218,7 +218,12 @@ function automation_run_schedule_rule(array $rule): void
         return; // ein anderer Aufruf war schneller
     }
     $jql = trim((string)($rule['trigger']['jql'] ?? ''));
-    $ids = automation_jql_ids($jql, (int)$rule['project_id'], $rule['created_by'] !== null ? (int)$rule['created_by'] : null);
+    try {
+        $ids = automation_jql_ids($jql, (int)$rule['project_id'], $rule['created_by'] !== null ? (int)$rule['created_by'] : null);
+    } catch (InvalidArgumentException $e) {
+        automation_record($rule, null, $e->getMessage()); // z. B. eine Spalte, die jetzt anders heißt
+        return;
+    }
     foreach (array_slice($ids, 0, 200) as $ticketId) {
         automation_try($rule, $ticketId, null);
     }
@@ -327,9 +332,6 @@ function automation_try(array $rule, int $ticketId, ?int $actorId): string
             return 'Checkliste nicht fertig';
         }
     }
-    if (!automation_conditions_met($rule['conditions'], $ticket, $actorId, (string)($rule['match_mode'] ?? 'all'))) {
-        return 'Bedingungen passen nicht';
-    }
     $done = [];
     $error = null;
     $GLOBALS['KANBAN_AUTOMATION_MAILS'] = [];
@@ -337,6 +339,10 @@ function automation_try(array $rule, int $ticketId, ?int $actorId): string
     $GLOBALS['KANBAN_AUTOMATION_AI'] = [];
     $pdo->beginTransaction();
     try {
+        if (!automation_conditions_met($rule['conditions'], $ticket, $actorId, (string)($rule['match_mode'] ?? 'all'))) {
+            $pdo->rollBack();
+            return 'Bedingungen passen nicht';
+        }
         automation_run_actions($rule['actions'], $ticketId, $ticket, $actorId, $rule, $done);
         $pdo->commit();
     } catch (Throwable $e) {
@@ -362,20 +368,7 @@ function automation_try(array $rule, int $ticketId, ?int $actorId): string
     if ($error === null && $aiJobs) {
         $done[] = count($aiJobs) === 1 ? 'KI-Kommentar wird geschrieben' : count($aiJobs) . ' KI-Kommentare werden geschrieben';
     }
-    try {
-        $now = date('Y-m-d H:i:s');
-        $pdo->prepare('UPDATE automation_rules SET run_count = run_count + ?, last_run_at = ?, last_error = ? WHERE id = ?')
-            ->execute([$error === null ? 1 : 0, $now, $error, (int)$rule['id']]);
-        $pdo->prepare('INSERT INTO automation_log (rule_id, project_id, ticket_id, ok, message, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-            ->execute([(int)$rule['id'], (int)$rule['project_id'], $ticketId, $error === null ? 1 : 0, $error ?? implode('; ', $done), $now]);
-        $pdo->prepare('DELETE FROM automation_log WHERE project_id = ? AND id NOT IN (SELECT id FROM automation_log WHERE project_id = ? ORDER BY id DESC LIMIT 300)')
-            ->execute([(int)$rule['project_id'], (int)$rule['project_id']]);
-        if ($error === null && $done) {
-            ticket_event_log($ticketId, null, 'automation', null, (string)$rule['name'], implode('; ', $done));
-        }
-    } catch (Throwable $e) {
-        error_log('Kanban-Automatik ' . (int)$rule['id'] . ': ' . $e->getMessage());
-    }
+    automation_record($rule, $ticketId, $error, implode('; ', $done));
     if ($error === null && ($hooks || $mails || $aiJobs)) {
         if (!isset($GLOBALS['KANBAN_AUTOMATION_DEFERRED'])) {
             $GLOBALS['KANBAN_AUTOMATION_DEFERRED'] = [];
@@ -384,6 +377,26 @@ function automation_try(array $rule, int $ticketId, ?int $actorId): string
         $GLOBALS['KANBAN_AUTOMATION_DEFERRED'][] = ['rule' => $rule, 'ticket_id' => $ticketId, 'hooks' => $hooks, 'mails' => $mails, 'ai' => $aiJobs];
     }
     return $error !== null ? 'Fehler: ' . $error : ($done ? implode('; ', $done) : 'keine Änderung nötig');
+}
+
+/** Ergebnis eines Laufs festhalten: an der Regel, unter „Letzte Ausführungen“ und im Verlauf der Aufgabe. */
+function automation_record(array $rule, ?int $ticketId, ?string $error, string $done = ''): void
+{
+    $pdo = db();
+    try {
+        $now = date('Y-m-d H:i:s');
+        $pdo->prepare('UPDATE automation_rules SET run_count = run_count + ?, last_run_at = ?, last_error = ? WHERE id = ?')
+            ->execute([$error === null ? 1 : 0, $now, $error, (int)$rule['id']]);
+        $pdo->prepare('INSERT INTO automation_log (rule_id, project_id, ticket_id, ok, message, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+            ->execute([(int)$rule['id'], (int)$rule['project_id'], $ticketId, $error === null ? 1 : 0, $error ?? ($done ?: 'keine Änderung nötig'), $now]);
+        $pdo->prepare('DELETE FROM automation_log WHERE project_id = ? AND id NOT IN (SELECT id FROM automation_log WHERE project_id = ? ORDER BY id DESC LIMIT 300)')
+            ->execute([(int)$rule['project_id'], (int)$rule['project_id']]);
+        if ($done !== '') {
+            ticket_event_log($ticketId, null, 'automation', null, (string)$rule['name'], $done);
+        }
+    } catch (Throwable $e) {
+        error_log('Kanban-Automatik ' . (int)$rule['id'] . ': ' . $e->getMessage());
+    }
 }
 
 /**
@@ -594,11 +607,11 @@ function automation_jql_matches(string $jql, array $ticket, ?int $actorId): bool
     }
 }
 
-function automation_text(string $text, array $ticket, ?int $actorId): string
+function automation_text(string $text, array $ticket, ?int $actorId, bool $slack = false): string
 {
     $actor = $actorId ? get_user_by_id($actorId) : null;
     $key = ($ticket['short_code'] ?? '') !== '' ? $ticket['short_code'] . '-' . $ticket['ticket_number'] : '#' . $ticket['id'];
-    return strtr($text, [
+    $values = [
         '{key}' => $key,
         '{title}' => (string)$ticket['title'],
         '{column}' => (string)$ticket['bucket_name'],
@@ -606,7 +619,13 @@ function automation_text(string $text, array $ticket, ?int $actorId): string
         '{actor}' => $actor ? (string)$actor['display_name'] : 'Automatik',
         '{due}' => $ticket['due_date'] ? fmt_date((string)$ticket['due_date']) : '–',
         '{description}' => (string)($ticket['description'] ?? ''),
-    ]);
+        '{requester}' => $ticket['requester_name'] !== '' ? (string)$ticket['requester_name'] : '–',
+    ];
+    if ($slack) {
+        // <!channel> und <Adresse|Text> sind für Slack Befehle; aus einer Aufgabe kommen sie nur als Text an
+        $values = array_map(static fn (string $value): string => strtr($value, ['&' => '&amp;', '<' => '&lt;', '>' => '&gt;']), $values);
+    }
+    return strtr($text, $values);
 }
 
 /** Eine Aktion ausführen; gibt eine kurze Beschreibung zurück oder null, wenn nichts zu tun war. */
@@ -845,20 +864,14 @@ function automation_apply(array $a, array $t, ?int $actorId, array $rule): ?stri
             if ($assignee !== null && !in_array($assignee, array_map(static fn($u) => (int)$u['id'], project_users($targetProject)), true)) {
                 $assignee = null;
             }
-            $pdo->prepare('UPDATE projects SET ticket_counter = ticket_counter + 1 WHERE id = ?')->execute([$targetProject]);
-            $st = $pdo->prepare('SELECT ticket_counter, short_code FROM projects WHERE id = ?');
-            $st->execute([$targetProject]);
-            $proj = $st->fetch();
-            $st = $pdo->prepare('SELECT COALESCE(MAX(position), 0) + 10 FROM tickets WHERE bucket_id = ?');
-            $st->execute([$bucketId]);
-            $position = (int)$st->fetchColumn();
             $link = (string)($a['link'] ?? 'none');
             $epicId = $link === 'child' && (int)$t['is_epic'] === 1 && $targetProject === $projectId ? $id : null;
             $creator = $actorId ?? ($rule['created_by'] !== null ? (int)$rule['created_by'] : null);
-            $pdo->prepare("INSERT INTO tickets (project_id, ticket_number, bucket_id, title, description, summary, priority, assignee_id, due_date, start_date, created_by, position, is_epic, epic_id, issue_type, created_at, updated_at, sprint_id)
-                VALUES (?, ?, ?, ?, ?, '', 'normal', ?, NULL, NULL, ?, ?, 0, ?, 'task', ?, ?, ?)")
-                ->execute([$targetProject, (int)$proj['ticket_counter'], $bucketId, mb_substr($title, 0, 200), mb_substr(trim(automation_text((string)($a['text'] ?? ''), $t, $actorId)), 0, 10000), $assignee, $creator, $position, $epicId, $now, $now, sprint_for_new_ticket($targetProject)]);
-            $newId = (int)$pdo->lastInsertId();
+            $newId = ticket_insert($targetProject, $bucketId, [
+                'title' => mb_substr($title, 0, 200),
+                'description' => mb_substr(trim(automation_text((string)($a['text'] ?? ''), $t, $actorId)), 0, 10000),
+                'assignee_id' => $assignee, 'created_by' => $creator, 'epic_id' => $epicId,
+            ]);
             ticket_event_log($newId, null, 'created');
             ticket_event_log($newId, null, 'automation', null, (string)$rule['name'], 'angelegt von ' . automation_ticket_key($t));
             if ($link === 'depends_on' || $link === 'blocks') {
@@ -869,8 +882,7 @@ function automation_apply(array $a, array $t, ?int $actorId, array $rule): ?stri
                 add_watcher($newId, $assignee);
                 notification_add($assignee, $newId, null, 'assigned', 'Automatik „' . $rule['name'] . '“ hat dir „' . $title . '“ zugewiesen.');
             }
-            $newKey = ($proj['short_code'] ?? '') !== '' ? $proj['short_code'] . '-' . $proj['ticket_counter'] : '#' . $newId;
-            return 'Aufgabe ' . $newKey . ' angelegt';
+            return 'Aufgabe ' . ticket_key($newId, $targetProject) . ' angelegt';
 
         case 'webhook':
             $url = (string)($a['url'] ?? '');
@@ -900,7 +912,8 @@ function automation_apply(array $a, array $t, ?int $actorId, array $rule): ?stri
         case 'chat':
             $url = (string)($a['url'] ?? '');
             automation_chat_check($url);
-            $text = trim(automation_text((string)($a['text'] ?? ''), $t, $actorId));
+            $slack = str_ends_with(strtolower((string)parse_url($url, PHP_URL_HOST)), 'slack.com');
+            $text = trim(automation_text((string)($a['text'] ?? ''), $t, $actorId, $slack));
             if ($text === '') {
                 throw new InvalidArgumentException('Nachricht fehlt.');
             }

@@ -37,15 +37,16 @@ $weekdays = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
     ?>
   </div>
 
-  <aside class="cal-side">
+  <aside class="cal-side" data-part="calendar-side">
     <section>
       <h3>Überfällig <span class="count"><?= count($overdue) ?></span></h3>
       <?php if (!$overdue): ?>
         <p class="muted small-pad">Nichts überfällig.</p>
       <?php else: ?>
         <?php foreach ($overdue as $item): ?>
-          <button type="button" class="cal-list-item" data-ticket="<?= (int)$item['id'] ?>" title="<?= h(ticket_key((int)$item['id'], (int)$item['project_id'])) ?>">
-            <span class="dot" style="--c:<?= h($item['bucket_color']) ?>"></span>
+          <?php $itemKey = ticket_key((int)$item['id'], (int)$item['project_id']); ?>
+          <button type="button" class="cal-list-item" data-ticket="<?= (int)$item['id'] ?>" data-project="<?= (int)$item['project_id'] ?>" data-key="<?= h($itemKey) ?>" data-event-start="<?= h($item['start_date'] ?: $item['due_date']) ?>" data-event-end="<?= h($item['due_date']) ?>" data-only="<?= $item['start_date'] ? '' : 'due' ?>" title="<?= h($itemKey) ?>" style="--c:<?= h($item['bucket_color']) ?>">
+            <span class="dot"></span>
             <span class="cli-title"><?= h($item['title']) ?></span>
             <span class="cli-date overdue"><?= h(date('d.m.', strtotime($item['due_date']))) ?></span>
           </button>
@@ -59,8 +60,9 @@ $weekdays = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
       <?php else: ?>
         <?php foreach ($weekTickets as $item): ?>
           <?php $isToday = $item['due_date'] === $today; ?>
-          <button type="button" class="cal-list-item" data-ticket="<?= (int)$item['id'] ?>" title="<?= h(ticket_key((int)$item['id'], (int)$item['project_id'])) ?>">
-            <span class="dot" style="--c:<?= h($item['bucket_color']) ?>"></span>
+          <?php $itemKey = ticket_key((int)$item['id'], (int)$item['project_id']); ?>
+          <button type="button" class="cal-list-item" data-ticket="<?= (int)$item['id'] ?>" data-project="<?= (int)$item['project_id'] ?>" data-key="<?= h($itemKey) ?>" data-event-start="<?= h($item['start_date'] ?: $item['due_date']) ?>" data-event-end="<?= h($item['due_date']) ?>" data-only="<?= $item['start_date'] ? '' : 'due' ?>" title="<?= h($itemKey) ?>" style="--c:<?= h($item['bucket_color']) ?>">
+            <span class="dot"></span>
             <span class="cli-title"><?= h($item['title']) ?></span>
             <span class="cli-date"><?= $isToday ? 'Heute' : h(date('d.m.', strtotime($item['due_date']))) ?></span>
           </button>

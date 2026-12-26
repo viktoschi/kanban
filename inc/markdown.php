@@ -213,7 +213,8 @@ function markdown_is_block_start(array $lines, int $index): bool
     return false;
 }
 
-function markdown_render(string $text): string
+/** $depth: wie viele Zitate schon außen herum stehen; ab dem achten bleibt „>“ einfach Text */
+function markdown_render(string $text, int $depth = 0): string
 {
     $text = str_replace(["\r\n", "\r"], "\n", $text);
     $lines = explode("\n", $text);
@@ -257,13 +258,13 @@ function markdown_render(string $text): string
             continue;
         }
 
-        if (preg_match('/^\s*>\s?(.*)$/', $line, $match)) {
+        if ($depth < 8 && preg_match('/^\s*>/', $line)) {
             $quote = [];
             while ($i < $count && preg_match('/^\s*>\s?(.*)$/', $lines[$i], $quoteMatch)) {
                 $quote[] = $quoteMatch[1];
                 $i++;
             }
-            $html[] = '<blockquote>' . markdown_render(implode("\n", $quote)) . '</blockquote>';
+            $html[] = '<blockquote>' . markdown_render(implode("\n", $quote), $depth + 1) . '</blockquote>';
             continue;
         }
 
@@ -283,13 +284,14 @@ function markdown_render(string $text): string
             }
             $bodyHtml = '';
             foreach ($rows as $row) {
-                $row = array_slice(array_pad($row, count($header), ''), 0, count($header));
+                $row = array_slice($row, 0, count($header));
                 $bodyHtml .= '<tr>';
                 foreach ($row as $index => $cell) {
                     $align = $aligns[$index] ?? '';
                     $bodyHtml .= '<td' . ($align !== '' ? ' style="text-align:' . $align . '"' : '') . '>' . markdown_inline($cell) . '</td>';
                 }
-                $bodyHtml .= '</tr>';
+                $missing = count($header) - count($row);
+                $bodyHtml .= ($missing > 0 ? '<td colspan="' . $missing . '"></td>' : '') . '</tr>';
             }
             $html[] = '<div class="md-table"><table><thead><tr>' . $headHtml . '</tr></thead><tbody>' . $bodyHtml . '</tbody></table></div>';
             continue;

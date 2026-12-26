@@ -13,6 +13,7 @@ require __DIR__ . '/inc/folio.php';
 require __DIR__ . '/inc/totp.php';
 require __DIR__ . '/inc/security.php';
 require __DIR__ . '/inc/twofa_flow.php';
+require __DIR__ . '/inc/form.php';
 
 db();
 
@@ -321,20 +322,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if ($form === 'search') {
         csrf_check();
-        $postedJql = '';
-        $encodedJql = (string)($_POST['jql'] ?? '');
-        if ($encodedJql !== '') {
-            $normalized = strtr($encodedJql, '-_', '+/');
-            $normalized .= str_repeat('=', (4 - strlen($normalized) % 4) % 4);
-            $decoded = base64_decode($normalized, true);
-            if ($decoded !== false) {
-                $postedJql = trim($decoded);
-            }
-        }
-        if (mb_strlen($postedJql) > 2000) {
-            $postedJql = mb_substr($postedJql, 0, 2000);
-        }
-        $_SESSION['jql'][current_project_id()] = $postedJql;
+        $_SESSION['jql'][current_project_id()] = jql_decode((string)($_POST['jql'] ?? ''));
         redirect(project_url('search', ['mode' => 'advanced']));
     }
     if ($form === 'project.create') {
@@ -529,6 +517,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // wer sich selbst entfernt, sieht das Projekt nicht mehr
         redirect($memberId === (int)$user['id'] && !is_admin($user) ? 'index.php?view=projects' : project_url('settings', [], $projectId) . '#mitglieder');
     }
+    if ($form === 'project.form') {
+        csrf_check();
+        $projectId = (int)($_POST['id'] ?? 0);
+        if (!is_project_admin($user, $projectId)) {
+            flash('error', 'Nur Projekt-Admins können das Formular ändern.');
+            redirect(project_url('settings'));
+        }
+        try {
+            flash('ok', project_form_save($projectId, $_POST));
+        } catch (InvalidArgumentException $e) {
+            flash('error', $e->getMessage());
+        }
+        redirect(project_url('settings', [], $projectId) . '#formular');
+    }
     if ($form === 'project.member.role') {
         csrf_check();
         $projectId = (int)($_POST['id'] ?? 0);
@@ -657,6 +659,7 @@ if ($view === 'home') {
             'assignee_color' => $calRow['assignee_color'],
             'is_done' => 0,
             'url' => ticket_url((int)$calRow['id'], (int)$calRow['project_id']),
+            'key' => $calKey,
             'detail' => $calKey . ' · ' . $calRow['project_name'] . ' · ' . $calRow['bucket_name'] . ': ' . $calRow['title'],
         ];
     }
@@ -956,6 +959,7 @@ if ($view === 'calendar') {
     foreach ($st->fetchAll() as $row) {
         $calendarEvents[] = [
             'id' => (int)$row['id'],
+            'key' => ticket_key((int)$row['id'], (int)$row['project_id']),
             'project_id' => (int)$row['project_id'],
             'title' => $row['title'],
             'label' => $row['title'],
@@ -972,7 +976,7 @@ if ($view === 'calendar') {
     }
     $calendarUsers = array_values(array_filter(project_users(current_project_id()), function ($u) { return (int)$u['is_active'] === 1; }));
 
-    $dueSql = 'SELECT t.id, t.project_id, t.title, t.due_date, t.assignee_id, b.color AS bucket_color, b.name AS bucket_name
+    $dueSql = 'SELECT t.id, t.project_id, t.title, t.start_date, t.due_date, t.assignee_id, b.color AS bucket_color, b.name AS bucket_name
         FROM tickets t
         JOIN buckets b ON b.id = t.bucket_id
         WHERE t.project_id = ? AND t.archived_at IS NULL AND t.due_date IS NOT NULL AND t.due_date <> \'\' AND t.due_date >= ? AND t.due_date <= ?
@@ -1262,9 +1266,10 @@ if ($view === 'search') {
             $jql = trim((string)$_GET['jql']);
             $_SESSION['jql'][current_project_id()] = $jql;
         }
-        if (mb_strlen($jql) > 2000) {
-            $jql = mb_substr($jql, 0, 2000);
+        if (isset($_SERVER['HTTP_X_JQL'])) {
+            $jql = jql_decode((string)$_SERVER['HTTP_X_JQL']); // Auffrischen: die Abfrage dieses Tabs, nicht die zuletzt eingegebene
         }
+        $jql = mb_substr($jql, 0, 2000);
         try {
             $searchBuilt = jql_parse($jql, $searchContext);
         } catch (InvalidArgumentException $e) {

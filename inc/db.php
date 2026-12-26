@@ -520,6 +520,33 @@ SQL);
     ensure_column($pdo, 'projects', 'folio_space', "TEXT NOT NULL DEFAULT ''");
     ensure_column($pdo, 'automation_mail_count', 'ai', 'INTEGER NOT NULL DEFAULT 0');
     ensure_column($pdo, 'comments', 'deleted_at', 'TEXT');
+    // Wiederholung: Regel, Spalte für die nächste Aufgabe und die Aufgabe davor
+    ensure_column($pdo, 'tickets', 'repeat_rule', "TEXT NOT NULL DEFAULT ''");
+    ensure_column($pdo, 'tickets', 'repeat_bucket_id', 'INTEGER REFERENCES buckets(id) ON DELETE SET NULL');
+    ensure_column($pdo, 'tickets', 'repeat_from_id', 'INTEGER REFERENCES tickets(id) ON DELETE SET NULL');
+    $pdo->exec('CREATE INDEX IF NOT EXISTS idx_tickets_repeat_from ON tickets(repeat_from_id)');
+    // Formular ohne Konto: ein geheimer Link je Projekt; form_posts merkt sich einen Tag lang, was abgeschickt wurde
+    $pdo->exec("CREATE TABLE IF NOT EXISTS project_forms (
+        project_id INTEGER PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+        token TEXT NOT NULL UNIQUE,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        title TEXT NOT NULL,
+        intro TEXT NOT NULL DEFAULT '',
+        need_email INTEGER NOT NULL DEFAULT 0,
+        bucket_id INTEGER REFERENCES buckets(id) ON DELETE SET NULL,
+        label_id INTEGER REFERENCES labels(id) ON DELETE SET NULL,
+        assignee_id INTEGER REFERENCES users(id) ON DELETE SET NULL
+    )");
+    $pdo->exec('CREATE TABLE IF NOT EXISTS form_posts (
+        project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        nonce TEXT NOT NULL,
+        network TEXT NOT NULL,
+        ticket_key TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (project_id, nonce)
+    )');
+    ensure_column($pdo, 'tickets', 'requester_name', "TEXT NOT NULL DEFAULT ''");
+    ensure_column($pdo, 'tickets', 'requester_email', "TEXT NOT NULL DEFAULT ''");
     // „Automatik“ eigens merken: user_id wird auch leer, wenn ein Konto gelöscht wird
     $newEventFlag = ensure_column($pdo, 'ticket_events', 'automated', 'INTEGER NOT NULL DEFAULT 0');
     $newCommentFlag = ensure_column($pdo, 'comments', 'automated', 'INTEGER NOT NULL DEFAULT 0');

@@ -34,7 +34,7 @@ $dayList = static function (array $tasks) use ($today): void { ?>
             <span class="day-project"><span class="project-dot" style="--c:<?= h($task['project_color']) ?>"></span><span><?= h($task['project_name']) ?></span></span>
             <span class="day-status"><?= h($task['is_waiting'] && !$isDone ? 'wartet auf andere Aufgabe' : $task['bucket_name']) ?></span>
           </span>
-          <span class="day-due<?= $dueClass ?>"<?= $due !== '' ? ' title="Fällig am ' . h(fmt_date($due)) . '"' : '' ?>><?= $due !== '' ? h(day_label($due)) : '' ?></span>
+          <span class="day-due<?= $dueClass ?>"<?= $due !== '' ? ' title="Fällig am ' . h(fmt_date($due)) . '"' : '' ?>><?= repeat_mark($task) ?><?= $due !== '' ? h(day_label($due)) : '' ?></span>
         </a>
       </li>
     <?php endforeach; ?>

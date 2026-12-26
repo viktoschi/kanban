@@ -146,8 +146,7 @@ function mcp_api(string $action, array $input): array
         if (empty($out->data['ok'])) {
             throw new McpToolError((string)($out->data['error'] ?? 'Fehler.'));
         }
-        automation_flush();
-        return $out->data;
+        return $out->data + run_follow_ups();
     } catch (InvalidArgumentException $e) {
         throw new McpToolError($e->getMessage());
     }
@@ -200,7 +199,9 @@ function mcp_ticket_summary(array $row, int $projectId): array
         'assignee' => $row['assignee_name'] ?? null,
         'start_date' => $row['start_date'] ?? null,
         'due_date' => $row['due_date'] ?? null,
+        'repeat' => repeat_value((string)$row['repeat_rule']),
         'is_epic' => (int)($row['is_epic'] ?? 0) === 1,
+        'requester' => $row['requester_name'] ?: null,
         'updated_at' => $row['updated_at'] ?? null,
     ];
 }
@@ -210,6 +211,7 @@ $S = static fn(array $props, array $required = []) => ['type' => 'object', 'prop
 $str = static fn(string $d) => ['type' => 'string', 'description' => $d];
 $prio = ['type' => 'string', 'enum' => array_keys(priorities()), 'description' => 'Priorität'];
 $date = ['type' => 'string', 'description' => 'Datum JJJJ-MM-TT, leer zum Löschen'];
+$repeat = ['type' => 'string', 'pattern' => '^(wd|[1-9][0-9]?[dwmy])?$', 'description' => 'Wiederholung: Anzahl + d, w, m oder y (1w = wöchentlich, 3m = alle 3 Monate), wd = Montag bis Freitag, leer = keine. Ist die Aufgabe erledigt, entsteht die nächste.'];
 
 $tools = [
     'list_projects' => [false, 'Projekte, auf die du Zugriff hast (Kürzel, Name, Anzahl Aufgaben).', $S([])],
@@ -231,6 +233,7 @@ $tools = [
         'assignee' => $str('Benutzername oder Anzeigename'),
         'start_date' => $date,
         'due_date' => $date,
+        'repeat' => $repeat,
     ], ['project', 'title'])],
     'update_ticket' => [true, 'Felder einer Aufgabe ändern. Nur angegebene Felder werden geändert.', $S([
         'key' => $str('Schlüssel'),
@@ -240,6 +243,7 @@ $tools = [
         'assignee' => $str('Benutzername, Anzeigename oder "none"'),
         'start_date' => $date,
         'due_date' => $date,
+        'repeat' => $repeat,
     ], ['key'])],
     'move_ticket' => [true, 'Aufgabe in eine andere Spalte (Status) verschieben, unten angehängt.', $S(['key' => $str('Schlüssel'), 'column' => $str('Spaltenname')], ['key', 'column'])],
     'add_comment' => [true, 'Kommentar an eine Aufgabe schreiben (Markdown, @benutzername erwähnt).', $S(['key' => $str('Schlüssel'), 'text' => $str('Kommentartext')], ['key', 'text'])],
@@ -301,7 +305,7 @@ function mcp_call(string $name, array $a): array
         case 'create_ticket':
             $pid = mcp_project($a['project'] ?? '');
             $input = ['bucket_id' => mcp_bucket_id($pid, $a['column'] ?? ''), 'title' => (string)($a['title'] ?? '')];
-            foreach (['description', 'priority', 'start_date', 'due_date'] as $f) {
+            foreach (['description', 'priority', 'start_date', 'due_date', 'repeat'] as $f) {
                 if (isset($a[$f]) && $a[$f] !== '') {
                     $input[$f] = $a[$f];
                 }
@@ -315,7 +319,7 @@ function mcp_call(string $name, array $a): array
         case 'update_ticket':
             $id = mcp_ticket($a['key'] ?? '');
             $input = ['id' => $id];
-            foreach (['title', 'description', 'priority', 'start_date', 'due_date'] as $f) {
+            foreach (['title', 'description', 'priority', 'start_date', 'due_date', 'repeat'] as $f) {
                 if (array_key_exists($f, $a)) {
                     $input[$f] = $a[$f] === '' ? null : $a[$f];
                 }
@@ -331,8 +335,8 @@ function mcp_call(string $name, array $a): array
 
         case 'move_ticket':
             $id = mcp_ticket($a['key'] ?? '');
-            mcp_api('ticket.move', ['id' => $id, 'bucket_id' => mcp_bucket_id(current_project_id(), $a['column'] ?? '')]);
-            return ['key' => ticket_key($id, current_project_id()), 'column' => (string)$a['column']];
+            $res = mcp_api('ticket.move', ['id' => $id, 'bucket_id' => mcp_bucket_id(current_project_id(), $a['column'] ?? '')]);
+            return ['key' => ticket_key($id, current_project_id()), 'column' => (string)$a['column'], 'next' => $res['repeated'][0]['key'] ?? null];
 
         case 'add_comment':
             $id = mcp_ticket($a['key'] ?? '');

@@ -42,7 +42,7 @@ function day_greeting(array $user, int $dueCount): array
 function day_tickets(string $where, array $params, string $order, int $limit): array
 {
     // other_bucket: dahin führt der Haken – offene Aufgaben in die erste „erledigt“-Spalte, erledigte zurück in die erste offene
-    $st = db()->prepare('SELECT t.id, t.project_id, t.title, t.due_date, t.is_epic, t.issue_type, t.priority,
+    $st = db()->prepare('SELECT t.id, t.project_id, t.title, t.due_date, t.repeat_rule, t.is_epic, t.issue_type, t.priority,
             b.name AS bucket_name, b.is_done, p.name AS project_name, p.color AS project_color,
             (SELECT o.id FROM buckets o WHERE o.project_id = t.project_id AND o.is_done <> b.is_done ORDER BY o.position, o.id LIMIT 1) AS other_bucket,
             EXISTS (SELECT 1 FROM ticket_dependencies dep

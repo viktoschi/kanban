@@ -9,7 +9,7 @@ $_GET = array_filter($_GET, 'is_string');
 $_POST = array_filter($_POST, 'is_string');
 
 const APP_NAME = 'Kanban';
-const APP_VERSION = '1.57.0';
+const APP_VERSION = '1.58.0';
 const MAIL_FROM_NAME = 'Kanban';
 const SMTP_HOST = '127.0.0.1';
 const SMTP_PORT = 25;
@@ -122,6 +122,7 @@ function csp_send(bool $draw = false): void
 }
 
 csp_send();
+header_remove('X-Powered-By');
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: SAMEORIGIN');
 header('Referrer-Policy: same-origin');

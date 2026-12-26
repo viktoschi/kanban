@@ -502,6 +502,11 @@ function api_handle(string $action, array $input, array $user): void
                 db()->prepare('UPDATE notifications SET is_read = 1 WHERE ticket_id = ? AND user_id = ? AND is_read = 0')->execute([$id, (int)$user['id']]);
             }
 
+            $repeatNext = repeat_follower($id);
+            if ($repeatNext !== null && !can_access_project($user, (int)$repeatNext['project_id'])) {
+                $repeatNext = null;
+            }
+
             json_out([
                 'ok' => true,
                 'nav' => $seen ? nav_counts($user) : null,
@@ -517,8 +522,18 @@ function api_handle(string $action, array $input, array $user): void
                     'assignee_id' => $ticket['assignee_id'] !== null ? (int)$ticket['assignee_id'] : null,
                     'start_date' => $ticket['start_date'],
                     'due_date' => $ticket['due_date'],
+                    'repeat' => repeat_value((string)$ticket['repeat_rule']),
+                    'repeat_bucket_id' => (int)$ticket['repeat_bucket_id'],
+                    'repeat_next' => $repeatNext === null ? null : [
+                        'id' => (int)$repeatNext['id'],
+                        'project_id' => (int)$repeatNext['project_id'],
+                        'key' => $repeatNext['key'],
+                        'due_date' => $repeatNext['due_date'],
+                    ],
                     'created_at' => $ticket['created_at'],
                     'creator_name' => $ticket['creator_name'],
+                    'requester_name' => $ticket['requester_name'],
+                    'requester_email' => $ticket['requester_email'],
                     'is_epic' => (int)$ticket['is_epic'],
                     'issue_type' => (string)($ticket['issue_type'] ?? 'task'),
                     'type_label' => issue_type_label($ticket),
@@ -571,6 +586,7 @@ function api_handle(string $action, array $input, array $user): void
             }
             $isEpic = !empty($input['is_epic']) ? 1 : 0;
             $issueType = $isEpic ? 'task' : api_issue_type($input);
+            $repeat = $isEpic ? '' : repeat_rule($input['repeat'] ?? '');
             $epicId = null;
             $epic = null;
             if (!$isEpic && isset($input['epic_id']) && $input['epic_id'] !== '' && $input['epic_id'] !== null) {
@@ -581,24 +597,15 @@ function api_handle(string $action, array $input, array $user): void
                 }
             }
 
-            $st = db()->prepare('SELECT COALESCE(MAX(position), 0) + 10 FROM tickets WHERE bucket_id = ?');
-            $st->execute([$bucketId]);
-            $position = (int)$st->fetchColumn();
-            $now = date('Y-m-d H:i:s');
-
             $pdo = db();
             $pdo->beginTransaction();
             try {
-                $st = $pdo->prepare('UPDATE projects SET ticket_counter = ticket_counter + 1 WHERE id = ?');
-                $st->execute([(int)$bucket['project_id']]);
-                $st = $pdo->prepare('SELECT ticket_counter FROM projects WHERE id = ?');
-                $st->execute([(int)$bucket['project_id']]);
-                $ticketNumber = (int)$st->fetchColumn();
-
-                $st = $pdo->prepare('INSERT INTO tickets (project_id, ticket_number, bucket_id, title, description, summary, priority, assignee_id, due_date, start_date, created_by, position, is_epic, epic_id, issue_type, created_at, updated_at, sprint_id)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-                $st->execute([(int)$bucket['project_id'], $ticketNumber, $bucketId, $title, $description, $summary, $priority, $assigneeId, $dueDate, $startDate, (int)$user['id'], $position, $isEpic, $epicId, $issueType, $now, $now, sprint_for_new_ticket((int)$bucket['project_id'])]);
-                $ticketId = (int)$pdo->lastInsertId();
+                $ticketId = ticket_insert((int)$bucket['project_id'], $bucketId, [
+                    'title' => $title, 'description' => $description, 'summary' => $summary, 'priority' => $priority,
+                    'assignee_id' => $assigneeId, 'due_date' => $dueDate, 'start_date' => $startDate, 'created_by' => (int)$user['id'],
+                    'is_epic' => $isEpic, 'epic_id' => $epicId, 'issue_type' => $issueType,
+                    'repeat_rule' => $repeat, 'repeat_bucket_id' => $repeat !== '' ? $bucketId : null,
+                ]);
                 $pdo->commit();
             } catch (Throwable $e) {
                 $pdo->rollBack();
@@ -739,6 +746,32 @@ function api_handle(string $action, array $input, array $user): void
                 }
                 $sets[] = 'due_date = ?';
                 $params[] = $newDue;
+            }
+            if (array_key_exists('repeat', $input)) {
+                $newRepeat = repeat_rule($input['repeat']);
+                $oldRepeat = (string)$ticket['repeat_rule'];
+                if ($newRepeat !== repeat_value($oldRepeat)) {
+                    if ($newRepeat !== '' && (int)$ticket['is_epic'] === 1) {
+                        throw new InvalidArgumentException('Ein Epic kann sich nicht wiederholen.');
+                    }
+                    $follower = $newRepeat !== '' ? repeat_follower($id) : null;
+                    if ($follower !== null) {
+                        throw new InvalidArgumentException('Die nächste Aufgabe gibt es schon: ' . $follower['key'] . '. Dort lässt sich die Wiederholung ändern.');
+                    }
+                    $changes[] = 'Wiederholung';
+                    $events[] = ['repeat', repeat_label($oldRepeat), repeat_label($newRepeat)];
+                    $sets[] = 'repeat_rule = ?';
+                    $params[] = $newRepeat;
+                    if ($oldRepeat === '') {
+                        // Die nächste beginnt dort, wo diese beim Einschalten steht
+                        $sets[] = 'repeat_bucket_id = ?';
+                        $params[] = (int)$ticket['bucket_id'];
+                    }
+                }
+            }
+            if (array_key_exists('repeat_bucket_id', $input)) {
+                $sets[] = 'repeat_bucket_id = ?';
+                $params[] = (int)api_bucket(api_int($input, 'repeat_bucket_id'))['id'];
             }
             if (array_key_exists('bucket_id', $input)) {
                 $bucketId = api_int($input, 'bucket_id');
@@ -1674,20 +1707,9 @@ function api_handle(string $action, array $input, array $user): void
             $pdo = db();
             $pdo->beginTransaction();
             try {
-                $st = $pdo->prepare('UPDATE projects SET ticket_counter = ticket_counter + 1 WHERE id = ?');
-                $st->execute([$projectId]);
-                $st = $pdo->prepare('SELECT ticket_counter FROM projects WHERE id = ?');
-                $st->execute([$projectId]);
-                $ticketNumber = (int)$st->fetchColumn();
-
-                $st = $pdo->prepare('SELECT COALESCE(MAX(position), 0) + 10 FROM tickets WHERE bucket_id = ?');
-                $st->execute([$bucketId]);
-                $position = (int)$st->fetchColumn();
-
-                $st = $pdo->prepare("INSERT INTO tickets (project_id, ticket_number, bucket_id, title, description, summary, priority, assignee_id, due_date, start_date, created_by, position, is_epic, epic_id, issue_type, created_at, updated_at, sprint_id)
-                    VALUES (?, ?, ?, ?, '', ?, 'normal', ?, NULL, NULL, ?, ?, 0, ?, 'task', ?, ?, ?)");
-                $st->execute([$projectId, $ticketNumber, $bucketId, $title, $summary, $assigneeId, (int)$user['id'], $position, $epicId, $now, $now, sprint_for_new_ticket($projectId)]);
-                $newId = (int)$pdo->lastInsertId();
+                $newId = ticket_insert($projectId, $bucketId, [
+                    'title' => $title, 'summary' => $summary, 'assignee_id' => $assigneeId, 'created_by' => (int)$user['id'], 'epic_id' => $epicId,
+                ]);
 
                 $st = $pdo->prepare('INSERT INTO ticket_dependencies (ticket_id, depends_on_id, created_at) VALUES (?, ?, ?)');
                 $st->execute([$parentId, $newId, $now]);

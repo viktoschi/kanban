@@ -86,6 +86,7 @@ $cardKeyTitle = $cardKey . ($cardLinks ? ' – Verknüpfungen: ' . implode(', ',
     <?php if ($cardDue): ?>
       <span class="due <?= h($cardDueClass) ?>" title="Fällig am <?= h($cardDue['title']) ?>"><?= h($cardDue['label']) ?></span>
     <?php endif; ?>
+    <?= repeat_mark($t) ?>
     <?php if ($cardClTotal > 0): ?>
       <button type="button" class="card-ring" tabindex="-1" data-check-toggle aria-expanded="false" title="Checkliste: <?= $cardClDone ?> von <?= $cardClTotal ?> erledigt – Klick klappt sie auf"><?= progress_ring($cardClDone, $cardClTotal) ?><span><?= $cardClDone ?>/<?= $cardClTotal ?></span></button>
     <?php endif; ?>

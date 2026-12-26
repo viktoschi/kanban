@@ -20,7 +20,7 @@ function search_priority_case(): string
 function search_sort_keys(): array
 {
     return array_merge(
-        ['board', 'due', 'priority', 'score', 'created', 'updated', 'title', 'assignee', 'status', 'epic', 'id', 'type', 'checklist', 'comments', 'files', 'relations'],
+        ['board', 'due', 'priority', 'score', 'created', 'updated', 'title', 'assignee', 'status', 'epic', 'id', 'type', 'checklist', 'comments', 'files', 'relations', 'repeat', 'requester'],
         array_keys(search_auto_ticket_columns())
     );
 }
@@ -42,6 +42,10 @@ function search_order(string $sort, string $dir = ''): array
     switch ($sort) {
         case 'due':
             return ['(t.due_date IS NULL OR t.due_date = \'\') ASC', 't.due_date ' . $sqlDir, 't.id ASC'];
+        case 'repeat':
+            return ["t.repeat_rule = '' ASC", 't.repeat_rule ' . $sqlDir, 't.id ASC'];
+        case 'requester':
+            return ["t.requester_name = '' ASC", 't.requester_name COLLATE DE ' . $sqlDir, 't.id ASC'];
         case 'priority':
             return [search_priority_case() . ' ' . $sqlDir, 't.id ASC'];
         case 'score':
@@ -617,6 +621,10 @@ final class JqlParser
                 return 'ep.title COLLATE DE ' . $dir;
             case 'type':
                 return 't.is_epic ' . $dir . ', t.issue_type ' . $dir;
+            case 'repeat':
+                return "t.repeat_rule = '' ASC, t.repeat_rule " . $dir;
+            case 'requester':
+                return "t.requester_name = '' ASC, t.requester_name COLLATE DE " . $dir;
         }
         if (isset(search_auto_ticket_columns()[$field])) {
             return 't."' . str_replace('"', '""', $field) . '" ' . $dir;
@@ -627,10 +635,12 @@ final class JqlParser
     private function fieldSpec(string $field): array
     {
         $map = [
-            'text' => ['kind' => 'text'],
-            'title' => ['kind' => 'text', 'column' => 't.title'],
-            'summary' => ['kind' => 'text', 'column' => 't.summary'],
-            'description' => ['kind' => 'text', 'column' => 't.description'],
+            'text' => ['kind' => 'text', 'columns' => ['t.title', 't.description', 't.summary'], 'fulltext' => true],
+            'title' => ['kind' => 'text', 'columns' => ['t.title']],
+            'summary' => ['kind' => 'text', 'columns' => ['t.summary']],
+            'description' => ['kind' => 'text', 'columns' => ['t.description']],
+            'requester' => ['kind' => 'text', 'columns' => ['t.requester_name', 't.requester_email']],
+            'repeat' => ['kind' => 'text', 'columns' => ['t.repeat_rule']],
             'status' => ['kind' => 'bucket'],
             'bucket' => ['kind' => 'bucket'],
             'assignee' => ['kind' => 'user'],
@@ -685,7 +695,7 @@ final class JqlParser
 
     private function textCondition(array $spec, string $op, string $value): string
     {
-        $columns = isset($spec['column']) ? [$spec['column']] : ['t.title', 't.description', 't.summary'];
+        $columns = $spec['columns'];
         if ($op === '~') {
             $like = jql_like($value);
             $parts = [];
@@ -694,7 +704,7 @@ final class JqlParser
                 $this->params[] = $like;
             }
             // Feld „text“: zusätzlich Volltext über Beschreibungen, Kommentare und Checklisten
-            if (!isset($spec['column'])) {
+            if (!empty($spec['fulltext'])) {
                 $ftsQuery = fts_query($value);
                 if ($ftsQuery !== null) {
                     $parts[] = 't.id IN (SELECT rowid FROM tickets_fts WHERE tickets_fts MATCH ?)';
@@ -959,9 +969,8 @@ final class JqlParser
     {
         switch ($spec['kind']) {
             case 'text':
-                $columns = isset($spec['column']) ? [$spec['column']] : ['t.title', 't.description', 't.summary'];
                 $parts = [];
-                foreach ($columns as $column) {
+                foreach ($spec['columns'] as $column) {
                     $parts[] = '(' . $column . " IS NULL OR " . $column . " = '')";
                 }
                 return '(' . implode(' AND ', $parts) . ')';
@@ -990,7 +999,7 @@ final class JqlParser
         if ($value['type'] === 'func') {
             switch ($value['value']) {
                 case 'currentuser':
-                    return (string)$this->context['current_user_id'];
+                    return (string)($this->context['current_user_id'] ?: throw new InvalidArgumentException('currentUser() geht nur, wenn eine angemeldete Person etwas auslöst.'));
                 case 'today':
                     return date('Y-m-d');
                 case 'yesterday':

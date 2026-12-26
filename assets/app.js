@@ -7,6 +7,7 @@
   const boot = JSON.parse(bootEl.textContent);
   const me = boot.me;
   const csrf = boot.csrf;
+  const onMac = /Mac|iP/.test(navigator.platform);
   const palette = ['#6264a7', '#0f6cbd', '#107c10', '#d13438', '#ca5010', '#8764b8', '#038387', '#e3008c', '#605e5c', '#c19c00'];
 
   const ICON = {
@@ -97,6 +98,8 @@
     ['epic', 'epic', 'Epic'],
     ['type', 'type', 'Typ: task, story, epic'],
     ['due', 'date', 'Fälligkeit'],
+    ['repeat', 'text', 'Wiederholung, z. B. IS NOT EMPTY'],
+    ['requester', 'text', 'Anfrage von (Name oder E-Mail)'],
     ['created', 'date', 'Erstellt am'],
     ['updated', 'date', 'Geändert am'],
     ['id', 'int', 'Aufgaben-Nummer']
@@ -109,7 +112,7 @@
     label: 'label', labels: 'label',
     epic: 'epic', type: 'type', issuetype: 'type',
     due: 'date', duedate: 'date', created: 'date', updated: 'date',
-    id: 'int', key: 'int'
+    repeat: 'text', requester: 'text', id: 'int', key: 'int'
   };
 
   const JQL_OPERATORS = {
@@ -745,12 +748,19 @@
     return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
   }
 
-  /* Datum in n Tagen ab heute als 2026-12-24 */
-  function dayFromNow(days) {
-    const date = new Date();
-    date.setHours(12, 0, 0, 0);
+  function addDays(iso, days) {
+    const date = new Date(iso + 'T12:00:00');
     date.setDate(date.getDate() + days);
     return isoDay(date);
+  }
+
+  function daysBetween(from, to) {
+    return Math.round((new Date(to + 'T12:00:00') - new Date(from + 'T12:00:00')) / 86400000);
+  }
+
+  /* Datum in n Tagen ab heute als 2026-12-24 */
+  function dayFromNow(days) {
+    return addDays(isoDay(new Date()), days);
   }
 
   /* „Fr, 25.12.“, in anderen Jahren mit Jahreszahl */
@@ -759,6 +769,10 @@
     const parts = iso.split('-');
     return ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][date.getDay()] + ', ' + parts[2] + '.' + parts[1] + '.' +
       (date.getFullYear() === new Date().getFullYear() ? '' : parts[0]);
+  }
+
+  function rangeLabel(from, to) {
+    return dayLabel(from) + (to === from ? '' : ' – ' + dayLabel(to));
   }
 
   function daysToMonday() {
@@ -936,21 +950,35 @@
     });
   }
 
+  /* false, wenn die Spalte damit zu voll wird und die Person es lieber lässt */
+  async function wipAllows(name, tasks, limit) {
+    return !(limit > 0 && tasks > limit) || askConfirm(
+      'WIP-Limit überschreiten?',
+      'In „' + name + '“ sind dann ' + tasks + ' von ' + limit + ' Aufgaben. Trotzdem verschieben?',
+      'Trotzdem verschieben'
+    );
+  }
+
   /* ---------------- Auswahlmenü an einem Knopf ----------------
-     Einträge tragen data-pick; ein Feld data-pop-filter engt sie beim Tippen ein. */
+     Einträge tragen data-pick; ein Feld data-pop-filter engt sie beim Tippen ein. Einträge mit aria-checked lassen sich
+     einzeln anhaken, die Auswahl gilt, sobald das Menü zugeht.
+     Nach dem Schließen geht es am Knopf weiter oder in dem Feld, das als back angegeben ist. */
 
   let popMenu = null;
 
   function closePop(refocus) {
     if (!popMenu) return;
-    const anchor = popMenu.anchor;
-    popMenu.el.remove();
+    const menu = popMenu;
+    const back = menu.back || menu.anchor;
     popMenu = null;
-    anchor.setAttribute('aria-expanded', 'false');
-    if (refocus && anchor.isConnected) anchor.focus({ preventScroll: true });
+    menu.el.remove();
+    menu.anchor.setAttribute('aria-expanded', 'false');
+    if (refocus && back.isConnected) back.focus({ preventScroll: true });
+    if (menu.changed) menu.pick($$('[aria-checked="true"]', menu.el).map(function (item) { return Number(item.dataset.pick); }));
+    if (pagePending) refreshPageSoon();
   }
 
-  function openPop(anchor, html, onPick) {
+  function openPop(anchor, html, onPick, back) {
     const same = popMenu && popMenu.anchor === anchor;
     closePop(false);
     if (same) return;
@@ -958,7 +986,7 @@
     el.className = 'pop-menu';
     el.innerHTML = html;
     (anchor.closest('dialog') || document.body).appendChild(el);
-    popMenu = { el: el, anchor: anchor, pick: onPick };
+    popMenu = { el: el, anchor: anchor, pick: onPick, back: back };
     anchor.setAttribute('aria-expanded', 'true');
     const box = anchor.getBoundingClientRect();
     const below = box.bottom + 6;
@@ -981,7 +1009,12 @@
 
   document.addEventListener('click', function (event) {
     const item = popMenu && event.target.closest('.pop-menu [data-pick]');
-    if (item) pickPop(item.dataset.pick);
+    if (item && item.hasAttribute('aria-checked')) {
+      item.setAttribute('aria-checked', String(item.getAttribute('aria-checked') !== 'true'));
+      popMenu.changed = true;
+    } else if (item) {
+      pickPop(item.dataset.pick);
+    }
   });
   document.addEventListener('change', function (event) {
     // Beim Tippen eines Jahres entstehen Zwischenstände wie 0002
@@ -998,8 +1031,8 @@
       event.preventDefault();
       closePop(true);
     } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      if (event.target.matches('[data-pick-date]')) return;
       const items = popItems();
+      if (!items.length || event.target.matches('[data-pick-date]')) return;
       const at = items.indexOf(document.activeElement);
       const next = items[event.key === 'ArrowDown' ? (at + 1) % items.length : (at <= 0 ? items.length : at) - 1];
       event.preventDefault();
@@ -1103,10 +1136,10 @@
           (comment.edited_at ? '<span class="comment-edited" title="Bearbeitet am ' + esc(fmtDateTime(comment.edited_at)) + '">bearbeitet</span>' : '') + '</div>' +
         '<div class="comment-text md">' + body + '</div>' +
         reactionsHTML(comment.reactions, comment.id) +
-        '<textarea class="comment-edit-area" hidden maxlength="5000"></textarea>' +
+        formatBarHTML() + '<textarea class="comment-edit-area" hidden maxlength="5000"></textarea>' +
         '<div class="comment-edit-actions" hidden><button type="button" class="btn small ghost" data-comment-cancel>Abbrechen</button><button type="button" class="btn small primary" data-comment-save>Speichern</button></div>' +
         '<form class="comment-reply-form" data-reply-form hidden>' +
-          '<textarea name="text" rows="2" maxlength="5000" placeholder="Antworten … (@name erwähnt)" required></textarea>' +
+          formatBarHTML() + '<textarea name="text" rows="2" maxlength="5000" placeholder="Antworten … (@name erwähnt)" required></textarea>' +
           '<div class="comment-reply-actions"><button type="button" class="btn small ghost" data-reply-cancel>Abbrechen</button><button type="submit" class="btn small primary">Antworten</button></div>' +
         '</form>' +
       '</div>' +
@@ -1209,8 +1242,8 @@
 
   /* Karte oder Zeile der offenen Aufgabe hervorheben, am Board ↑ und ↓ passend schalten */
   function markOpenCard(id) {
-    $$('[data-task], [data-note-ticket]').forEach(function (row) {
-      row.classList.toggle('is-open', Number(row.dataset.task || row.dataset.noteTicket) === id);
+    $$('[data-task], [data-note-ticket], tr[data-id]').forEach(function (row) {
+      row.classList.toggle('is-open', Number(row.dataset.task || row.dataset.noteTicket || row.dataset.id) === id);
     });
     if (!boardEl) return;
     const cards = visibleCards(boardEl);
@@ -1485,6 +1518,18 @@
     const prop = function (label, control, extraClass) {
       return '<div class="tk-prop' + (extraClass ? ' ' + extraClass : '') + '"><span class="tk-prop-label">' + label + '</span><div class="tk-prop-value">' + control + '</div></div>';
     };
+    const repeatProps = function () {
+      const next = t.repeat_next; // schon weitergelaufen: Die Regel steht jetzt an der nächsten
+      if (next) {
+        return prop('Wiederholen', '<a class="tk-next" href="' + esc(ticketShortPathForKey(next.key)) + '" data-open="' + next.id + '" data-project="' + next.project_id + '"' +
+          (next.due_date ? ' title="Fällig ' + dayLabel(next.due_date) + '"' : '') + '>Nächste: ' + esc(next.key) + '</a>');
+      }
+      const open = buckets.filter(function (bucket) { return !bucket.is_done; });
+      return prop('Wiederholen', '<select id="tRepeat" class="tk-select" data-repeat="' + esc(t.repeat) + '">' + repeatOptionsHTML(t.repeat) + '</select>') +
+        (t.repeat && open.length > 1 ? prop('Nächste in', '<select id="tRepeatBucket" class="tk-select" title="Ist diese Aufgabe erledigt, entsteht hier die nächste">' + open.map(function (bucket) {
+          return '<option value="' + bucket.id + '"' + (bucket.id === t.repeat_bucket_id ? ' selected' : '') + '>' + esc(bucket.name) + '</option>';
+        }).join('') + '</select>') : '');
+    };
 
     body.innerHTML =
       '<header class="dlg-head tk-head">' +
@@ -1530,7 +1575,7 @@
               (hasSummary ? summaryHtml : 'Beschreibung hinzufügen …') +
             '</div>' +
             '<div class="desc-editor" id="summaryEditor" hidden>' +
-              '<textarea id="tSummary" rows="7" placeholder="Ausführliche Beschreibung … Markdown: **fett**, Listen, Tabellen, Links · @name erwähnt">' + esc(t.summary) + '</textarea>' +
+              formatBarHTML() + '<textarea id="tSummary" rows="7" placeholder="Ausführliche Beschreibung …">' + esc(t.summary) + '</textarea>' +
               '<div class="desc-actions"><span class="hint">Markdown · @name erwähnt</span>' +
                 '<button type="button" class="btn small ghost" id="cancelSummary">Abbrechen</button>' +
                 '<button type="button" class="btn small primary" id="saveSummary">Speichern</button></div>' +
@@ -1595,6 +1640,9 @@
         '</div>' +
         '<aside class="ticket-side">' +
           '<div class="tk-props">' +
+            (t.requester_name ? prop('Anfrage von', esc(t.requester_name) + (t.requester_email
+              ? ' · <a href="mailto:' + encodeURIComponent(t.requester_email).replace(/%40/g, '@') + '?subject=' + encodeURIComponent('[' + t.key + '] ' + t.title) + '">' + esc(t.requester_email) + '</a>'
+              : ''), 'tk-prop-requester') : '') +
             prop('Status', '<select id="tBucket" class="tk-select tk-status" style="--c:' + esc(currentBucket.color || '#8a8886') + '">' + bucketOptions + '</select>') +
             prop('Bearbeiter', '<select id="tAssignee" class="tk-select">' + userOptions + '</select>') +
             prop('Priorität', '<select id="tPriority" class="tk-select">' + prioOptions + '</select>') +
@@ -1602,6 +1650,7 @@
             (!isEpic ? prop('Epic', '<select id="tEpic" class="tk-select">' + epicOptions + '</select>') : '') +
             prop('Start', '<input type="date" id="tStart" class="tk-select" value="' + (t.start_date || '') + '">') +
             prop('Fällig', '<input type="date" id="tDue" class="tk-select" value="' + (t.due_date || '') + '">') +
+            (!isEpic ? repeatProps() : '') +
             prop('Labels',
               '<div class="tk-labels" id="ticketLabelsWrap">' +
                 '<div class="label-picker" id="ticketLabels">' + ticketLabelPickerHTML(allLabels, ticketLabelList) + '</div>' +
@@ -1612,12 +1661,12 @@
             '<div class="tk-score"><span class="score-badge ' + scoreClassText(rating.score) + '">' + ratingScore + '</span>' +
               '<span>Score' + (rating.count ? ' · ' + rating.count + ' Bewertung' + (rating.count === 1 ? '' : 'en') : '') + '</span></div>' +
             (rating.count ? '<div class="rating-avgs">' + esc(ratingAverages) + '</div>' : '') +
-            '<div class="ticket-meta">Erstellt von ' + esc(t.creator_name || '—') + ' am ' + esc(fmtDateTime(t.created_at)) + '</div>' +
+            '<div class="ticket-meta">Erstellt von ' + esc(t.creator_name || (t.requester_name ? t.requester_name + ' (Formular)' : '—')) + ' am ' + esc(fmtDateTime(t.created_at)) + '</div>' +
           '</div>' +
         '</aside>' +
       '</div>' +
       '<form id="commentForm" class="comment-add tk-foot">' +
-        '<textarea name="text" class="auto-height" rows="1" maxlength="5000" placeholder="Kommentar schreiben …" aria-label="Kommentar schreiben" title="@name erwähnt jemanden, Strg+Enter sendet" required>' + esc(commentDraft(t.id)) + '</textarea>' +
+        formatBarHTML() + '<textarea name="text" class="auto-height" rows="1" maxlength="5000" placeholder="Kommentar schreiben …" aria-label="Kommentar schreiben" title="@name erwähnt jemanden, Strg+Enter sendet" required>' + esc(commentDraft(t.id)) + '</textarea>' +
         '<button type="submit" class="btn primary">Senden</button>' +
       '</form>';
 
@@ -1820,22 +1869,16 @@
     $('#tBucket').addEventListener('change', async function (event) {
       const targetId = Number(event.target.value);
       const targetBucket = buckets.find(function (b) { return b.id === targetId; });
-      if (!isEpic && targetBucket && Number(targetBucket.wip_limit) > 0 && targetId !== Number(t.bucket_id)) {
-        const afterCount = Number(targetBucket.task_count || 0) + 1;
-        if (afterCount > Number(targetBucket.wip_limit)) {
-          const proceed = await askConfirm(
-            'WIP-Limit überschreiten?',
-            'In „' + targetBucket.name + '“ sind dann ' + afterCount + ' von ' + targetBucket.wip_limit + ' Aufgaben. Trotzdem verschieben?',
-            'Trotzdem verschieben'
-          );
-          if (!proceed) {
-            event.target.value = String(t.bucket_id);
-            return;
-          }
-        }
+      if (!isEpic && targetBucket && targetId !== Number(t.bucket_id) &&
+        !(await wipAllows(targetBucket.name, Number(targetBucket.task_count || 0) + 1, Number(targetBucket.wip_limit)))) {
+        event.target.value = String(t.bucket_id);
+        return;
       }
       t.bucket_id = targetId;
-      save({ bucket_id: targetId });
+      const result = await save({ bucket_id: targetId });
+      if (!t.repeat && !t.repeat_next) return;
+      if (repeatText(result)) toast(t.key + ' ist jetzt in „' + targetBucket.name + '“' + repeatText(result));
+      await reloadTicket(t.id);
     });
     enhanceUserSelect($('#tAssignee'));
     $('#tAssignee').addEventListener('change', function (event) {
@@ -1844,6 +1887,19 @@
     $('#tStart').addEventListener('change', function (event) { save({ start_date: event.target.value || null }); });
     $('#tDue').addEventListener('change', function (event) { save({ due_date: event.target.value || null }); });
     $('#tPriority').addEventListener('change', function (event) { save({ priority: event.target.value }); });
+    const repeatSelect = $('#tRepeat');
+    if (repeatSelect) {
+      repeatSelect.addEventListener('change', async function () {
+        const rule = repeatSelect.value;
+        const result = await save({ repeat: rule });
+        if (result) {
+          toast(rule ? 'Wiederholung „' + repeatLabel(rule) + '“' + (repeatText(result) || '. Die nächste entsteht, sobald diese erledigt ist') : 'Wiederholt sich nicht mehr');
+        }
+        await reloadTicket(t.id);
+      });
+    }
+    const repeatBucket = $('#tRepeatBucket');
+    if (repeatBucket) repeatBucket.addEventListener('change', function () { save({ repeat_bucket_id: Number(repeatBucket.value) }); });
     const typeSelect = $('#tType');
     if (typeSelect) {
       typeSelect.addEventListener('change', async function () {
@@ -2248,6 +2304,7 @@
       if (!value) return;
       try {
         const result = await change('comment.add', { ticket_id: t.id, text: value });
+        comments.push(result.comment);
         const empty = commentsEl.querySelector('p.muted');
         if (empty) empty.remove();
         commentsEl.insertAdjacentHTML('beforeend', commentHTML(result.comment));
@@ -2276,6 +2333,7 @@
       const rootNode = commentsEl.querySelector('.comment:not(.reply)[data-id="' + rootId + '"]');
       try {
         const result = await change('comment.add', { ticket_id: t.id, text: value, parent_id: Number(parentNode.dataset.id) });
+        comments.push(result.comment);
         if (rootNode) {
           let box = rootNode.nextElementSibling;
           if (!box || !box.classList.contains('comment-replies')) {
@@ -2628,6 +2686,7 @@
     form.dataset.quick = preset.quick ? '1' : '';
     if (preset.priority) fields.priority.value = preset.priority;
     fields.due_date.value = preset.due_date || '';
+    fields.repeat.dataset.repeat = '';
     fields.issue_type.value = preset.is_epic ? 'epic' : 'task';
     $('#createMore').open = !!(preset.epic_id || (preset.priority && preset.priority !== 'normal') || (preset.label_ids || []).length);
 
@@ -2674,6 +2733,7 @@
         assignee_id: fields.assignee_id.value ? Number(fields.assignee_id.value) : null,
         start_date: fields.start_date.value || null,
         due_date: fields.due_date.value || null,
+        repeat: fields.repeat.value,
         is_epic: isEpic ? 1 : 0,
         issue_type: isEpic ? 'task' : fields.issue_type.value,
         epic_id: isEpic || !fields.epic_id.value ? null : Number(fields.epic_id.value)
@@ -2955,6 +3015,14 @@
     return doc;
   }
 
+  /* Personen, Spalten, Labels und Epics aus einer frisch geholten Seite übernehmen */
+  function takeBoot(doc) {
+    const next = JSON.parse(doc.getElementById('boot').textContent);
+    const page = ticketFrom || boot;
+    if (next.project_id !== page.project_id) return;
+    ['users', 'buckets', 'labels', 'epics', 'ticketNumbers'].forEach(function (name) { page[name] = next[name]; });
+  }
+
   function applyBoard(doc) {
     const fresh = doc.getElementById('board');
     const active = document.activeElement || document.body;
@@ -2982,9 +3050,7 @@
     if (moreOpen && $('.people-more', bar)) $('.people-more', bar).open = true;
     $('#boardNotes').innerHTML = doc.getElementById('boardNotes').innerHTML;
 
-    const next = JSON.parse(doc.getElementById('boot').textContent);
-    ['users', 'buckets', 'labels', 'epics', 'ticketNumbers'].forEach(function (name) { boot[name] = next[name]; });
-
+    takeBoot(doc);
     if (quickColumn) placeQuickAdd(quickColumn);
     applyCardFolds();
     buildColumnJump();
@@ -3044,23 +3110,32 @@
     }
   }
 
-  /* ---------------- Mein Tag und Briefkasten ohne Neuladen ----------------
+  /* ---------------- Mein Tag, Briefkasten, Liste und Kalender ohne Neuladen ----------------
      Teile mit data-part werden gegen frische vom Server getauscht. */
 
   const softPage = document.body.dataset.livePage === 'soft';
-  const calendarFilters = []; // Personenfilter der Kalender, nach dem Tausch noch einmal anwenden
+  const afterSwap = [];       // was nach dem Tausch noch einmal gelten muss, z. B. der Personenfilter im Kalender
   let pageRun = 0;
   let pageTimer = 0;
   let pagePending = false;    // Änderung wartet, bis niemand mehr tippt
 
+  /* Eine offene Auswahl oder ein Titel in Arbeit hängt an einer Zeile, die der Tausch ersetzen würde */
+  function partBusy() {
+    return !!$('.list-title') || !!(popMenu && popMenu.anchor.closest('[data-part]'));
+  }
+
   async function refreshPage() {
     window.clearTimeout(pageTimer);
     const run = ++pageRun;
+    const query = $('#jqlInput');
+    const headers = { 'X-Live': '1' };
+    if (query) headers['X-Jql'] = base64Url(query.defaultValue); // die Abfrage dieses Tabs
     pagePending = false;
     try {
-      const res = await fetch(pageUrl, { credentials: 'same-origin', headers: { 'X-Live': '1' } });
+      const res = await fetch(pageUrl, { credentials: 'same-origin', headers: headers });
       const doc = res.ok ? new DOMParser().parseFromString(await res.text(), 'text/html') : null;
-      if (run === pageRun && doc && doc.body.dataset.view === document.body.dataset.view) applyPage(doc);
+      if (run !== pageRun || !doc || doc.body.dataset.view !== document.body.dataset.view) return;
+      if (partBusy()) pagePending = true; else applyPage(doc);
     } catch (e) {
       pagePending = true;
     }
@@ -3079,7 +3154,10 @@
   function applyPage(doc) {
     const active = document.activeElement || document.body;
     const task = active.closest('[data-task]');
-    const focusOn = task ? '[data-task="' + task.dataset.task + '"] ' + (active.matches('.day-check') ? '.day-check' : '.day-open') : '';
+    const row = active.closest('tr[data-id]');
+    const focusOn = task ? '[data-task="' + task.dataset.task + '"] ' + (active.matches('.day-check') ? '.day-check' : '.day-open')
+      : row ? 'tr[data-id="' + row.dataset.id + '"] ' + (active.dataset.cell ? '[data-cell="' + active.dataset.cell + '"]' : active.matches('.search-check') ? '.search-check' : '.search-title')
+      : '';
     const adding = $('#dayAdd');
     const keepAdding = adding && (adding.contains(active) || adding.elements.title.value);
     const folds = $$('[data-fold][open]').map(function (fold) { return fold.dataset.fold; });
@@ -3096,13 +3174,14 @@
       el.textContent = fresh.textContent;
     });
 
+    takeBoot(doc);
     folds.forEach(function (name) {
       const fold = $('[data-fold="' + name + '"]');
       if (fold) fold.open = true;
     });
     if (keepAdding && $('#dayAdd')) $('#dayAdd').replaceWith(adding); // Angefangenes bleibt stehen
     else pickDayProject();
-    calendarFilters.forEach(function (run) { run(); });
+    afterSwap.forEach(function (run) { run(); });
     markOpenCard(currentTicketId);
     window.scrollTo(0, scrollY);
     if (adding && adding.contains(active)) active.focus({ preventScroll: true });
@@ -3149,11 +3228,8 @@
     const done = row.classList.toggle('is-done');
     button.disabled = true;
     try {
-      const moved = await api('ticket.move', { id: id, bucket_id: Number(button.dataset.dayCheck) }, projectId);
-      offerUndo('„' + $('.day-title > span:last-child', row).textContent + '“ ' + (done ? 'erledigt' : 'wieder offen'), function () {
-        return api('ticket.move', { id: id, bucket_id: moved.before.bucket_id, before_id: moved.before.before_id }, projectId);
-      });
-      if (id === currentTicketId) reloadTicket(id).catch(function () { /* steht dann beim nächsten Öffnen richtig */ });
+      const title = $('.day-title > span:last-child', row).textContent;
+      await moveTask(id, Number(button.dataset.dayCheck), '„' + title + '“ ' + (done ? 'erledigt' : 'wieder offen'), projectId);
     } catch (err) {
       toast(err.message, 'error');
     }
@@ -3259,6 +3335,69 @@
     undoLast();
   });
 
+  /* ---------------- Wiederholen ----------------
+     Die Auswahl steht einmal im Fenster „Neue Aufgabe“ (repeat_choices in PHP), Aufgabe und Liste holen sie sich dort. */
+
+  const REPEAT_UNITS = { d: 'Tage', w: 'Wochen', m: 'Monate', y: 'Jahre' };
+
+  function repeatChoices(current) {
+    const choices = $$('#createTicketForm [name="repeat"] option').map(function (option) { return [option.value, option.textContent]; });
+    if (current && !choices.some(function (choice) { return choice[0] === current; })) {
+      choices.splice(-1, 0, [current, 'Alle ' + parseInt(current, 10) + ' ' + REPEAT_UNITS[current.slice(-1)]]);
+    }
+    return choices;
+  }
+
+  function repeatLabel(rule) {
+    return repeatChoices(rule).find(function (choice) { return choice[0] === rule; })[1];
+  }
+
+  /* Für die Meldung, wenn beim Erledigen die nächste Aufgabe entstanden ist */
+  function repeatText(result) {
+    const next = (result && result.repeated) || [];
+    if (next.length > 1) return '. ' + next.length + ' davon wiederholen sich, die nächsten sind angelegt';
+    return next.length ? '. Nächste: ' + next[0].key + (next[0].due ? ', fällig ' + dayLabel(next[0].due) : '') : '';
+  }
+
+  /* „Eigener Abstand …“: alle 6 Wochen */
+  function askInterval(anchor, onPick) {
+    openPop(anchor, '<form class="pop-form pop-interval"><span>Alle</span>' +
+      '<span class="field"><input type="number" name="count" min="1" max="99" value="4" required inputmode="numeric" aria-label="Anzahl"></span>' +
+      '<span class="field"><select name="unit" aria-label="Einheit">' + Object.keys(REPEAT_UNITS).map(function (unit) {
+        return '<option value="' + unit + '"' + (unit === 'w' ? ' selected' : '') + '>' + REPEAT_UNITS[unit] + '</option>';
+      }).join('') + '</select></span><button type="submit" class="btn primary">Übernehmen</button></form>');
+    if (!popMenu) return;
+    const form = $('form', popMenu.el);
+    form.elements.count.select();
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+      closePop(true);
+      onPick(Number(form.elements.count.value) + form.elements.unit.value);
+    });
+  }
+
+  // Erst nachfragen: Wer auf das Feld hört, erfährt nur die fertige Regel
+  document.addEventListener('change', function (event) {
+    const select = event.target;
+    if (!select.matches('select[data-repeat]')) return;
+    if (select.value !== 'own') {
+      select.dataset.repeat = select.value;
+      return;
+    }
+    event.stopImmediatePropagation();
+    select.value = select.dataset.repeat;
+    askInterval(select, function (rule) {
+      select.innerHTML = repeatOptionsHTML(rule);
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  }, true);
+
+  function repeatOptionsHTML(current) {
+    return repeatChoices(current).map(function (choice) {
+      return '<option value="' + choice[0] + '"' + (choice[0] === current ? ' selected' : '') + '>' + esc(choice[1]) + '</option>';
+    }).join('');
+  }
+
   /* ---------------- Karten verschieben ---------------- */
 
   function clearDropStyles() {
@@ -3350,16 +3489,9 @@
     const fromLane = card.closest('.cards').dataset.lane || '';
     const toLane = list.dataset.lane || '';
 
-    if (newColumn && !isEpic && wipLimit > 0 && countColumnTasks(column) + 1 > wipLimit) {
-      const proceed = await askConfirm(
-        'WIP-Limit überschreiten?',
-        'In „' + columnName + '“ sind dann ' + (countColumnTasks(column) + 1) + ' von ' + wipLimit + ' Aufgaben. Trotzdem verschieben?',
-        'Trotzdem verschieben'
-      );
-      if (!proceed) {
-        clearDropStyles();
-        return false;
-      }
+    if (newColumn && !isEpic && !(await wipAllows(columnName, countColumnTasks(column) + 1, wipLimit))) {
+      clearDropStyles();
+      return false;
     }
 
     const hadFocus = card.contains(document.activeElement);
@@ -3372,8 +3504,10 @@
 
     const done = [];
     const undo = [];
+    let next = '';
     try {
       const moved = await api('ticket.move', { id: id, bucket_id: bucketId, before_id: beforeId });
+      next = repeatText(moved);
       undo.push(function () { return api('ticket.move', { id: id, bucket_id: moved.before.bucket_id, before_id: moved.before.before_id }); });
       if (newColumn) done.push('nach „' + columnName + '“ verschoben');
 
@@ -3395,7 +3529,7 @@
       refreshBoard(true);
       return false;
     }
-    offerUndo(done.length ? card.dataset.key + ' ' + done.join(', ') : '', async function () {
+    offerUndo(done.length ? card.dataset.key + ' ' + done.join(', ') + next : '', async function () {
       for (const step of undo.reverse()) await step();
     });
     refreshBoardSoon();
@@ -3530,10 +3664,14 @@
     });
   }
 
+  function popFilterHTML(list, label) {
+    return list.length > 7 ? '<input type="search" data-pop-filter placeholder="' + label + '" aria-label="' + label + '">' : '';
+  }
+
   function personMenuHTML(current) {
     const people = (boot.users || []).filter(function (user) { return user.is_active; });
     people.sort(function (a, b) { return (me && b.id === me.id ? 1 : 0) - (me && a.id === me.id ? 1 : 0); });
-    return (people.length > 7 ? '<input type="search" data-pop-filter placeholder="Person suchen …" aria-label="Person suchen">' : '') +
+    return popFilterHTML(people, 'Person suchen …') +
       people.map(function (user) {
         return '<button type="button" data-pick="' + user.id + '"' + (user.id === current ? ' aria-current="true"' : '') + '>' +
           avatarHTML(user.display_name, user.color) + '<span>' + esc(user.display_name) + '</span></button>';
@@ -3550,11 +3688,15 @@
       (current ? '<button type="button" data-pick=""><span>Kein Datum</span></button>' : '');
   }
 
-  function cardMenuHTML(card) {
-    return '<h4>Verschieben nach</h4>' + (boot.buckets || []).map(function (bucket) {
-      return '<button type="button" data-pick="move:' + bucket.id + '"' + (bucket.id === Number(card.dataset.bucket) ? ' disabled' : '') + '>' +
+  function bucketMenuHTML(current, prefix) {
+    return (boot.buckets || []).map(function (bucket) {
+      return '<button type="button" data-pick="' + (prefix || '') + bucket.id + '"' + (bucket.id === Number(current) ? ' disabled' : '') + '>' +
         '<i class="pop-dot" style="--c:' + esc(bucket.color) + '"></i><span>' + esc(bucket.name) + '</span></button>';
-    }).join('') +
+    }).join('');
+  }
+
+  function cardMenuHTML(card) {
+    return '<h4>Verschieben nach</h4>' + bucketMenuHTML(card.dataset.bucket, 'move:') +
       '<h4>Priorität</h4><div class="pop-row">' + PRIORITIES.map(function (prio) {
         return '<button type="button" data-pick="prio:' + prio[0] + '" title="' + prio[1] + '" aria-label="' + prio[1] + '"' + (prio[0] === card.dataset.prio ? ' aria-current="true"' : '') + '><b style="--c:' + prio[3] + '">' + prio[2] + '</b></button>';
       }).join('') + '</div><hr>' +
@@ -3569,22 +3711,62 @@
     return lists.find(function (list) { return (list.dataset.lane || '') === lane; }) || lists[0];
   }
 
-  /* Eine Angabe an der Karte ändern, mit „Rückgängig“ */
+  /* Eine Angabe an der Karte oder in der Zeile der Liste ändern, mit „Rückgängig“ */
   async function updateCard(card, field, value, text) {
-    const old = { assignee_id: Number(card.dataset.who) || null, due_date: card.dataset.due || null, priority: card.dataset.prio }[field];
+    const shown = card.dataset;
+    const old = {
+      title: shown.title, assignee_id: Number(shown.who) || null, priority: shown.prio, epic_id: Number(shown.epic) || null,
+      due_date: shown.due || null, start_date: shown.start || null, repeat: shown.repeat
+    }[field];
     if (value === old) return;
-    const send = function (to) {
-      const data = { id: Number(card.dataset.id) };
+    const send = async function (to) {
+      const data = { id: Number(shown.id) };
       data[field] = to;
-      return api('ticket.update', data);
+      const result = await api('ticket.update', data);
+      syncTicket(data.id);
+      return result;
     };
     try {
-      await send(value);
-      offerUndo(card.dataset.key + ': ' + text, function () { return send(old); });
+      const next = repeatText(await send(value));
+      offerUndo(shown.key + ': ' + text + next, function () { return send(old); });
     } catch (err) {
       toast(err.message, 'error');
     }
-    refreshBoard(true);
+    refreshView();
+  }
+
+  /* In eine andere Spalte, mit „Rückgängig“ an den alten Platz */
+  async function moveTask(id, bucketId, text, projectId) {
+    const moved = await api('ticket.move', { id: id, bucket_id: bucketId }, projectId);
+    syncTicket(id);
+    offerUndo(text + repeatText(moved), async function () {
+      await api('ticket.move', { id: id, bucket_id: moved.before.bucket_id, before_id: moved.before.before_id }, projectId);
+      syncTicket(id);
+    });
+  }
+
+  /* Neben dem Fenster geändert: Die offene Aufgabe zieht nach */
+  function syncTicket(id) {
+    if (id === currentTicketId) reloadTicket(id).catch(function () { /* steht dann beim nächsten Öffnen richtig */ });
+  }
+
+  function pickPerson(button, card) {
+    openPop(button, personMenuHTML(Number(card.dataset.who)), function (value) {
+      const person = boot.users.find(function (user) { return user.id === Number(value); });
+      updateCard(card, 'assignee_id', Number(value) || null, person ? 'jetzt bei ' + person.display_name : 'niemandem zugewiesen');
+    });
+  }
+
+  function pickDay(button, card, field) {
+    const due = field === 'due_date';
+    openPop(button, dateMenuHTML(due ? card.dataset.due : card.dataset.start), function (value) {
+      const text = value ? (due ? 'fällig ' : 'beginnt ') + dayLabel(value) : (due ? 'ohne Frist' : 'ohne Startdatum');
+      updateCard(card, field, value || null, text);
+    });
+  }
+
+  function setPriority(card, value) {
+    updateCard(card, 'priority', value, 'Priorität ' + PRIORITIES.find(function (prio) { return prio[0] === value; })[1].toLowerCase());
   }
 
   async function archiveCard(id, key, projectId) {
@@ -3603,21 +3785,16 @@
     if (tool === 'done') {
       moveCardTo(card, listInColumn(doneBucket().id, card), null);
     } else if (tool === 'who') {
-      openPop(button, personMenuHTML(Number(card.dataset.who)), function (value) {
-        const person = boot.users.find(function (user) { return user.id === Number(value); });
-        updateCard(card, 'assignee_id', Number(value) || null, person ? 'jetzt bei ' + person.display_name : 'niemandem zugewiesen');
-      });
+      pickPerson(button, card);
     } else if (tool === 'due') {
-      openPop(button, dateMenuHTML(card.dataset.due), function (value) {
-        updateCard(card, 'due_date', value || null, value ? 'fällig ' + dayLabel(value) : 'ohne Frist');
-      });
+      pickDay(button, card, 'due_date');
     } else if (tool === 'more') {
       openPop(button, cardMenuHTML(card), function (value) {
         const parts = value.split(':');
         if (parts[0] === 'move') {
           moveCardTo(card, listInColumn(parts[1], card), null);
         } else if (parts[0] === 'prio') {
-          updateCard(card, 'priority', parts[1], 'Priorität ' + PRIORITIES.find(function (prio) { return prio[0] === parts[1]; })[1].toLowerCase());
+          setPriority(card, parts[1]);
         } else if (value === 'check') {
           setCardFold(card, true);
           $('.card-check-form input', card).focus();
@@ -4726,6 +4903,274 @@
 
   initMentions();
 
+  /* ---------------- Text formatieren ----------------
+     Knöpfe über Textfeldern, die Markdown verstehen. Sie arbeiten mit der Auswahl oder dem Wort am Cursor;
+     noch einmal gedrückt, nehmen sie das Format wieder weg. */
+
+  const LINE_START = /^\s*(?:#{1,6}|[-*+]|\d+[.)])\s+/;
+
+  function formatBarHTML() {
+    const key = onMac ? '⌘' : 'Strg+';
+    return '<div class="format-bar" role="toolbar" aria-label="Text formatieren">' + [
+      ['bold', 'Fett (' + key + 'B)', '<path stroke-width="2.8" d="M7 5h6a3.5 3.5 0 0 1 0 7H7zM7 12h7a3.5 3.5 0 0 1 0 7H7z"/>'],
+      ['italic', 'Kursiv (' + key + 'I)', '<path d="M10 5h7M7 19h7M14 5l-4 14"/>'],
+      ['heading', 'Überschrift', '<path d="M6 5v14M18 5v14M6 12h12"/>'],
+      ['bullet', 'Liste', '<path d="M10 6h10M10 12h10M10 18h10"/><circle cx="4.5" cy="6" r=".7"/><circle cx="4.5" cy="12" r=".7"/><circle cx="4.5" cy="18" r=".7"/>'],
+      ['number', 'Nummerierte Liste', '<path d="M10 6h10M10 12h10M10 18h10M3.6 5.2 5 4.4V9M3.5 15.2c.5-1 2.6-.9 2.6.4 0 1.2-2.6 2-2.6 3.4h2.7"/>'],
+      ['quote', 'Zitat', '<path d="M5 5v14M10 8h10M10 12h10M10 16h6"/>'],
+      ['code', 'Code', '<path d="m8 7-5 5 5 5M16 7l5 5-5 5"/>'],
+      ['link', 'Link', '<path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1.2 1.2"/><path d="M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1.2-1.2"/>']
+    ].map(function (item, index) {
+      return '<button type="button" data-format="' + item[0] + '" title="' + item[1] + '" aria-label="' + item[1] + '"' + (index ? ' tabindex="-1"' : '') + '>' +
+        '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + item[2] + '</svg></button>';
+    }).join('') + '</div>';
+  }
+
+  function formatBarOf(area) {
+    const bar = area.previousElementSibling;
+    return bar && bar.classList.contains('format-bar') ? bar : null;
+  }
+
+  /* Ersetzt from bis to so, dass Strg+Z im Feld weiter geht, und wählt danach start bis end aus */
+  function replaceText(area, from, to, text, start, end) {
+    if (area.maxLength > 0 && area.value.length - (to - from) + text.length > area.maxLength) {
+      toast('Hier passen höchstens ' + area.maxLength + ' Zeichen hinein.', 'error');
+      return;
+    }
+    area.focus({ preventScroll: true });
+    if (to > from || text) {
+      area.setSelectionRange(from, to);
+      if (!(text ? document.execCommand('insertText', false, text) : document.execCommand('delete'))) {
+        area.setRangeText(text, from, to, 'end');
+        area.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    }
+    area.setSelectionRange(start, end);
+  }
+
+  /* Fett, kursiv, Code: Zeichen vor und hinter den Text setzen oder wieder wegnehmen */
+  function formatAround(area, mark) {
+    const text = area.value;
+    const size = mark.length;
+    let from = area.selectionStart;
+    let to = area.selectionEnd;
+    const count = function (at, step) {
+      let n = 0;
+      while (text.charAt(at + n * step) === mark.charAt(0)) n++;
+      return n;
+    };
+    // Bei *** steckt beides drin, ein einzelner Stern ist nur kursiv
+    const fits = function (n) { return mark === '*' ? n === 1 || n > 2 : n >= size; };
+
+    while (from < to && /\s/.test(text.charAt(from))) from++;
+    while (to > from && /\s/.test(text.charAt(to - 1))) to--;
+    if (text.slice(from, to).indexOf('\n') !== -1) {
+      formatManyLines(area, mark, from, to);
+      return;
+    }
+    let caret = -1;
+    if (from === to) {
+      const before = count(from - 1, -1);
+      const after = count(from, 1);
+      if (fits(before) && fits(after)) {
+        replaceText(area, from - size, from + size, '', from - size, from - size);
+        return;
+      }
+      const lineStart = text.slice(0, from).lastIndexOf('\n') + 1;
+      if (fits(after) && text.slice(lineStart, from).indexOf(mark) !== -1) { // am Ende des fetten Texts: dahinter weiterschreiben
+        area.focus({ preventScroll: true });
+        area.setSelectionRange(from + size, from + size);
+        return;
+      }
+      caret = from;
+      while (/[\p{L}\p{N}]/u.test(text.charAt(from - 1))) from--;
+      while (/[\p{L}\p{N}]/u.test(text.charAt(to))) to++;
+    } else if (to - from > 2 * size && fits(count(from, 1)) && fits(count(to - 1, -1))) { // Zeichen mit ausgewählt
+      from += size;
+      to -= size;
+    }
+    const inner = text.slice(from, to);
+    const wrapped = inner !== '' && fits(count(from - 1, -1)) && fits(count(to, 1));
+    const shift = wrapped ? -size : size;
+    const start = caret < 0 ? from + shift : caret + shift;
+    const end = caret < 0 ? to + shift : caret + shift;
+    if (wrapped) replaceText(area, from - size, to + size, inner, start, end);
+    else replaceText(area, from, to, mark + inner + mark, start, end);
+  }
+
+  /* Dasselbe über mehrere Zeilen: Code wird ein Block, sonst bekommt jede Zeile ihre Zeichen */
+  function formatManyLines(area, mark, from, to) {
+    const block = mark === '`' ? selectedLines(area) : { from: from, to: to, text: area.value.slice(from, to) };
+    const lines = block.text.split('\n');
+    let result;
+    if (mark === '`') {
+      const fenced = lines.length > 2 && /^```/.test(lines[0]) && /^```\s*$/.test(lines[lines.length - 1]);
+      result = fenced ? lines.slice(1, -1) : ['```'].concat(lines, '```');
+    } else {
+      const parts = lines.map(function (line) { return line.match(/^(\s*(?:(?:#{1,6}|[-*+]|\d+[.)]|>)\s+)?)(.*?)(\s*)$/); });
+      const isWrapped = function (body) {
+        return body.length > 2 * mark.length && body.slice(0, mark.length) === mark && body.slice(-mark.length) === mark &&
+          (mark !== '*' || (body.charAt(1) !== '*' || body.charAt(2) === '*'));
+      };
+      const filled = parts.filter(function (part) { return part[2] !== ''; });
+      const remove = filled.every(function (part) { return isWrapped(part[2]); });
+      result = parts.map(function (part) {
+        if (part[2] === '') return part[0];
+        const body = remove ? part[2].slice(mark.length, -mark.length) : (isWrapped(part[2]) ? part[2] : mark + part[2] + mark);
+        return part[1] + body + part[3];
+      });
+    }
+    const text = result.join('\n');
+    replaceText(area, block.from, block.to, text, block.from, block.from + text.length);
+  }
+
+  /* Ganze Zeilen, die die Auswahl berührt */
+  function selectedLines(area) {
+    const text = area.value;
+    const from = text.slice(0, area.selectionStart).lastIndexOf('\n') + 1;
+    // Reicht die Auswahl nur bis zum Anfang einer Zeile, gehört die nicht dazu
+    let to = text.indexOf('\n', area.selectionEnd > area.selectionStart ? area.selectionEnd - 1 : area.selectionEnd);
+    if (to < 0) to = text.length;
+    return { from: from, to: to, text: text.slice(from, to) };
+  }
+
+  /* Überschrift, Listen, Zitat: Zeichen am Zeilenanfang */
+  function formatLines(area, kind) {
+    const own = { heading: /^#{1,6}\s+/, bullet: /^\s*[-*+]\s+/, number: /^\s*\d+[.)]\s+/, quote: /^\s*>\s?/ }[kind];
+    const block = selectedLines(area);
+    const lines = block.text.split('\n');
+    const filled = lines.filter(function (line) { return line.trim() !== ''; });
+    const remove = filled.length > 0 && filled.every(function (line) { return own.test(line); });
+    const above = area.value.slice(0, Math.max(0, block.from - 1)).split('\n').pop().match(/^\s*(\d+)[.)]\s/);
+    let number = above ? Number(above[1]) : 0;
+    const text = lines.map(function (line) {
+      if (remove) return line.replace(own, '');
+      if (line.trim() === '' && lines.length > 1) return line;
+      const start = { heading: '## ', bullet: '- ', number: ++number + '. ', quote: '> ' }[kind];
+      return start + (kind === 'quote' ? line : line.replace(LINE_START, ''));
+    }).join('\n');
+    if (area.selectionStart !== area.selectionEnd) {
+      replaceText(area, block.from, block.to, text, block.from, block.from + text.length);
+    } else {
+      const caret = Math.max(block.from, area.selectionStart + text.length - block.text.length);
+      replaceText(area, block.from, block.to, text, caret, caret);
+    }
+  }
+
+  /* Kleines Formular für Adresse und Text; steht der Cursor in einem Link, ändert es den */
+  function openLinkForm(area, button) {
+    let from = area.selectionStart;
+    let to = area.selectionEnd;
+    let address = '';
+    let label = area.value.slice(from, to);
+    const links = /(!?)\[([^\]\n]*)\]\(([^)\s]*)\)/g;
+    let hit = links.exec(area.value);
+    while (hit && !address) {
+      if (!hit[1] && (from === to ? hit.index < from && from < links.lastIndex : hit.index <= from && to <= links.lastIndex)) {
+        from = hit.index;
+        to = links.lastIndex;
+        label = hit[2];
+        address = hit[3];
+      }
+      hit = links.exec(area.value);
+    }
+    if (!address && /^(https?:\/\/|www\.)\S+$/i.test(label.trim())) {
+      address = label.trim();
+      label = '';
+    }
+    openPop(button, '<form class="pop-form">' +
+      '<label class="field">Adresse<input name="address" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://…" required></label>' +
+      '<label class="field">Text<input name="label" autocomplete="off" placeholder="wie die Adresse"></label>' +
+      '<button type="submit" class="btn primary">Übernehmen</button></form>', null, area);
+    if (!popMenu) return;
+    const form = $('form', popMenu.el);
+    form.elements.address.value = address;
+    form.elements.label.value = label.replace(/\s*\n\s*/g, ' ').trim();
+    form.elements.address.focus({ preventScroll: true });
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+      let url = form.elements.address.value.trim();
+      if (!url) return;
+      if (!/^(https?:\/\/|mailto:|\/|#)/i.test(url)) url = (/^[^\s@/]+@[^\s@/]+$/.test(url) ? 'mailto:' : 'https://') + url;
+      const text = linkText(form.elements.label.value.trim() || form.elements.address.value.trim(), url);
+      closePop(false);
+      replaceText(area, from, to, text, from + text.length, from + text.length);
+    });
+  }
+
+  function linkText(label, url) {
+    return '[' + label.replace(/[[\]]/g, '') + '](' + url.replace(/\s/g, '%20').replace(/\(/g, '%28').replace(/\)/g, '%29') + ')';
+  }
+
+  function applyFormat(area, kind, button) {
+    const mark = { bold: '**', italic: '*', code: '`' }[kind];
+    if (mark) formatAround(area, mark);
+    else if (kind === 'link') openLinkForm(area, button);
+    else formatLines(area, kind);
+  }
+
+  // Beim Drücken bleibt der Cursor im Textfeld, am Handy damit auch die Tastatur offen
+  document.addEventListener('mousedown', function (event) {
+    if (event.target.closest('.format-bar')) event.preventDefault();
+  });
+  document.addEventListener('click', function (event) {
+    const button = event.target.closest('[data-format]');
+    if (!button) return;
+    const area = button.parentNode.nextElementSibling;
+    // Noch nie im Feld gewesen: hinten weiterschreiben
+    if (document.activeElement !== area && !area.selectionEnd) area.setSelectionRange(area.value.length, area.value.length);
+    applyFormat(area, button.dataset.format, button);
+  });
+  document.addEventListener('focusin', function (event) {
+    if (event.target.matches('textarea') && formatBarOf(event.target)) formatBarOf(event.target).classList.add('on');
+  });
+
+  document.addEventListener('keydown', function (event) {
+    if (event.defaultPrevented || event.isComposing || event.altKey || event.shiftKey) return;
+    const button = event.target.closest('.format-bar [data-format]');
+    if (button && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+      const next = event.key === 'ArrowRight' ? button.nextElementSibling : button.previousElementSibling;
+      event.preventDefault();
+      if (next) next.focus();
+      return;
+    }
+    const area = event.target.matches('textarea') && formatBarOf(event.target) ? event.target : null;
+    if (!area) return;
+    if (onMac ? event.metaKey : event.ctrlKey) {
+      const kind = { b: 'bold', i: 'italic' }[event.key.toLowerCase()];
+      if (!kind) return;
+      event.preventDefault();
+      applyFormat(area, kind);
+    } else if (event.key === 'Enter' && !event.metaKey && !event.ctrlKey && area.selectionStart === area.selectionEnd) {
+      // In einer Liste geht die nächste Zeile als Listenpunkt weiter, ein leerer Punkt beendet sie
+      const at = area.selectionStart;
+      const start = area.value.slice(0, at).lastIndexOf('\n') + 1;
+      const item = area.value.slice(start, at).match(/^(\s*)([-*+]|>|(\d+)([.)]))(\s+)(.*)$/);
+      if (!item) return;
+      event.preventDefault();
+      if (item[6].trim() === '' && /^[^\S\n]*(\n|$)/.test(area.value.slice(at))) {
+        replaceText(area, start, at, '', start, start);
+      } else {
+        const next = '\n' + item[1] + (item[3] ? Number(item[3]) + 1 + item[4] : item[2]) + item[5];
+        replaceText(area, at, at, next, at + next.length, at + next.length);
+      }
+    }
+  });
+
+  // Eine Adresse auf markierten Text eingefügt macht ihn zum Link
+  document.addEventListener('paste', function (event) {
+    const area = event.target;
+    if (event.defaultPrevented || !event.clipboardData || !area.matches || !area.matches('textarea') || !formatBarOf(area)) return;
+    const label = area.value.slice(area.selectionStart, area.selectionEnd);
+    const url = event.clipboardData.getData('text/plain').trim();
+    if (!label.trim() || /\n|^https?:\/\//i.test(label) || !/^https?:\/\/\S+$/i.test(url)) return;
+    event.preventDefault();
+    const text = linkText(label, url);
+    replaceText(area, area.selectionStart, area.selectionEnd, text, area.selectionStart + text.length, area.selectionStart + text.length);
+  });
+
+  $$('textarea[data-format-field]').forEach(function (area) { area.insertAdjacentHTML('beforebegin', formatBarHTML()); });
+
   /* ---------------- Beziehungen ---------------- */
 
   function initRelationGraph() {
@@ -5423,7 +5868,6 @@
   const jumpField = $('#jumpField');
   const jumpList = $('#jumpList');
   const RECENT = 'kanban-recent-' + me.id;
-  const onMac = /Mac|iP/.test(navigator.platform);
   let jumpTickets = [];     // zuletzt gefundene Aufgaben
   let jumpRun = 0;
   let jumpTimer = 0;
@@ -5449,7 +5893,7 @@
     const project = boot.projects.find(function (item) { return item.id === ticket.project_id; });
     if (!project) return null; // kein Zugriff mehr
     // Neben einem Board oder einer Liste öffnen sich nur Aufgaben aus deren Projekt, sonst wechselt die Seite
-    const here = softPage || ticket.project_id === (ticketFrom || boot).project_id;
+    const here = (softPage && !$('.search-result-head')) || ticket.project_id === (ticketFrom || boot).project_id;
     return {
       icon: projectDot(project),
       key: ticket.key,
@@ -5623,7 +6067,7 @@
         dlg.className = 'dialog small';
         dlg.innerHTML = '<div class="dialog-form"><header class="dlg-head"><h2>Tastenkürzel</h2><button type="button" class="icon-btn" data-close title="Schließen">' + ICON.x + '</button></header>' +
           '<div class="dialog-body"><table class="shortcut-table"><tbody>' +
-          [['Strg+K', 'Aufgabe, Projekt oder Seite suchen'], ['c', 'Neue Aufgabe'], ['/', 'Karten oder Liste filtern'], ['↑ ↓ ← →', 'Karte wechseln (Board)'], ['Enter', 'Karte öffnen'], ['Leertaste', 'Checkliste der Karte aufklappen'], ['g dann t', 'Mein Tag'], ['g dann i', 'Briefkasten'], ['g dann b', 'Board'], ['g dann l', 'Liste'], ['g dann k', 'Kalender'], ['g dann r', 'Berichte'], ['g dann a', 'Archiv'], ['m', 'Kommentar schreiben (in einer Aufgabe)'], ['Strg+Enter', 'Kommentar oder Beschreibung absenden'], ['Strg+Z', 'Verschieben oder Archivieren zurücknehmen (Board)'], ['Esc', 'Aufgabe oder Fenster schließen'], ['?', 'Diese Hilfe']]
+          [['Strg+K', 'Aufgabe, Projekt oder Seite suchen'], ['c', 'Neue Aufgabe'], ['/', 'Karten oder Liste filtern'], ['↑ ↓ ← →', 'Karte wechseln (Board), Feld wechseln (Liste)'], ['Enter', 'Karte öffnen, Feld ändern'], ['Leertaste', 'Checkliste der Karte aufklappen'], ['g dann t', 'Mein Tag'], ['g dann i', 'Briefkasten'], ['g dann b', 'Board'], ['g dann l', 'Liste'], ['g dann k', 'Kalender'], ['g dann r', 'Berichte'], ['g dann a', 'Archiv'], ['m', 'Kommentar schreiben (in einer Aufgabe)'], ['Strg+Enter', 'Kommentar oder Beschreibung absenden'], ['Strg+Z', 'Verschieben oder Archivieren zurücknehmen (Board)'], ['Esc', 'Aufgabe oder Fenster schließen'], ['?', 'Diese Hilfe']]
             .map(function (row) { return '<tr><td><kbd>' + row[0].split(' dann ').join('</kbd> dann <kbd>') + '</kbd></td><td>' + row[1] + '</td></tr>'; }).join('') +
           '</tbody></table></div></div>';
         document.body.appendChild(dlg);
@@ -5791,7 +6235,6 @@
   (function initLive() {
     if (!boot.me) return;
     const INTERVAL = 20000;
-    const livePage = document.body.dataset.livePage;
     let version = null;
     let lastNote = null;
     let timer = 0;
@@ -5801,7 +6244,7 @@
       if (busy || document.hidden) return;
       busy = true;
       try {
-        const payload = { scope: softPage ? 'all' : 'project' };
+        const payload = { scope: ['home', 'notifications'].includes(document.body.dataset.view) ? 'all' : 'project' };
         if (currentTicketId) payload.ticket_id = currentTicketId;
         const res = await api('live.poll', payload);
         if (lastNote !== null && res.last_note > lastNote && res.nav.unread && document.body.dataset.view !== 'notifications') {
@@ -5814,9 +6257,9 @@
         if (boardEl) {
           if (changed) boardPending = true;
           if (boardPending && !boardBusy()) await refreshBoard();
-        } else if (livePage) {
+        } else if (softPage) {
           if (changed) pagePending = true;
-          if (pagePending && !pageBusy()) await (softPage ? refreshPage() : reloadPage());
+          if (pagePending && !pageBusy()) await refreshPage();
         }
         if (currentTicketId && res.ticket) {
           const known = Number(liveTicketEventId || 0);
@@ -5832,25 +6275,11 @@
       }
     }
 
-    // Mein Tag und Briefkasten ziehen nach, Liste und Kalender laden still neu und behalten die Scrollstelle –
-    // aber nie, solange jemand tippt, auswählt oder ein Fenster offen ist.
+    // Nie auffrischen, solange jemand in einem der getauschten Teile tippt, etwas zieht oder ein Fenster offen ist
     function pageBusy() {
-      const field = (document.activeElement || document.body).closest('input, textarea, select');
-      if (softPage) return modalOpen() || (!!field && !field.closest('#ticketDialog') && (field.matches('select') || field.value !== ''));
-      return !!field || !!document.querySelector('dialog[open], .search-check:checked, input[type=checkbox][data-id]:checked');
+      const field = (document.activeElement || document.body).closest('[data-part] :is(textarea, select, input:not([type="checkbox"]))');
+      return modalOpen() || partBusy() || document.body.classList.contains('cal-dragging') || (!!field && (field.matches('select') || field.value !== ''));
     }
-    function reloadPage() {
-      try { sessionStorage.setItem('kanban-live-scroll', window.location.href + '|' + window.scrollY); } catch (e) { /* egal */ }
-      window.location.reload();
-    }
-    try {
-      const saved = sessionStorage.getItem('kanban-live-scroll');
-      if (saved) {
-        sessionStorage.removeItem('kanban-live-scroll');
-        const cut = saved.lastIndexOf('|');
-        if (saved.slice(0, cut) === window.location.href) window.scrollTo(0, Number(saved.slice(cut + 1)) || 0);
-      }
-    } catch (e) { /* egal */ }
 
     function showTicketChanged(name) {
       const body = $('#ticketBody');
@@ -5877,7 +6306,7 @@
     const dlg = $('#ticketDialog');
     if (dlg) dlg.addEventListener('close', function () {
       if (boardPending) refreshBoardSoon();
-      if (pagePending) window.setTimeout(function () { if (!pageBusy()) (softPage ? refreshPage : reloadPage)(); }, 300);
+      if (pagePending) window.setTimeout(function () { if (!pageBusy()) refreshPage(); }, 300);
     });
     poll().then(schedule);
   })();
@@ -6097,7 +6526,7 @@
           '<textarea data-text rows="2" maxlength="2000" placeholder="Nachricht (Platzhalter möglich)">' + esc(a.text || '') + '</textarea>' +
           '<span class="hint">Teams: in „Workflows“ einen Webhook anlegen und dessen Adresse eintragen. Slack: Incoming Webhook. Der Link zur Aufgabe kommt automatisch dazu. Nur https, keine internen Adressen.</span>';
         if (t === 'ai') h = '<textarea data-prompt rows="2" maxlength="4000" placeholder="Anweisung an die KI, z. B. Fasse die Aufgabe in 3 Stichpunkten zusammen: {title} – {description}">' + esc(a.prompt || '') + '</textarea>' +
-          '<span class="hint">Die Antwort wird als Kommentar von „Automatik“ gespeichert, höchstens 50 je Regel und Tag. Endpunkt in inc/local.php: ai_url, ai_model, ai_key (OpenAI-kompatibel). Platzhalter: {key} {title} {description} {column} {assignee} {due}.</span>';
+          '<span class="hint">Die Antwort wird als Kommentar von „Automatik“ gespeichert, höchstens 50 je Regel und Tag. Endpunkt in inc/local.php: ai_url, ai_model, ai_key (OpenAI-kompatibel). Platzhalter: {key} {title} {description} {column} {assignee} {due} {requester}.</span>';
         body.innerHTML = h;
         body.hidden = h === '';
         if (t === 'create') {
@@ -6452,308 +6881,305 @@
     });
   }
 
-  const bindCalendarCopy = function (buttonId, inputId) {
-    const button = $(buttonId);
-    if (!button) return;
-    button.addEventListener('click', async function () {
-      const input = $(inputId);
-      if (!input || !input.value) return;
-      try {
-        await navigator.clipboard.writeText(input.value);
-        toast('Link kopiert');
-      } catch (err) {
-        input.select();
-        document.execCommand('copy');
-        toast('Link kopiert');
-      }
-    });
-  };
-  bindCalendarCopy('#copyCalendar', '#calendarUrl');
-  bindCalendarCopy('#copyCalendarMine', '#calendarMineUrl');
+  document.addEventListener('click', function (event) {
+    const button = event.target.closest('[data-copy]');
+    if (button) copyText($(button.dataset.copy).value, 'Link kopiert');
+  });
 
-  const searchTable = document.querySelector('.search-table');
-  if (searchTable) {
-    const checks = Array.prototype.slice.call(document.querySelectorAll('.search-check'));
-    const selectAll = $('#searchSelectAll');
-    const bulkBar = $('#bulkBar');
-    const bulkCount = $('#bulkCount');
-    const bulkDialog = $('#bulkDialog');
+  /* ---------------- Liste ----------------
+     Ein Klick auf Status, Person, Priorität, Datum, Labels oder Epic öffnet die Auswahl, der Stift am Titel ein Textfeld.
+     Mit den Pfeiltasten geht es von Feld zu Feld. Angehakte Aufgaben lassen sich zusammen ändern. */
+
+  (function initList() {
     const bulkForm = $('#bulkEditForm');
-    if (bulkForm && bulkForm.elements.assignee_id) enhanceUserSelect(bulkForm.elements.assignee_id);
-    const bulkDialogCount = $('#bulkDialogCount');
-    const bulkDueWrap = $('#bulkDueWrap');
+    if (!bulkForm) return;
 
-    const selectedIds = function () {
-      return checks.filter(function (check) { return check.checked; }).map(function (check) { return Number(check.value); });
-    };
-
-    const updateBulk = function () {
-      const count = selectedIds().length;
-      if (bulkCount) bulkCount.textContent = String(count);
-      if (bulkBar) bulkBar.hidden = count === 0;
-      if (bulkDialogCount) bulkDialogCount.textContent = String(count);
-      if (selectAll) {
-        selectAll.checked = count > 0 && count === checks.length;
-        selectAll.indeterminate = count > 0 && count < checks.length;
+    const cells = {
+      title: editTitle,
+      status: function (cell, row) {
+        openPop(cell, bucketMenuHTML(row.dataset.bucket), async function (value) {
+          const bucket = bucketById(value);
+          if (row.dataset.type !== 'epic' && !(await wipAllows(bucket.name, bucket.task_count + 1, bucket.wip_limit))) return;
+          try {
+            await moveTask(Number(row.dataset.id), bucket.id, row.dataset.key + ': jetzt in „' + bucket.name + '“');
+          } catch (err) {
+            toast(err.message, 'error');
+          }
+          refreshPage();
+        });
+      },
+      assignee: pickPerson,
+      priority: function (cell, row) {
+        openPop(cell, PRIORITIES.map(function (prio) {
+          return '<button type="button" data-pick="' + prio[0] + '"' + (prio[0] === row.dataset.prio ? ' aria-current="true"' : '') + '>' +
+            '<b class="pop-sign" style="--c:' + prio[3] + '">' + prio[2] + '</b><span>' + prio[1] + '</span></button>';
+        }).join(''), function (value) { setPriority(row, value); });
+      },
+      due: function (cell, row) { pickDay(cell, row, 'due_date'); },
+      start_date: function (cell, row) { pickDay(cell, row, 'start_date'); },
+      repeat: function (cell, row) {
+        const save = function (rule) {
+          updateCard(row, 'repeat', rule, rule ? 'Wiederholung „' + repeatLabel(rule) + '“' : 'wiederholt sich nicht mehr');
+        };
+        openPop(cell, repeatChoices(row.dataset.repeat).map(function (choice) {
+          return '<button type="button" data-pick="' + choice[0] + '"' + (choice[0] === row.dataset.repeat ? ' aria-current="true"' : '') + '><span>' + esc(choice[1]) + '</span></button>';
+        }).join(''), function (value) {
+          if (value === 'own') askInterval(cell, save); else save(value);
+        });
+      },
+      epic: function (cell, row) {
+        const epics = boot.epics || [];
+        const current = Number(row.dataset.epic);
+        openPop(cell, popFilterHTML(epics, 'Epic suchen …') + epics.map(function (epic) {
+          return '<button type="button" data-pick="' + epic.id + '"' + (epic.id === current ? ' aria-current="true"' : '') + '>' + ICON.crown + '<span>' + esc(epic.title) + '</span></button>';
+        }).join('') + '<button type="button" data-pick="0"' + (current ? '' : ' aria-current="true"') + '><span>Kein Epic</span></button>', function (value) {
+          const epic = epics.find(function (item) { return item.id === Number(value); });
+          updateCard(row, 'epic_id', Number(value) || null, epic ? 'gehört jetzt zu „' + epic.title + '“' : 'gehört zu keinem Epic mehr');
+        });
+      },
+      labels: function (cell, row) {
+        const labels = boot.labels || [];
+        const id = Number(row.dataset.id);
+        const old = row.dataset.labels.split(',').map(Number).filter(Boolean);
+        const send = async function (ids) {
+          await api('ticket.labels.set', { ticket_id: id, label_ids: ids });
+          syncTicket(id);
+        };
+        openPop(cell, popFilterHTML(labels, 'Label suchen …') + labels.map(function (label) {
+          return '<button type="button" role="menuitemcheckbox" data-pick="' + label.id + '" aria-checked="' + (old.indexOf(label.id) !== -1) + '">' +
+            '<i class="pop-dot" style="--c:' + esc(label.color) + '"></i><span>' + esc(label.name) + '</span></button>';
+        }).join('') || '<p class="hint">Dieses Projekt hat noch keine Labels.</p>', async function (ids) {
+          if (ids.length === old.length && ids.every(function (labelId) { return old.indexOf(labelId) !== -1; })) return;
+          try {
+            await send(ids);
+            offerUndo(row.dataset.key + ': Labels geändert', function () { return send(old); });
+          } catch (err) {
+            toast(err.message, 'error');
+          }
+          refreshPage();
+        });
       }
     };
 
-    checks.forEach(function (check) {
-      check.addEventListener('change', updateBulk);
-    });
-
-    if (selectAll) {
-      selectAll.addEventListener('change', function () {
-        checks.forEach(function (check) { check.checked = selectAll.checked; });
-        updateBulk();
-      });
-    }
-
-    const bulkDueMode = bulkForm ? bulkForm.elements.due_mode : null;
-    if (bulkDueMode && bulkDueWrap) {
-      bulkDueMode.addEventListener('change', function () {
-        bulkDueWrap.hidden = bulkDueMode.value !== 'set';
-      });
-    }
-
-    const bulkEditOpen = $('#bulkEditOpen');
-    if (bulkEditOpen && bulkDialog) {
-      bulkEditOpen.addEventListener('click', function () {
-        if (bulkForm) bulkForm.reset();
-        if (bulkDueWrap) bulkDueWrap.hidden = true;
-        updateBulk();
-        bulkDialog.showModal();
-      });
-    }
-
-    const bulkClear = $('#bulkClear');
-    if (bulkClear) {
-      bulkClear.addEventListener('click', function () {
-        checks.forEach(function (check) { check.checked = false; });
-        updateBulk();
-      });
-    }
-
-    if (bulkForm) {
-      bulkForm.addEventListener('submit', async function (event) {
+    function editTitle(pen, row) {
+      const link = $('.search-title', row);
+      const field = document.createElement('input');
+      let open = true;
+      field.className = 'list-title';
+      field.maxLength = 200;
+      field.value = row.dataset.title;
+      field.setAttribute('aria-label', 'Titel');
+      const close = function (save) {
+        if (!open) return; // Entfernen nimmt dem Feld den Fokus und käme hier noch einmal an
+        open = false;
+        const title = field.value.trim();
+        const focused = document.activeElement === field;
+        field.parentNode.classList.remove('is-editing');
+        field.remove();
+        if (focused) link.focus({ preventScroll: true });
+        if (save && title && title !== row.dataset.title) {
+          link.textContent = title; // gleich zeigen, der Server folgt
+          updateCard(row, 'title', title, 'neuer Titel');
+        } else if (pagePending) {
+          refreshPage();
+        }
+      };
+      field.addEventListener('keydown', function (event) {
+        if (event.key !== 'Enter' && event.key !== 'Escape') return;
         event.preventDefault();
-        const ids = selectedIds();
-        if (!ids.length) return;
-        const fields = bulkForm.elements;
-        const payload = { ids: ids, fields: {}, add_label_ids: [], remove_label_ids: [] };
-
-        if (fields.bucket_id.value !== '') {
-          const targetBucketId = fields.bucket_id.value;
-          const targetOption = fields.bucket_id.options[fields.bucket_id.selectedIndex];
-          const targetWip = Number(targetOption.dataset.wip || 0);
-          const targetTasks = Number(targetOption.dataset.tasks || 0);
-          if (targetWip > 0) {
-            const movingTasks = checks.filter(function (check) {
-              return check.checked && check.dataset.epic !== '1' && check.dataset.bucket !== targetBucketId;
-            }).length;
-            if (targetTasks + movingTasks > targetWip) {
-              const proceed = await askConfirm(
-                'WIP-Limit überschreiten?',
-                'In „' + targetOption.dataset.name + '“ sind dann ' + (targetTasks + movingTasks) + ' von ' + targetWip + ' Aufgaben. Trotzdem verschieben?',
-                'Trotzdem verschieben'
-              );
-              if (!proceed) return;
-            }
-          }
-          payload.fields.bucket_id = Number(targetBucketId);
-        }
-        if (fields.assignee_id.value !== '') {
-          payload.fields.assignee_id = fields.assignee_id.value === 'none' ? null : Number(fields.assignee_id.value);
-        }
-        if (fields.priority.value !== '') {
-          payload.fields.priority = fields.priority.value;
-        }
-        if (fields.due_mode.value === 'set') {
-          if (!fields.due_date.value) {
-            toast('Bitte ein Frist-Datum wählen.', 'error');
-            return;
-          }
-          payload.fields.due_date = fields.due_date.value;
-        } else if (fields.due_mode.value === 'clear') {
-          payload.fields.due_date = null;
-        }
-        if (fields.epic_id.value !== '') {
-          payload.fields.epic_id = fields.epic_id.value === 'none' ? null : Number(fields.epic_id.value);
-        }
-        if (fields.add_label_id.value !== '') {
-          payload.add_label_ids = [Number(fields.add_label_id.value)];
-        }
-        if (fields.remove_label_id.value !== '') {
-          payload.remove_label_ids = [Number(fields.remove_label_id.value)];
-        }
-
-        const hasChanges = Object.keys(payload.fields).length > 0 || payload.add_label_ids.length > 0 || payload.remove_label_ids.length > 0;
-        if (!hasChanges) {
-          toast('Keine Änderung gewählt.', 'error');
-          return;
-        }
-
-        const submit = bulkForm.querySelector('button[type=submit]');
-        if (submit) submit.disabled = true;
-        try {
-          const result = await api('bulk.update', payload);
-          toast(result.updated + ' Aufgaben aktualisiert');
-          window.setTimeout(function () { window.location.reload(); }, 500);
-        } catch (err) {
-          toast(err.message, 'error');
-          if (submit) submit.disabled = false;
-        }
+        close(event.key === 'Enter');
       });
-    }
-
-    const bulkMoveOpen = $('#bulkMoveOpen');
-    const bulkMoveDialog = $('#bulkMoveDialog');
-    const bulkMoveForm = $('#bulkMoveForm');
-    if (bulkMoveOpen && bulkMoveDialog && bulkMoveForm) {
-      bulkMoveOpen.addEventListener('click', function () {
-        bulkMoveForm.reset();
-        const countEl = $('#bulkMoveCount');
-        if (countEl) countEl.textContent = String(selectedIds().length);
-        bulkMoveDialog.showModal();
-      });
-      bulkMoveForm.addEventListener('submit', async function (event) {
-        event.preventDefault();
-        const ids = selectedIds();
-        const projectId = Number(bulkMoveForm.elements.project_id.value || 0);
-        if (!ids.length || !projectId) return;
-        const submit = bulkMoveForm.querySelector('button[type=submit]');
-        if (submit) submit.disabled = true;
-        try {
-          const result = await api('bulk.move', { ids: ids, project_id: projectId });
-          const sample = (result.tickets || []).slice(0, 3).map(function (t) { return t.old + ' → ' + t.new; }).join(', ');
-          toast(result.moved + ' Aufgaben verschoben' + (sample ? ': ' + sample + (result.moved > 3 ? ' …' : '') : ''));
-          window.setTimeout(function () { window.location.reload(); }, 1200);
-        } catch (err) {
-          toast(err.message, 'error');
-          if (submit) submit.disabled = false;
-        }
-      });
-    }
-
-    const bulkDeleteOpen = $('#bulkDeleteOpen');
-    if (bulkDeleteOpen) {
-      bulkDeleteOpen.addEventListener('click', async function () {
-        const ids = selectedIds();
-        if (!ids.length) return;
-        const proceed = await askConfirm(
-          'Aufgaben archivieren',
-          ids.length + ' Aufgaben ins Archiv verschieben? Unter „Archiv“ lassen sie sich zurückholen.',
-          'Archivieren'
-        );
-        if (!proceed) return;
-        bulkDeleteOpen.disabled = true;
-        try {
-          const result = await api('bulk.archive', { ids: ids });
-          toast(result.archived + ' Aufgaben archiviert');
-          window.setTimeout(function () { window.location.reload(); }, 500);
-        } catch (err) {
-          toast(err.message, 'error');
-          bulkDeleteOpen.disabled = false;
-        }
-      });
-    }
-  }
-
-  const searchPerPage = $('#searchPerPage');
-  if (searchPerPage) {
-    searchPerPage.addEventListener('change', function () {
-      const base = searchPerPage.dataset.base;
-      window.location.href = base + '&per=' + encodeURIComponent(searchPerPage.value);
-    });
-  }
-
-  const columnPicker = $('#searchColumnPicker');
-  if (columnPicker && me) {
-    const columnStorageKey = 'kanban-search-cols-' + me.id;
-    const columnBoxes = Array.prototype.slice.call(columnPicker.querySelectorAll('[data-col-toggle]'));
-    const columnKeys = columnBoxes.map(function (box) { return box.dataset.colToggle; });
-    const columnDefaults = columnBoxes
-      .filter(function (box) { return box.dataset.default === '1'; })
-      .map(function (box) { return box.dataset.colToggle; });
-
-    function columnRead() {
-      try {
-        const raw = localStorage.getItem(columnStorageKey);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          let stored = null;
-          let known = null;
-          if (Array.isArray(parsed)) {
-            stored = parsed;
-            known = ['id', 'title', 'status', 'assignee', 'priority', 'due', 'labels', 'epic', 'created', 'updated', 'type'];
-          } else if (parsed && Array.isArray(parsed.cols)) {
-            stored = parsed.cols;
-            known = Array.isArray(parsed.known) ? parsed.known : columnKeys.slice();
-          }
-          if (stored) {
-            let cols = columnKeys.filter(function (key) { return stored.indexOf(key) !== -1; });
-            columnDefaults.forEach(function (key) {
-              if (known.indexOf(key) === -1 && cols.indexOf(key) === -1) cols.push(key);
-            });
-            return columnKeys.filter(function (key) { return cols.indexOf(key) !== -1; });
-          }
-        }
-      } catch (err) {}
-      return columnDefaults.slice();
-    }
-
-    function columnApply(cols) {
-      Array.prototype.forEach.call(document.querySelectorAll('.search-table [data-col]'), function (cell) {
-        cell.classList.toggle('col-hidden', cols.indexOf(cell.dataset.col) === -1);
-      });
-      columnBoxes.forEach(function (box) {
-        box.checked = cols.indexOf(box.dataset.colToggle) !== -1;
-      });
-      const exportLink = $('#searchExport');
-      if (exportLink) {
-        const base = exportLink.dataset.base;
-        exportLink.href = base + '&export=csv&cols=' + encodeURIComponent(cols.join(','));
-      }
-    }
-
-    function columnSave(cols) {
-      if (!cols.length) {
-        toast('Mindestens eine Spalte anzeigen.', 'error');
-        columnApply(columnRead());
-        return;
-      }
-      try {
-        localStorage.setItem(columnStorageKey, JSON.stringify({ v: 2, cols: cols, known: columnKeys }));
-      } catch (err) {}
-      columnApply(cols);
-    }
-
-    columnApply(columnRead());
-
-    columnBoxes.forEach(function (box) {
-      box.addEventListener('change', function () {
-        const next = columnBoxes
-          .filter(function (other) { return other.checked; })
-          .map(function (other) { return other.dataset.colToggle; });
-        columnSave(next);
-      });
-    });
-
-    const columnsReset = columnPicker.querySelector('[data-cols-reset]');
-    if (columnsReset) {
-      columnsReset.addEventListener('click', function () { columnSave(columnDefaults.slice()); });
-    }
-    const columnsAll = columnPicker.querySelector('[data-cols-all]');
-    if (columnsAll) {
-      columnsAll.addEventListener('click', function () { columnSave(columnKeys.slice()); });
+      field.addEventListener('blur', function () { close(true); });
+      link.parentNode.classList.add('is-editing');
+      link.before(field);
+      field.select();
     }
 
     document.addEventListener('click', function (event) {
-      if (columnPicker.open && !columnPicker.contains(event.target)) {
-        columnPicker.removeAttribute('open');
+      const cell = event.target.closest('[data-cell]');
+      if (cell) cells[cell.dataset.cell](cell, cell.closest('tr'));
+    });
+
+    document.addEventListener('keydown', function (event) {
+      const cell = event.target.closest('.search-table tbody td');
+      if (!cell || event.target.matches('.list-title') || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+      const row = cell.parentNode;
+      const usable = function (root) { return $$('a, button, input', root).filter(function (el) { return el.offsetParent; }); };
+      let next = null;
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        const all = usable(row);
+        next = all[all.indexOf(event.target) + (event.key === 'ArrowLeft' ? -1 : 1)];
+      } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+        const other = event.key === 'ArrowUp' ? row.previousElementSibling : row.nextElementSibling;
+        next = other && (usable(other.cells[cell.cellIndex])[0] || $('.search-title', other));
+      } else {
+        return;
+      }
+      event.preventDefault();
+      if (next) next.focus();
+    });
+
+    /* Mehrere zusammen */
+    let checked = [];
+
+    function checkedRows() {
+      return $$('.search-check:checked').map(function (check) { return check.closest('tr'); });
+    }
+
+    function showChecked() {
+      const all = $('#searchSelectAll');
+      checked = checkedRows().map(function (row) { return Number(row.dataset.id); });
+      $('#bulkBar').hidden = !checked.length;
+      $$('[data-bulk-count]').forEach(function (el) { el.textContent = String(checked.length); });
+      if (!all) return;
+      all.checked = checked.length > 0 && checked.length === $$('.search-check').length;
+      all.indeterminate = checked.length > 0 && !all.checked;
+    }
+
+    function checkRows(ids) {
+      $$('.search-check').forEach(function (check) { check.checked = ids.indexOf(Number(check.value)) !== -1; });
+      showChecked();
+    }
+
+    document.addEventListener('change', function (event) {
+      if (!event.target.matches('#searchSelectAll, .search-check')) return;
+      if (event.target.id) $$('.search-check').forEach(function (check) { check.checked = event.target.checked; });
+      showChecked();
+    });
+    afterSwap.push(function () {
+      checkRows(checked);
+      highlightTerms();
+    });
+
+    /* Knopf sperren, ausführen, dann ist die Auswahl weg und die Liste frisch */
+    async function runBulk(button, run) {
+      button.disabled = true;
+      try {
+        toast(await run());
+        checkRows([]);
+        refreshPage();
+        return true;
+      } catch (err) {
+        toast(err.message, 'error');
+        return false;
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    enhanceUserSelect(bulkForm.elements.assignee_id);
+    bulkForm.elements.due_mode.addEventListener('change', function (event) { $('#bulkDueWrap').hidden = event.target.value !== 'set'; });
+    $('#bulkClear').addEventListener('click', function () { checkRows([]); });
+    $('#bulkEditOpen').addEventListener('click', function () {
+      bulkForm.reset();
+      bulkForm.elements.assignee_id.dispatchEvent(new Event('kanban:refresh'));
+      $('#bulkDueWrap').hidden = true;
+      $('#bulkDialog').showModal();
+    });
+
+    bulkForm.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      const rows = checkedRows();
+      if (!rows.length) return;
+      const fields = bulkForm.elements;
+      const payload = { ids: checked, fields: {}, add_label_ids: [], remove_label_ids: [] };
+
+      const bucket = bucketById(fields.bucket_id.value);
+      if (bucket) {
+        const moving = rows.filter(function (row) { return row.dataset.type !== 'epic' && Number(row.dataset.bucket) !== bucket.id; }).length;
+        if (moving && !(await wipAllows(bucket.name, bucket.task_count + moving, bucket.wip_limit))) return;
+        payload.fields.bucket_id = bucket.id;
+      }
+      if (fields.assignee_id.value !== '') payload.fields.assignee_id = Number(fields.assignee_id.value) || null;
+      if (fields.priority.value !== '') payload.fields.priority = fields.priority.value;
+      if (fields.due_mode.value === 'set' && !fields.due_date.value) {
+        toast('Bitte ein Frist-Datum wählen.', 'error');
+        return;
+      }
+      if (fields.due_mode.value !== '') payload.fields.due_date = fields.due_mode.value === 'set' ? fields.due_date.value : null;
+      if (fields.epic_id.value !== '') payload.fields.epic_id = Number(fields.epic_id.value) || null;
+      if (fields.add_label_id.value !== '') payload.add_label_ids = [Number(fields.add_label_id.value)];
+      if (fields.remove_label_id.value !== '') payload.remove_label_ids = [Number(fields.remove_label_id.value)];
+      if (!Object.keys(payload.fields).length && !payload.add_label_ids.length && !payload.remove_label_ids.length) {
+        toast('Keine Änderung gewählt.', 'error');
+        return;
+      }
+      const done = await runBulk($('button[type=submit]', bulkForm), async function () {
+        const result = await api('bulk.update', payload);
+        return result.updated + ' Aufgaben aktualisiert' + repeatText(result);
+      });
+      if (done) $('#bulkDialog').close();
+    });
+
+    const moveForm = $('#bulkMoveForm');
+    if (moveForm) {
+      $('#bulkMoveOpen').addEventListener('click', function () {
+        moveForm.reset();
+        $('#bulkMoveDialog').showModal();
+      });
+      moveForm.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        const done = await runBulk($('button[type=submit]', moveForm), async function () {
+          const result = await api('bulk.move', { ids: checked, project_id: Number(moveForm.elements.project_id.value) });
+          const sample = (result.tickets || []).slice(0, 3).map(function (t) { return t.old + ' → ' + t.new; }).join(', ');
+          return result.moved + ' Aufgaben verschoben' + (sample ? ': ' + sample + (result.moved > 3 ? ' …' : '') : '');
+        });
+        if (done) $('#bulkMoveDialog').close();
+      });
+    }
+
+    $('#bulkDeleteOpen').addEventListener('click', async function (event) {
+      const button = event.currentTarget;
+      const proceed = await askConfirm(
+        'Aufgaben archivieren',
+        checked.length + ' Aufgaben ins Archiv verschieben? Unter „Archiv“ lassen sie sich zurückholen.',
+        'Archivieren'
+      );
+      if (proceed) {
+        runBulk(button, async function () { return (await api('bulk.archive', { ids: checked })).archived + ' Aufgaben archiviert'; });
       }
     });
-  }
+
+    /* Spalten: Ein Häkchen blendet per CSS ein und aus, gemerkt wird je Person in diesem Browser */
+    const columnBoxes = $$('[data-col-toggle]');
+
+    function shownColumns() {
+      const cols = columnBoxes.filter(function (box) { return box.checked; }).map(function (box) { return box.dataset.colToggle; });
+      const link = $('#searchExport');
+      link.href = link.dataset.base + '&export=csv&cols=' + encodeURIComponent(cols.join(','));
+      return cols;
+    }
+    shownColumns();
+
+    function saveColumns() {
+      const known = columnBoxes.map(function (box) { return box.dataset.colToggle; });
+      try {
+        localStorage.setItem('kanban-search-cols-' + me.id, JSON.stringify({ v: 2, cols: shownColumns(), known: known }));
+      } catch (err) { /* gilt dann nur für diese Seite */ }
+    }
+
+    $('#searchColumnPicker').addEventListener('change', function (event) {
+      if (!columnBoxes.some(function (box) { return box.checked; })) {
+        event.target.checked = true;
+        toast('Mindestens eine Spalte anzeigen.', 'error');
+      }
+      saveColumns();
+    });
+    $('#searchColumnPicker').addEventListener('click', function (event) {
+      const all = event.target.closest('[data-cols-all]');
+      if (!all && !event.target.closest('[data-cols-reset]')) return;
+      columnBoxes.forEach(function (box) { box.checked = !!all || box.defaultChecked; });
+      saveColumns();
+    });
+    document.addEventListener('click', function (event) {
+      const picker = $('#searchColumnPicker[open]');
+      if (picker && !picker.contains(event.target)) picker.open = false;
+    });
+
+    $('#searchPerPage').addEventListener('change', function (event) {
+      window.location.href = event.target.dataset.base + '&per=' + encodeURIComponent(event.target.value);
+    });
+  })();
 
   const jqlForm = $('#jqlForm');
   if (jqlForm) {
@@ -7074,9 +7500,154 @@
       if (!filter.contains(event.target)) hideSuggest();
     });
 
-    calendarFilters.push(applyFilter);
+    afterSwap.push(applyFilter);
     applyFilter();
   });
+
+  /* ---------------- Kalender: Aufgaben verschieben ----------------
+     Einen Balken auf einen anderen Tag ziehen, an seinen Enden nur Start oder Frist. Auch die Aufgaben neben dem
+     Kalender lassen sich auf einen Tag ziehen. Mit dem Finger erst lange drücken, dann ziehen. */
+
+  (function initCalendarDrag() {
+    if (!$('[data-tcal]')) return;
+    const label = document.createElement('div');
+    label.className = 'tcal-drag';
+    let held = null;  // Aufgabe unter der gedrückten Maus; bewegt wird sie erst, wenn held.moving
+    let hold = 0;
+
+    function take(el, edge, x, y) {
+      const data = el.dataset;
+      held = {
+        el: el, edge: edge, x: x, y: y, fromX: x, fromY: y, day: dayAt(x, y) || data.eventEnd, plan: null, moving: false,
+        id: Number(data.open || data.ticket), project: Number(data.project), key: data.key,
+        start: data.eventStart, due: data.eventEnd, hasStart: data.only !== 'due', hasDue: data.only !== 'start'
+      };
+    }
+
+    function dayAt(x, y) {
+      const cell = document.elementsFromPoint(x, y).find(function (el) { return el.matches('.tcal-cell'); });
+      return cell ? cell.dataset.date : '';
+    }
+
+    /* Neuer Zeitraum, wenn auf diesem Tag losgelassen wird */
+    function planFor(day) {
+      if (held.edge === 'start') return [day < held.due ? day : held.due, held.due];
+      if (held.edge === 'due') return [held.start, day > held.start ? day : held.start];
+      const days = daysBetween(held.day, day);
+      return [addDays(held.start, days), addDays(held.due, days)];
+    }
+
+    function lift() {
+      held.moving = true;
+      label.innerHTML = '<b>' + esc($('.tcal-bar-label, .cli-title', held.el).textContent.trim()) + '</b><span></span>';
+      label.style.setProperty('--c', getComputedStyle(held.el).getPropertyValue('--c'));
+      document.body.appendChild(label);
+      document.body.classList.add('cal-dragging');
+      $$('[data-event-start][data-key="' + held.key + '"]').forEach(function (el) { el.classList.add('is-moving'); });
+      follow();
+    }
+
+    function follow() {
+      if (!held || !held.moving) return;
+      if (held.y < 80) window.scrollBy(0, -9);
+      else if (held.y > window.innerHeight - 60) window.scrollBy(0, 9);
+      const day = dayAt(held.x, held.y);
+      held.plan = day ? planFor(day) : null;
+      $$('.tcal-cell').forEach(function (cell) {
+        cell.classList.toggle('is-drop', !!held.plan && cell.dataset.date >= held.plan[0] && cell.dataset.date <= held.plan[1]);
+      });
+      label.lastChild.textContent = held.plan ? rangeLabel(held.plan[0], held.plan[1]) : 'auf einen Tag ziehen';
+      label.style.left = Math.max(8, Math.min(window.innerWidth - label.offsetWidth - 8, held.x + 14)) + 'px';
+      label.style.top = Math.max(8, held.y - label.offsetHeight - 12) + 'px';
+      window.requestAnimationFrame(follow);
+    }
+
+    async function drop(save) {
+      const item = held;
+      held = null;
+      window.clearTimeout(hold);
+      if (!item || !item.moving) return;
+      label.remove();
+      document.body.classList.remove('cal-dragging');
+      // Auf das Loslassen folgt noch ein Klick, der die Aufgabe öffnen würde
+      const swallow = function (event) { event.preventDefault(); event.stopPropagation(); };
+      window.addEventListener('click', swallow, true);
+      window.setTimeout(function () { window.removeEventListener('click', swallow, true); }, 60);
+
+      const plan = save && item.plan;
+      if (plan && (plan[0] !== item.start || plan[1] !== item.due)) {
+        const long = plan[0] !== plan[1];
+        const send = async function (start, due) {
+          await api('ticket.update', { id: item.id, start_date: start, due_date: due }, item.project);
+          syncTicket(item.id);
+        };
+        try {
+          await send(item.hasStart || long ? plan[0] : null, item.hasDue || long ? plan[1] : null);
+          offerUndo(item.key + ': ' + rangeLabel(plan[0], plan[1]), function () {
+            return send(item.hasStart ? item.start : null, item.hasDue ? item.due : null);
+          });
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+        await refreshPage();
+      }
+      if (held) return; // schon die nächste in der Hand
+      $$('.is-moving, .tcal-cell.is-drop').forEach(function (el) { el.classList.remove('is-moving', 'is-drop'); });
+    }
+
+    document.addEventListener('pointerdown', function (event) {
+      if (event.pointerType === 'touch' || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const el = event.target.closest('[data-event-start]');
+      if (!el) return;
+      const edge = event.target.closest('[data-edge]');
+      take(el, edge ? edge.dataset.edge : '', event.clientX, event.clientY);
+    });
+    window.addEventListener('pointermove', function (event) {
+      if (!held || held.touch) return;
+      if (!event.buttons) { drop(false); return; } // außerhalb des Fensters losgelassen
+      held.x = event.clientX;
+      held.y = event.clientY;
+      if (!held.moving && Math.hypot(held.x - held.fromX, held.y - held.fromY) > 5) {
+        held.el.setPointerCapture(event.pointerId);
+        lift();
+      }
+    });
+    window.addEventListener('pointerup', function () { if (held && !held.touch) drop(true); });
+    window.addEventListener('pointercancel', function () { if (held && !held.touch) drop(false); });
+    window.addEventListener('keydown', function (event) {
+      if (event.key !== 'Escape' || !held || !held.moving) return;
+      event.preventDefault();
+      event.stopPropagation();
+      drop(false);
+    }, true);
+
+    document.addEventListener('touchstart', function (event) {
+      drop(false);
+      const el = event.touches.length === 1 && event.target.closest('[data-event-start]');
+      if (!el) return;
+      take(el, '', event.touches[0].clientX, event.touches[0].clientY);
+      held.touch = true;
+      hold = window.setTimeout(function () {
+        if (navigator.vibrate) navigator.vibrate(15);
+        lift();
+      }, 350);
+    }, { passive: true });
+    document.addEventListener('touchmove', function (event) {
+      if (!held || !held.touch) return;
+      held.x = event.touches[0].clientX;
+      held.y = event.touches[0].clientY;
+      if (held.moving) event.preventDefault();
+      else if (Math.hypot(held.x - held.fromX, held.y - held.fromY) > 9) drop(false); // normales Scrollen
+    }, { passive: false });
+    document.addEventListener('touchend', function (event) {
+      if (held && held.moving) event.preventDefault();
+      drop(true);
+    }, { passive: false });
+    document.addEventListener('touchcancel', function () { drop(false); });
+    document.addEventListener('contextmenu', function (event) {
+      if (held && held.touch) event.preventDefault();
+    });
+  })();
 
   Array.prototype.forEach.call(document.querySelectorAll('.project-delete-form'), function (form) {
     form.addEventListener('submit', async function (event) {

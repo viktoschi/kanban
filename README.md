@@ -26,8 +26,14 @@ Details im Abschnitt „Sicherheit“ unten.
   Umschalt+Enter öffnet alle Felder
 - **Personenfilter**: Klick auf ein Gesicht über dem Board zeigt nur dessen Karten, mehrere sind möglich
 - Aufgaben: Titel, Kurzbeschreibung, Priorität, Zuweisung, Fälligkeitsdatum,
-  Zusammenfassung mit **Markdown** (Überschriften, Listen, Tabellen, Code, Links),
+  Beschreibung mit **Markdown** (Überschriften, Listen, Tabellen, Code, Links),
   Klick auf den Text zum Bearbeiten, `@username` für Erwähnungen; Adressen und Kürzel wie `WEB-9` werden zu Links
+- **Knöpfe zum Formatieren** über Beschreibung und Kommentaren: fett, kursiv, Überschrift, Listen, Zitat, Code, Link;
+  Strg+B, Strg+I, und Enter setzt eine Liste fort
+- **Wiederholungen**: täglich, Montag bis Freitag, wöchentlich, monatlich, jährlich oder in eigenem Abstand. Ist eine
+  Aufgabe erledigt, entsteht die nächste mit neuem Datum und frischer Checkliste
+- **Formular für Anfragen**: Leute ohne Konto füllen es über einen geheimen Link aus, jede Anfrage wird eine Aufgabe.
+  Projekt-Admins schalten es in den Einstellungen ein und legen Spalte, Bearbeiter und Label fest
 - **Board-Filter** global für alle Benutzer: eigene Filter mit Name und **JQL** anlegen,
   bearbeiten und löschen; Standardfilter „Meine Aufgaben“ und „Offene Aufgaben“;
   mehrere Filter lassen sich kombinieren; der JQL-Editor vervollständigt Felder,
@@ -37,9 +43,10 @@ Details im Abschnitt „Sicherheit“ unten.
   Funktionen wie `currentUser()` und `today()`); Treffertabelle mit **sortierbaren Spalten** (Klick auf den
   Spaltenkopf, auf-/absteigend), **frei wählbaren Spalten** (pro Benutzer gemerkt) und
   **CSV-Export**; neue Felder der Aufgabe erscheinen automatisch in der Spaltenauswahl,
-  dazu Score, Checkliste, Kommentare, Dateien und Verknüpfungen; Treffer lassen sich
-  auswählen und **gesammelt bearbeiten** (Status, Bearbeiter, Priorität, Frist, Epic, Labels)
-  oder löschen
+  dazu Score, Checkliste, Kommentare, Dateien und Verknüpfungen
+- **Direkt in der Liste ändern**: ein Klick auf Status, Person, Priorität, Datum, Labels, Epic oder Wiederholung öffnet
+  die Auswahl, der Stift den Titel, jeweils mit „Rückgängig“; Pfeiltasten springen von Feld zu Feld. Angehakte Aufgaben
+  lassen sich **gesammelt bearbeiten**, in ein anderes Projekt verschieben oder archivieren
 - **Gespeicherte Suchen** global für alle Benutzer: Name, JQL, Ersteller und Datum,
   anlegen und öffnen in der Liste unter „Gespeichert“, löschen dort unter „Verwalten“
 - **Aufgabentypen** Aufgabe und Story (grünes Lesezeichen auf der Karte), Epic wird beim Anlegen als Typ gewählt;
@@ -48,7 +55,7 @@ Details im Abschnitt „Sicherheit“ unten.
   bedienbar; über das ⋯-Menü lässt sie sich auf ein Fenster umstellen
 - **Aufgabenfenster** schlicht: Beobachten, Link und ⋯-Menü (Poker, Archivieren) im Kopf; Kurzbeschreibung und
   Beschreibung speichern ohne Extra-Knopf; Checkliste mit Enter; Kommentare, Anhänge, Verknüpfungen und Verlauf als Reiter;
-  rechts eine Eigenschaftsliste (Status, Bearbeiter, Priorität, Typ, Epic, Start, Fällig, Labels)
+  rechts eine Eigenschaftsliste (Status, Bearbeiter, Priorität, Typ, Epic, Start, Fällig, Wiederholen, Labels)
 - **Epics** als eigener Kartentyp (Kronen-Symbol): Aufgaben bündeln, Status,
   Bearbeiter und Fristen der Aufgaben direkt im Epic sehen und bearbeiten
 - **Labels** auf allen Karten (auch Epics): farbige Kategorien, Filter auf dem Board
@@ -73,8 +80,9 @@ Details im Abschnitt „Sicherheit“ unten.
   Gelesen ist ein Eintrag erst, wenn man ihn abhakt oder seine Aufgabe öffnet; er lässt sich wieder auf ungelesen setzen
 - Dateianhänge an der Aufgabe (Bilder, PDFs, beliebige Dateien bis 5 MB)
 - Verlauf pro Aufgabe: wer hat was geändert (Titel, Status, Zuweisung, Checkliste, Kommentare, Dateien)
-- Kalender-Abo (ICS) für Google/Apple/Outlook, Link im Profil
-- Kalender-Monatsansicht, überfällige und nächste Fristen
+- **Kalender** mit Balken von Start bis Frist: ziehen verschiebt die Aufgabe, an den Enden ziehen verlängert sie (am Handy
+  lange drücken), das + an einem Tag legt eine an; daneben Überfälliges und die nächsten 7 Tage
+- Kalender-Abo (ICS) für Google/Apple/Outlook, Links in den Einstellungen des Projekts
 - Zeichnungen mit Excalidraw direkt an der Aufgabe (Vorschau auf der Karte + Vollbild-Editor)
 - Poker: gewichtete Priorisierung (Weighted Scoring) nach Nutzen, Kritikalität und Risiko
 - Sieben Farbschemata: Nacht (neutral), Loden (grün), Fuchs (warm), Bordeaux (Weinrot), Mitternacht (Nachtblau), Kohle (reines Schwarz für OLED-Handys), Hell
@@ -163,15 +171,27 @@ neu angelegte Zeichnungen.
 
 ## Kalender-Abo (ICS)
 
-Im Profil lässt sich ein persönlicher Link erzeugen:
+In den Einstellungen eines Projekts lassen sich persönliche Links erzeugen, für alle oder nur die eigenen Aufgaben:
 
 ```
-https://<deine-domain>/kanban/calendar.php?token=<32 Hexzeichen>
+https://<deine-domain>/kanban/calendar.php?token=<32 Hexzeichen>&project=WEB
 ```
 
 Der Feed enthält alle Aufgaben mit Fälligkeitsdatum als ganztägige Termine.
 Der Link funktioniert ohne Anmeldung – deshalb geheim halten. „Neu erzeugen“
 macht alte Links ungültig.
+
+## Formular für Anfragen
+
+Jedes Projekt kann ein Formular haben (Einstellungen › „Formular für Anfragen“):
+
+```
+https://<deine-domain>/kanban/form.php?f=<32 Hexzeichen>
+```
+
+Wer den Link hat, kann eine Anfrage schicken, sieht aber nichts vom Projekt. „Neuer Link“ macht den alten ungültig,
+„Ausschalten“ schließt das Formular. Es setzt keine Cookies und lässt je Anschluss höchstens 20 Anfragen in 10 Minuten
+und 100 am Tag zu, je Formular 300 am Tag. Meldung und E-Mail bekommt die zuständige Person, sonst die Projekt-Admins.
 
 ## Poker / Weighted Scoring
 
@@ -228,6 +248,7 @@ Datei kopieren = Backup. Für ein laufendes System zusätzlich die
 - Passwörter mit `password_hash()` (bcrypt)
 - CSRF-Schutz für alle schreibenden Aktionen
 - Prepared Statements
+- Seiten nur mit eigenen Skripten (Content-Security-Policy); was im Formular für Anfragen steht, bleibt Text
 - Datenbank außerhalb des Webroots; `data/` und `inc/` zusätzlich per
   `.htaccess` gesperrt
 - Sessions: HttpOnly, SameSite=Lax, Secure bei HTTPS

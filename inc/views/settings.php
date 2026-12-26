@@ -63,12 +63,12 @@ $projectCount = projects_total_count();
         <label class="calendar-url-row">
           <span>Alle Aufgaben</span>
           <input id="calendarUrl" readonly value="<?= h($calendarUrl) ?>" placeholder="Noch kein Kalender-Link erzeugt">
-          <button type="button" class="btn small" id="copyCalendar" <?= $calendarToken === '' ? 'disabled' : '' ?>>Kopieren</button>
+          <button type="button" class="btn small" id="copyCalendar" data-copy="#calendarUrl" <?= $calendarToken === '' ? 'disabled' : '' ?>>Kopieren</button>
         </label>
         <label class="calendar-url-row">
           <span>Nur meine Aufgaben</span>
           <input id="calendarMineUrl" readonly value="<?= h($calendarMineUrl) ?>" placeholder="Noch kein Kalender-Link erzeugt">
-          <button type="button" class="btn small" id="copyCalendarMine" <?= $calendarToken === '' ? 'disabled' : '' ?>>Kopieren</button>
+          <button type="button" class="btn small" id="copyCalendarMine" data-copy="#calendarMineUrl" <?= $calendarToken === '' ? 'disabled' : '' ?>>Kopieren</button>
         </label>
       </div>
       <div class="calendar-actions">
@@ -144,10 +144,78 @@ $projectCount = projects_total_count();
     </section>
 
     <?php if ($isAdmin):
+      $projectLabels = db()->prepare('SELECT id, name FROM labels WHERE project_id = ? ORDER BY name COLLATE DE');
+      $projectLabels->execute([$projectId]);
+      $projectLabels = $projectLabels->fetchAll();
+      $requestForm = project_form($projectId);
+      $requestUrl = notify_app_url() . '/form.php?f=' . ($requestForm['token'] ?? '');
+      $requestHidden = '<input type="hidden" name="form" value="project.form"><input type="hidden" name="id" value="' . $projectId . '">'
+          . '<input type="hidden" name="_csrf" value="' . h(csrf_token()) . '">';
+      $requestAction = h(project_url('settings')) . '#formular';
+    ?>
+    <section class="card-panel settings-section" id="formular">
+      <h2><?= icon('comment') ?> Formular für Anfragen</h2>
+      <p class="muted">Leute ohne Konto füllen es über einen geheimen Link aus. Jede Anfrage wird eine Aufgabe in diesem Projekt.</p>
+      <?php if (!$requestForm || (int)$requestForm['is_active'] === 0): ?>
+        <form method="post" action="<?= $requestAction ?>">
+          <?= $requestHidden ?>
+          <button type="submit" name="do" value="on" class="btn small primary">Einschalten</button>
+        </form>
+      <?php else: ?>
+        <div class="calendar-url-row">
+          <input id="formUrl" readonly value="<?= h($requestUrl) ?>" aria-label="Link zum Formular">
+          <button type="button" class="btn small" data-copy="#formUrl">Kopieren</button>
+          <a class="btn small ghost" href="<?= h($requestUrl) ?>" target="_blank" rel="noopener">Ansehen</a>
+        </div>
+        <form method="post" action="<?= $requestAction ?>" class="stack">
+          <?= $requestHidden ?>
+          <label class="field">Überschrift
+            <input name="title" value="<?= h($requestForm['title']) ?>" maxlength="100" required>
+          </label>
+          <div class="field">
+            <label for="formIntro">Text darüber <span class="hint">freiwillig, zum Beispiel mit einem Link zur Datenschutzerklärung</span></label>
+            <textarea id="formIntro" name="intro" rows="3" maxlength="2000" data-format-field><?= h($requestForm['intro']) ?></textarea>
+          </div>
+          <div class="grid-3">
+            <label class="field">Spalte
+              <select name="bucket_id">
+                <?php foreach (get_buckets() as $bucket): if ((int)$bucket['is_done'] === 0): ?>
+                  <option value="<?= (int)$bucket['id'] ?>" <?= (int)$bucket['id'] === (int)$requestForm['bucket_id'] ? 'selected' : '' ?>><?= h($bucket['name']) ?></option>
+                <?php endif; endforeach; ?>
+              </select>
+            </label>
+            <label class="field">Bearbeiter
+              <select name="assignee_id">
+                <option value="">Niemand</option>
+                <?php foreach (project_users($projectId) as $person): if ((int)$person['is_active'] === 1): ?>
+                  <option value="<?= (int)$person['id'] ?>" <?= (int)$person['id'] === (int)$requestForm['assignee_id'] ? 'selected' : '' ?>><?= h($person['display_name']) ?></option>
+                <?php endif; endforeach; ?>
+              </select>
+            </label>
+            <label class="field">Label
+              <select name="label_id">
+                <option value="">Keins</option>
+                <?php foreach ($projectLabels as $label): ?>
+                  <option value="<?= (int)$label['id'] ?>" <?= (int)$label['id'] === (int)$requestForm['label_id'] ? 'selected' : '' ?>><?= h($label['name']) ?></option>
+                <?php endforeach; ?>
+              </select>
+            </label>
+          </div>
+          <p class="hint">Ohne Bearbeiter bekommen die Projekt-Admins die Meldung.</p>
+          <label class="check"><input type="checkbox" name="need_email" value="1" <?= (int)$requestForm['need_email'] === 1 ? 'checked' : '' ?>> <span>E-Mail-Adresse verlangen</span></label>
+          <div class="profile-actions">
+            <button type="submit" name="do" value="save" class="btn small primary">Speichern</button>
+            <button type="submit" form="formNewLink" name="do" value="link" class="btn small ghost">Neuer Link</button>
+            <button type="submit" name="do" value="off" class="btn small ghost" formnovalidate>Ausschalten</button>
+          </div>
+        </form>
+        <form method="post" action="<?= $requestAction ?>" id="formNewLink" data-confirm="Neuen Link erzeugen? Der alte geht danach nicht mehr."><?= $requestHidden ?></form>
+      <?php endif; ?>
+    </section>
+
+    <?php
       $autoBuckets = db()->prepare('SELECT id, name FROM buckets WHERE project_id = ? ORDER BY position, id');
       $autoBuckets->execute([$projectId]);
-      $autoLabels = db()->prepare('SELECT id, name FROM labels WHERE project_id = ? ORDER BY name COLLATE DE');
-      $autoLabels->execute([$projectId]);
       $autoLog = db()->prepare('SELECT l.*, r.name AS rule_name FROM automation_log l JOIN automation_rules r ON r.id = l.rule_id WHERE l.project_id = ? ORDER BY l.id DESC LIMIT 15');
       $autoLog->execute([$projectId]);
       $autoData = [
@@ -165,7 +233,7 @@ $projectCount = projects_total_count();
           'hook_url' => notify_app_url() . '/hook.php',
           'project_code' => (string)($project['short_code'] ?? ''),
           'buckets' => array_map(static fn($b) => ['id' => (int)$b['id'], 'name' => $b['name']], $autoBuckets->fetchAll()),
-          'labels' => array_map(static fn($l) => ['id' => (int)$l['id'], 'name' => $l['name']], $autoLabels->fetchAll()),
+          'labels' => array_map(static fn($l) => ['id' => (int)$l['id'], 'name' => $l['name']], $projectLabels),
           'users' => array_map(static fn($u) => ['id' => (int)$u['id'], 'name' => $u['display_name']], project_users($projectId)),
           'priorities' => priorities(),
           'log' => array_map(static fn($l) => [
@@ -225,7 +293,7 @@ $projectCount = projects_total_count();
             </div>
             <div id="autoTestOut" class="auto-test-out"></div>
           </div>
-          <p class="hint">Platzhalter in Texten: {key} {title} {column} {assignee} {actor} {due} · Wenn/Sonst: der erste passende Zweig läuft, sonst „Sonst“ · „Weiter nur wenn“ beendet die Regel, wenn die Bedingung nicht passt.</p>
+          <p class="hint">Platzhalter in Texten: {key} {title} {column} {assignee} {actor} {due} {requester} · Wenn/Sonst: der erste passende Zweig läuft, sonst „Sonst“ · „Weiter nur wenn“ beendet die Regel, wenn die Bedingung nicht passt.</p>
         </div>
         <div class="dlg-foot">
           <button type="button" class="btn ghost" data-close>Abbrechen</button>

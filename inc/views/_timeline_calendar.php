@@ -21,6 +21,7 @@ foreach ($tcEvents as $tcEvent) {
     if ($tcStart === '' && $tcDue === '') {
         continue;
     }
+    $tcEvent['_only'] = $tcStart === '' ? 'due' : ($tcDue === '' ? 'start' : '');
     if ($tcStart === '') {
         $tcStart = $tcDue;
     }
@@ -124,10 +125,9 @@ foreach ($tcDayCounts as $tcDate => $tcCount) {
         $tcLaneEnds[$tcLane] = $tcSegment['col_end'];
         $tcSegments[$tcIndex]['lane'] = $tcLane;
     }
-    $tcLaneCount = $tcLaneEnds ? max(array_keys($tcLaneEnds)) + 1 : 0;
-    $tcWeekHeight = 26 + max(1, $tcLaneCount) * 18;
+    $tcLaneCount = $tcLaneEnds ? max(array_keys($tcLaneEnds)) + 1 : 1;
     ?>
-    <div class="tcal-week" style="min-height:<?= $tcWeekHeight ?>px">
+    <div class="tcal-week" style="--lanes:<?= $tcLaneCount ?>">
       <div class="tcal-days">
         <?php for ($tcD = 0; $tcD < 7; $tcD++): ?>
           <?php
@@ -154,8 +154,10 @@ foreach ($tcDayCounts as $tcDate => $tcCount) {
           $tcAssignee = $tcEvent['assignee_id'] !== null ? (int)$tcEvent['assignee_id'] : 0;
           $tcLabel = (string)($tcEvent['label'] ?? $tcEvent['title'] ?? '');
           ?>
-          <a class="tcal-bar<?= !empty($tcEvent['is_done']) ? ' is-done' : '' ?>" style="--c:<?= h($tcEvent['color'] ?? '#6264a7') ?>;left:calc(<?= round($tcLeft, 4) ?>% + 2px);width:calc(<?= round($tcWidth, 4) ?>% - 4px);top:<?= (int)$tcSegment['lane'] * 18 ?>px" href="<?= h($tcEvent['url']) ?>" data-open="<?= (int)$tcEvent['id'] ?>" data-project="<?= (int)$tcEvent['project_id'] ?>" data-start="<?= h($tcSegment['seg_start']) ?>" data-end="<?= h($tcSegment['seg_end']) ?>" data-event-start="<?= h($tcEvent['_start']) ?>" data-event-end="<?= h($tcEvent['_end']) ?>" data-assignee="<?= $tcAssignee ?>" data-event-id="<?= (int)$tcEvent['id'] ?>" title="<?= h($tcEvent['detail'] ?? $tcLabel) ?>">
+          <a class="tcal-bar<?= !empty($tcEvent['is_done']) ? ' is-done' : '' ?>" style="--c:<?= h($tcEvent['color'] ?? '#6264a7') ?>;left:calc(<?= round($tcLeft, 4) ?>% + 2px);width:calc(<?= round($tcWidth, 4) ?>% - 4px);--lane:<?= (int)$tcSegment['lane'] ?>" href="<?= h($tcEvent['url']) ?>" data-open="<?= (int)$tcEvent['id'] ?>" data-project="<?= (int)$tcEvent['project_id'] ?>" data-key="<?= h($tcEvent['key']) ?>" data-start="<?= h($tcSegment['seg_start']) ?>" data-end="<?= h($tcSegment['seg_end']) ?>" data-event-start="<?= h($tcEvent['_start']) ?>" data-event-end="<?= h($tcEvent['_end']) ?>" data-only="<?= $tcEvent['_only'] ?>" data-assignee="<?= $tcAssignee ?>" data-event-id="<?= (int)$tcEvent['id'] ?>" title="<?= h($tcEvent['detail'] ?? $tcLabel) ?>" draggable="false">
             <span class="tcal-bar-label"><?= h($tcLabel) ?></span>
+            <?php if ($tcSegment['seg_start'] === $tcEvent['_start']): ?><i data-edge="start"></i><?php endif; ?>
+            <?php if ($tcSegment['seg_end'] === $tcEvent['_end']): ?><i data-edge="due"></i><?php endif; ?>
           </a>
         <?php endforeach; ?>
       </div>
@@ -183,4 +185,8 @@ foreach ($tcDayCounts as $tcDate => $tcCount) {
     <?php if ($tcMobileCount === 0): ?><span class="tcal-mobile-empty">Keine Termine in diesem Monat.</span><?php endif; ?>
   </div>
 </div>
-<p class="hint tcal-hint" data-tcal-summary><?= $tcMonthTotal ?> Zeiträume · <?= $tcMonthConflicts === 1 ? '1 Tag' : $tcMonthConflicts . ' Tage' ?> mit Überschneidungen</p>
+<p class="hint tcal-hint">
+  <span data-tcal-summary><?= $tcMonthTotal ?> Zeiträume · <?= $tcMonthConflicts === 1 ? '1 Tag' : $tcMonthConflicts . ' Tage' ?> mit Überschneidungen</span>
+  <span class="for-mouse">Balken ziehen verschiebt die Aufgabe, an den Enden ziehen verlängert sie.</span>
+  <span class="for-touch">Balken lange drücken und ziehen verschiebt die Aufgabe.</span>
+</p>

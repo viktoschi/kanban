@@ -95,13 +95,12 @@ function notify_mail(string $to, string $subject, string $body): bool
         'Message-ID: <' . bin2hex(random_bytes(8)) . '@' . $host . '>',
         'MIME-Version: 1.0',
         'Content-Type: text/plain; charset=UTF-8',
-        'Content-Transfer-Encoding: 8bit',
+        'Content-Transfer-Encoding: quoted-printable',
         'X-Mailer: Kanban',
     ];
 
-    $body = str_replace(["\r\n", "\r"], "\n", $body);
-    $body = wordwrap($body, 78, "\n", false);
-    $body = str_replace("\n", "\r\n", $body);
+    // bricht zu lange Zeilen unsichtbar um; Mailserver lehnen Zeilen ab 1000 Zeichen ab
+    $body = quoted_printable_encode(str_replace("\n", "\r\n", str_replace(["\r\n", "\r"], "\n", $body)));
     $message = implode("\r\n", $headers) . "\r\n\r\n" . $body;
     $message = preg_replace('/^\./m', '..', $message);
     fwrite($fp, $message . "\r\n.\r\n");

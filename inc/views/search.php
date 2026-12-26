@@ -190,30 +190,30 @@ ob_start();
 </dialog>
 
 <div class="search-result-head">
-  <h2><?= (int)$searchTotal ?> <?= $searchTotal === 1 ? 'Aufgabe' : 'Aufgaben' ?></h2>
-  <?php if ($searchPages > 1): ?>
-    <span class="muted">Seite <?= (int)$searchPage ?> von <?= (int)$searchPages ?></span>
-  <?php endif; ?>
-  <div class="search-head-tools">
-    <?php if ($searchResults): ?>
-      <details class="col-picker" id="searchColumnPicker">
-        <summary class="btn small ghost" title="Sichtbare Spalten wählen"><?= icon('dots') ?><span>Spalten</span></summary>
-        <div class="col-picker-menu">
-          <p class="muted">Sichtbare Spalten</p>
-          <?php foreach ($searchColumns as $columnKey => $columnMeta): ?>
-            <label class="check col-check">
-              <input type="checkbox" data-col-toggle="<?= h($columnKey) ?>" <?= in_array($columnKey, $searchDefaultColumns, true) ? 'checked' : '' ?> data-default="<?= !empty($columnMeta['default']) ? '1' : '0' ?>">
-              <span><?= h($columnMeta['label']) ?></span>
-            </label>
-          <?php endforeach; ?>
-          <div class="col-picker-actions">
-            <button type="button" class="btn small ghost" data-cols-reset>Standard</button>
-            <button type="button" class="btn small ghost" data-cols-all>Alle</button>
-          </div>
-        </div>
-      </details>
-      <a class="btn small ghost" id="searchExport" href="<?= h($exportBase . '&export=csv') ?>" data-base="<?= h($exportBase) ?>" title="Alle Treffer als CSV exportieren"><?= icon('download') ?><span>CSV</span></a>
+  <div data-part="list-count">
+    <h2><?= (int)$searchTotal ?> <?= $searchTotal === 1 ? 'Aufgabe' : 'Aufgaben' ?></h2>
+    <?php if ($searchPages > 1): ?>
+      <span class="muted">Seite <?= (int)$searchPage ?> von <?= (int)$searchPages ?></span>
     <?php endif; ?>
+  </div>
+  <div class="search-head-tools">
+    <details class="col-picker" id="searchColumnPicker">
+      <summary class="btn small ghost" title="Sichtbare Spalten wählen"><?= icon('dots') ?><span>Spalten</span></summary>
+      <div class="col-picker-menu">
+        <p class="muted">Sichtbare Spalten</p>
+        <?php foreach ($searchColumns as $columnKey => $columnMeta): ?>
+          <label class="check col-check">
+            <input type="checkbox" data-col-toggle="<?= h($columnKey) ?>"<?= in_array($columnKey, $searchDefaultColumns, true) ? ' checked' : '' ?>>
+            <span><?= h($columnMeta['label']) ?></span>
+          </label>
+        <?php endforeach; ?>
+        <div class="col-picker-actions">
+          <button type="button" class="btn small ghost" data-cols-reset>Standard</button>
+          <button type="button" class="btn small ghost" data-cols-all>Alle</button>
+        </div>
+      </div>
+    </details>
+    <a class="btn small ghost" id="searchExport" href="<?= h($exportBase . '&export=csv') ?>" data-base="<?= h($exportBase) ?>" title="Alle Treffer als CSV exportieren"><?= icon('download') ?><span>CSV</span></a>
     <label class="search-per"><span>Pro Seite</span>
       <select id="searchPerPage" data-base="<?= h($perBase) ?>">
         <?php foreach ([25, 50, 100, 200] as $perOption): ?>
@@ -224,6 +224,37 @@ ob_start();
   </div>
 </div>
 
+<style>
+  <?php foreach (array_keys($searchColumns) as $columnKey): ?>
+  body:has([data-col-toggle="<?= h($columnKey) ?>"]:not(:checked)) [data-col="<?= h($columnKey) ?>"] { display: none !important; }
+  <?php endforeach; ?>
+</style>
+<script nonce="<?= h(csp_nonce()) ?>">
+(function () {
+  // Gemerkte Spalten vor dem ersten Zeichnen; später dazugekommene Standardspalten sind an
+  try {
+    var stored = JSON.parse(localStorage.getItem('kanban-search-cols-<?= (int)$user['id'] ?>'));
+    var early = Array.isArray(stored); // Form aus den ersten Fassungen
+    var cols = early ? stored : stored.cols;
+    var known = early ? ['id', 'title', 'status', 'assignee', 'priority', 'due', 'labels', 'epic', 'created', 'updated', 'type'] : stored.known;
+    document.querySelectorAll('[data-col-toggle]').forEach(function (box) {
+      var key = box.dataset.colToggle;
+      box.checked = cols.indexOf(key) !== -1 || (box.defaultChecked && known.indexOf(key) === -1);
+    });
+  } catch (e) {}
+})();
+</script>
+
+<?php
+/* Felder, die sich in der Zeile ändern lassen */
+$cellTitles = [
+    'title' => 'Titel ändern', 'status' => 'Status ändern', 'assignee' => 'Person ändern', 'priority' => 'Priorität ändern',
+    'due' => 'Frist ändern', 'start_date' => 'Startdatum ändern', 'labels' => 'Labels ändern', 'epic' => 'Epic ändern',
+    'repeat' => 'Wiederholung ändern',
+];
+?>
+<div class="table-wrap">
+<div data-part="list">
 <?php if ($jqlError !== ''): ?>
   <div class="card-panel search-empty">
     <p class="search-error"><?= h($jqlError) ?></p>
@@ -234,43 +265,12 @@ ob_start();
     <p class="muted">Keine Aufgabe passt dazu.</p>
   </div>
 <?php else: ?>
-  <script nonce="<?= h(csp_nonce()) ?>">
-  (function () {
-    try {
-      var raw = localStorage.getItem('kanban-search-cols-<?= (int)$user['id'] ?>');
-      if (!raw) return;
-      var stored = JSON.parse(raw);
-      var all = <?= json_encode(array_keys($searchColumns), JSON_UNESCAPED_UNICODE) ?>;
-      var defaults = <?= json_encode($searchDefaultColumns, JSON_UNESCAPED_UNICODE) ?>;
-      var cols;
-      var known;
-      if (Array.isArray(stored)) {
-        cols = stored.slice();
-        known = ['id', 'title', 'status', 'assignee', 'priority', 'due', 'labels', 'epic', 'created', 'updated', 'type'];
-      } else if (stored && Array.isArray(stored.cols)) {
-        cols = stored.cols.slice();
-        known = Array.isArray(stored.known) ? stored.known : all.slice();
-      } else {
-        return;
-      }
-      defaults.forEach(function (key) {
-        if (known.indexOf(key) === -1 && cols.indexOf(key) === -1) cols.push(key);
-      });
-      var hidden = all.filter(function (key) { return cols.indexOf(key) === -1; });
-      if (!hidden.length) return;
-      var style = document.createElement('style');
-      style.textContent = hidden.map(function (key) { return '[data-col="' + key + '"]'; }).join(',') + '{display:none!important}';
-      document.head.appendChild(style);
-    } catch (e) {}
-  })();
-  </script>
-  <div class="table-wrap">
     <table class="table search-table">
       <thead>
         <tr>
           <th class="search-check-col"><input type="checkbox" id="searchSelectAll" aria-label="Alle auf dieser Seite auswählen"></th>
           <?php foreach ($searchColumns as $columnKey => $columnMeta): ?>
-            <th data-col="<?= h($columnKey) ?>" data-default="<?= !empty($columnMeta['default']) ? '1' : '0' ?>">
+            <th data-col="<?= h($columnKey) ?>">
               <?php if (!empty($columnMeta['sort'])): ?>
                 <?php $isActiveSort = $activeSort === $columnMeta['sort']; ?>
                 <a class="sort-link<?= $isActiveSort ? ' active' : '' ?>" href="<?= h($sortUrl($columnMeta['sort'])) ?>" title="<?= $isActiveSort && $activeDir === 'desc' ? 'Aufsteigend sortieren' : 'Absteigend sortieren' ?>">
@@ -290,21 +290,30 @@ ob_start();
           $due = due_info($result['due_date'] ?? null);
           $prio = priority_meta((string)$result['priority']);
           $resultLabels = $searchLabelsByTicket[(int)$result['id']] ?? [];
+          $resultKey = ticket_key((int)$result['id'], (int)$result['project_id']);
           $excerpt = trim(preg_replace('/\s+/u', ' ', (string)$result['description']) ?? '');
           if ($excerpt === '') {
               $excerpt = markdown_plain((string)($result['summary'] ?? ''));
           }
           ?>
-          <tr data-search-row="<?= (int)$result['id'] ?>">
-            <td class="search-check-col"><input type="checkbox" class="search-check" value="<?= (int)$result['id'] ?>" data-bucket="<?= (int)$result['bucket_id'] ?>" data-epic="<?= (int)$result['is_epic'] ?>" aria-label="Aufgabe <?= h(ticket_key((int)$result['id'], (int)$result['project_id'])) ?> auswählen"></td>
+          <tr data-id="<?= (int)$result['id'] ?>" data-key="<?= h($resultKey) ?>" data-type="<?= $isEpic ? 'epic' : h((string)$result['issue_type']) ?>" data-title="<?= h($result['title']) ?>" data-repeat="<?= h(repeat_value($result['repeat_rule'])) ?>" data-bucket="<?= (int)$result['bucket_id'] ?>" data-who="<?= (int)$result['assignee_id'] ?>" data-prio="<?= h($result['priority']) ?>" data-start="<?= h($result['start_date']) ?>" data-due="<?= h($result['due_date']) ?>" data-labels="<?= h(implode(',', array_column($resultLabels, 'id'))) ?>" data-epic="<?= (int)$result['epic_id'] ?>">
+            <td class="search-check-col"><input type="checkbox" class="search-check" value="<?= (int)$result['id'] ?>" aria-label="Aufgabe <?= h($resultKey) ?> auswählen"></td>
             <?php foreach ($searchColumns as $columnKey => $columnMeta): ?>
-              <td data-col="<?= h($columnKey) ?>" data-default="<?= !empty($columnMeta['default']) ? '1' : '0' ?>"<?= $columnKey === 'title' ? ' class="search-title-cell"' : '' ?>>
+              <?php
+              $cellTag = isset($cellTitles[$columnKey]) && !($isEpic && in_array($columnKey, ['epic', 'repeat'], true))
+                  ? '<button type="button" class="list-cell" data-cell="' . h($columnKey) . '" tabindex="-1"' . ($columnKey === 'title' ? '' : ' aria-haspopup="menu" aria-expanded="false"') . ' title="' . h($cellTitles[$columnKey]) . '">'
+                  : '';
+              // Titel und Epic sind Links; dort sitzt daneben ein Stift
+              $cellLinked = $columnKey === 'title' || ($columnKey === 'epic' && !empty($result['epic_id']) && !empty($result['epic_title']));
+              ?>
+              <td data-col="<?= h($columnKey) ?>"<?= $columnKey === 'title' ? ' class="search-title-cell"' : '' ?>>
+                <?= $cellLinked ? '' : $cellTag ?>
                 <?php if ($columnKey === 'id'): ?>
-                  <span class="search-id"><?= h(ticket_key((int)$result['id'], (int)$result['project_id'])) ?></span>
+                  <span class="search-id"><?= h($resultKey) ?></span>
                 <?php elseif ($columnKey === 'title'): ?>
-                  <a class="search-title" data-open="<?= (int)$result['id'] ?>" data-project="<?= (int)$result['project_id'] ?>" href="<?= h(ticket_url((int)$result['id'], (int)$result['project_id'])) ?>">
-                    <?php if ($isEpic): ?><span class="search-epic-crown" title="Epic"><?= icon('epic') ?></span><?php endif; ?><?= h($result['title']) ?>
-                  </a>
+                  <a class="search-title" data-open="<?= (int)$result['id'] ?>" data-project="<?= (int)$result['project_id'] ?>" href="<?= h(ticket_url((int)$result['id'], (int)$result['project_id'])) ?>"><?php
+                    if ($isEpic): ?><span class="search-epic-crown" title="Epic"><?= icon('epic') ?></span><?php endif; ?><?= h($result['title']) ?></a>
+                  <?= $cellTag . icon('pen') ?></button>
                   <?php if ($excerpt !== ''): ?><span class="search-excerpt"><?= h(mb_substr($excerpt, 0, 120)) ?><?= mb_strlen($excerpt) > 120 ? '…' : '' ?></span><?php endif; ?>
                 <?php elseif ($columnKey === 'status'): ?>
                   <span class="status-pill" style="--c:<?= h($result['bucket_color']) ?>"><?= h($result['bucket_name']) ?></span>
@@ -328,6 +337,9 @@ ob_start();
                   <?php else: ?>
                     <span class="cell-empty">–</span>
                   <?php endif; ?>
+                  <?= repeat_mark($result) ?>
+                <?php elseif ($columnKey === 'repeat'): ?>
+                  <?= $result['repeat_rule'] !== '' ? h(repeat_label($result['repeat_rule'])) : '<span class="cell-empty">–</span>' ?>
                 <?php elseif ($columnKey === 'labels'): ?>
                   <?php if ($resultLabels): ?>
                     <span class="search-label-list">
@@ -342,6 +354,7 @@ ob_start();
                 <?php elseif ($columnKey === 'epic'): ?>
                   <?php if (!empty($result['epic_id']) && !empty($result['epic_title'])): ?>
                     <a class="search-epic-link" data-open="<?= (int)$result['epic_id'] ?>" data-project="<?= (int)$result['project_id'] ?>" href="<?= h(ticket_url((int)$result['epic_id'], (int)$result['project_id'])) ?>"><?= icon('epic') ?><span><?= h($result['epic_title']) ?></span></a>
+                    <?= $cellTag . icon('pen') ?></button>
                   <?php else: ?>
                     <span class="cell-empty">–</span>
                   <?php endif; ?>
@@ -372,6 +385,8 @@ ob_start();
                     <?php $resultType = (string)($result['issue_type'] ?? 'task'); ?>
                     <span class="search-type type-<?= h($resultType) ?>"><?= $resultType !== 'task' ? issue_type_icon($resultType) : '' ?><span><?= h(issue_type_label($result)) ?></span></span>
                   <?php endif; ?>
+                <?php elseif ($columnKey === 'requester'): ?>
+                  <?= $result['requester_name'] !== '' ? '<span title="' . h($result['requester_email']) . '">' . h($result['requester_name']) . '</span>' : '<span class="cell-empty">–</span>' ?>
                 <?php else: ?>
                   <?php $autoValue = (string)($result[$columnKey] ?? ''); ?>
                   <?php if ($autoValue === ''): ?>
@@ -384,16 +399,19 @@ ob_start();
                     <span class="search-auto-value"><?= h(mb_strlen($autoValue) > 160 ? mb_substr($autoValue, 0, 157) . '…' : $autoValue) ?></span>
                   <?php endif; ?>
                 <?php endif; ?>
+                <?= $cellTag !== '' && !$cellLinked ? '</button>' : '' ?>
               </td>
             <?php endforeach; ?>
           </tr>
         <?php endforeach; ?>
       </tbody>
     </table>
-  </div>
+<?php endif; ?>
+</div>
+</div>
 
+<div class="search-pagination" data-part="list-pages">
   <?php if ($searchPages > 1): ?>
-    <div class="search-pagination">
       <?php if ($searchPage > 1): ?>
         <a class="btn small ghost" href="<?= h($pageUrl($searchPage - 1)) ?>"><?= icon('left') ?> Zurück</a>
       <?php endif; ?>
@@ -401,12 +419,11 @@ ob_start();
       <?php if ($searchPage < $searchPages): ?>
         <a class="btn small ghost" href="<?= h($pageUrl($searchPage + 1)) ?>">Weiter <?= icon('right') ?></a>
       <?php endif; ?>
-    </div>
   <?php endif; ?>
-<?php endif; ?>
+</div>
 
 <div class="bulk-bar" id="bulkBar" hidden>
-  <span class="bulk-count"><strong id="bulkCount">0</strong> ausgewählt</span>
+  <span class="bulk-count"><strong data-bulk-count>0</strong> ausgewählt</span>
   <button type="button" class="btn small primary" id="bulkEditOpen"><?= icon('dots') ?> Bearbeiten</button>
   <?php $bulkMoveProjects = array_values(array_filter(projects_all(), static fn($p) => (int)$p['id'] !== current_project_id())); ?>
   <?php if ($bulkMoveProjects): ?>
@@ -424,7 +441,7 @@ ob_start();
       <button type="button" class="icon-btn" data-close title="Schließen"><?= icon('x') ?></button>
     </header>
     <div class="dialog-body">
-      <p class="muted"><strong id="bulkMoveCount">0</strong> ausgewählt. Jede Aufgabe bekommt im Zielprojekt einen neuen Schlüssel; der alte führt weiter zur Aufgabe.</p>
+      <p class="muted"><strong data-bulk-count>0</strong> ausgewählt. Jede Aufgabe bekommt im Zielprojekt einen neuen Schlüssel; der alte führt weiter zur Aufgabe.</p>
       <label class="field">Zielprojekt
         <select name="project_id" required>
           <option value="">– bitte wählen –</option>
@@ -449,13 +466,13 @@ ob_start();
       <button type="button" class="icon-btn" data-close title="Schließen"><?= icon('x') ?></button>
     </header>
     <div class="dialog-body">
-      <p class="muted"><strong id="bulkDialogCount">0</strong> ausgewählt. Nur geänderte Felder werden übernommen.</p>
+      <p class="muted"><strong data-bulk-count>0</strong> ausgewählt. Nur geänderte Felder werden übernommen.</p>
       <div class="grid-2">
         <label class="field">Status
           <select name="bucket_id">
             <option value="">unverändert</option>
             <?php foreach ($searchBuckets as $bulkBucket): ?>
-              <option value="<?= (int)$bulkBucket['id'] ?>" data-wip="<?= (int)$bulkBucket['wip_limit'] ?>" data-tasks="<?= (int)($bulkBucket['task_count'] ?? 0) ?>" data-name="<?= h($bulkBucket['name']) ?>"><?= h($bulkBucket['name']) ?></option>
+              <option value="<?= (int)$bulkBucket['id'] ?>"><?= h($bulkBucket['name']) ?></option>
             <?php endforeach; ?>
           </select>
         </label>

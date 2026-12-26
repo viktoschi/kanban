@@ -5,6 +5,7 @@ require_once __DIR__ . '/markdown.php';
 require_once __DIR__ . '/push.php';
 require_once __DIR__ . '/images.php';
 require_once __DIR__ . '/automation.php';
+require_once __DIR__ . '/repeat.php';
 
 function h($value): string
 {
@@ -26,12 +27,23 @@ function json_out(array $data, int $code = 200): void
         throw new ApiOutput($data, $code);
     }
     if (!empty($data['ok'])) {
-        automation_flush(); // Regeln vor der Antwort, damit die Oberfläche den neuen Stand sieht
+        $data += run_follow_ups(); // vor der Antwort, damit die Oberfläche den neuen Stand sieht
     }
     http_response_code($code);
     header('Content-Type: application/json; charset=utf-8');
     echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     exit;
+}
+
+/** Was eine Änderung nach sich zieht: Wiederholungen, dann die Regeln, die wieder etwas erledigen können */
+function run_follow_ups(): array
+{
+    repeat_flush();
+    automation_flush();
+    repeat_flush();
+    $repeated = $GLOBALS['KANBAN_REPEATED'] ?? [];
+    $GLOBALS['KANBAN_REPEATED'] = [];
+    return $repeated ? ['repeated' => $repeated] : [];
 }
 
 function redirect(string $url): void
@@ -529,6 +541,34 @@ function ticket_number(int $ticketId): int
     return $cache[$ticketId];
 }
 
+/**
+ * Neue Aufgabe mit der nächsten Nummer des Projekts, ganz unten in der Spalte. $fields: weitere Spalten der Tabelle tickets.
+ * Gehört in eine Transaktion.
+ */
+function ticket_insert(int $projectId, int $bucketId, array $fields): int
+{
+    $pdo = db();
+    $now = date('Y-m-d H:i:s');
+    $fields += [
+        'project_id' => $projectId, 'bucket_id' => $bucketId, 'sprint_id' => sprint_for_new_ticket($projectId),
+        'created_at' => $now, 'updated_at' => $now,
+    ];
+    $pdo->prepare('UPDATE projects SET ticket_counter = ticket_counter + 1 WHERE id = ?')->execute([$projectId]);
+    $st = $pdo->prepare('INSERT INTO tickets (' . implode(', ', array_keys($fields)) . ', ticket_number, position)
+        VALUES (' . str_repeat('?, ', count($fields)) . '(SELECT ticket_counter FROM projects WHERE id = ?),
+            (SELECT COALESCE(MAX(position), 0) + 10 FROM tickets WHERE bucket_id = ?))');
+    $st->execute([...array_values($fields), $projectId, $bucketId]);
+    return (int)$pdo->lastInsertId();
+}
+
+/** Die gewünschte Spalte, solange sie offen ist, sonst die erste offene */
+function open_bucket(int $projectId, int $wish): int
+{
+    $st = db()->prepare('SELECT id FROM buckets WHERE project_id = ? ORDER BY (id = ? AND is_done = 0) DESC, is_done, position, id LIMIT 1');
+    $st->execute([$projectId, $wish]);
+    return (int)$st->fetchColumn() ?: throw new InvalidArgumentException('Dieses Projekt hat noch keine Spalten.');
+}
+
 function ticket_key(int $ticketId, ?int $projectId = null): string
 {
     if ($ticketId <= 0) {
@@ -650,7 +690,7 @@ function project_context(): array
         'projectCode' => project_code($projectId),
         'project_admin' => is_project_admin(current_user(), $projectId) ? 1 : 0,
         'users' => $pick(project_users($projectId), ['id', 'is_active'], ['username', 'display_name', 'color']),
-        'buckets' => $pick(get_buckets(), ['id', 'is_done', 'wip_limit', 'assignee_count'], ['name', 'color']),
+        'buckets' => $pick(get_buckets(), ['id', 'is_done', 'wip_limit', 'assignee_count', 'task_count'], ['name', 'color']),
         'labels' => $pick(labels_all(), ['id'], ['name', 'color']),
         'epics' => $pick($rows('SELECT id, title FROM tickets WHERE is_epic = 1 AND project_id = ? AND archived_at IS NULL ORDER BY title COLLATE DE'), ['id'], ['title']),
         'ticketNumbers' => (object)array_map('intval', array_column($numbers, 'ticket_number', 'id')),
@@ -801,7 +841,9 @@ function tickets_move_to_project(array $ids, int $targetProjectId, int $userId):
     }
     $idSet = array_flip($ids);
     $ph = implode(',', array_fill(0, count($ids), '?'));
-    $st = $pdo->prepare('SELECT t.*, b.name AS bucket_name FROM tickets t JOIN buckets b ON b.id = t.bucket_id WHERE t.id IN (' . $ph . ') ORDER BY t.ticket_number, t.id');
+    $st = $pdo->prepare('SELECT t.*, b.name AS bucket_name, rb.name AS repeat_bucket FROM tickets t
+        JOIN buckets b ON b.id = t.bucket_id LEFT JOIN buckets rb ON rb.id = t.repeat_bucket_id
+        WHERE t.id IN (' . $ph . ') ORDER BY t.ticket_number, t.id');
     $st->execute($ids);
     $tickets = $st->fetchAll();
 
@@ -826,7 +868,7 @@ function tickets_move_to_project(array $ids, int $targetProjectId, int $userId):
         $readCounter = $pdo->prepare('SELECT ticket_counter FROM projects WHERE id = ?');
         $maxPos = $pdo->prepare('SELECT COALESCE(MAX(position), 0) + 10 FROM tickets WHERE bucket_id = ?');
         $alias = $pdo->prepare('INSERT OR REPLACE INTO ticket_key_aliases (project_id, ticket_number, ticket_id, created_at) VALUES (?, ?, ?, ?)');
-        $update = $pdo->prepare('UPDATE tickets SET project_id = ?, ticket_number = ?, bucket_id = ?, position = ?, assignee_id = ?, epic_id = ?, sprint_id = NULL, updated_at = ? WHERE id = ?');
+        $update = $pdo->prepare('UPDATE tickets SET project_id = ?, ticket_number = ?, bucket_id = ?, position = ?, assignee_id = ?, epic_id = ?, sprint_id = NULL, repeat_bucket_id = ?, updated_at = ? WHERE id = ?');
         $ticketLabels = $pdo->prepare('SELECT l.name, l.color FROM ticket_labels tl JOIN labels l ON l.id = tl.label_id WHERE tl.ticket_id = ?');
         $findLabel = $pdo->prepare('SELECT id FROM labels WHERE project_id = ? AND name = ? COLLATE NOCASE');
         $makeLabel = $pdo->prepare('INSERT INTO labels (project_id, name, color, created_at) VALUES (?, ?, ?, ?)');
@@ -857,7 +899,8 @@ function tickets_move_to_project(array $ids, int $targetProjectId, int $userId):
             $labels = $ticketLabels->fetchAll();
 
             $alias->execute([$oldProject, (int)$t['ticket_number'], $id, $now]);
-            $update->execute([$targetProjectId, $number, $bucketId, $position, $assignee, $epic, $now, $id]);
+            $repeatBucket = $bucketByName[mb_strtolower(trim((string)$t['repeat_bucket']))] ?? null;
+            $update->execute([$targetProjectId, $number, $bucketId, $position, $assignee, $epic, $repeatBucket, $now, $id]);
 
             $dropLabels->execute([$id]);
             foreach ($labels as $l) {
@@ -1324,6 +1367,9 @@ function ticket_event_log(int $ticketId, ?int $userId, string $kind, ?string $fi
     $st = db()->prepare('INSERT INTO ticket_events (ticket_id, user_id, kind, field, old_value, new_value, created_at, automated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
     $st->execute([$ticketId, $userId, $kind, $field, $oldValue, $newValue, date('Y-m-d H:i:s'), $userId === null ? 1 : 0]);
     automation_enqueue($ticketId, $userId, $kind, $field, $oldValue, $newValue);
+    if ($kind === 'update' && ($field === 'bucket' || $field === 'repeat')) {
+        repeat_enqueue($ticketId, $userId);
+    }
 }
 
 function ticket_event_text(array $e): string
@@ -1338,7 +1384,10 @@ function ticket_event_text(array $e): string
 
     switch ((string)$e['kind']) {
         case 'created':
-            return $noun . ' erstellt';
+            if ($e['field'] === 'form') {
+                return 'Anfrage von ' . $new;
+            }
+            return $noun . ' erstellt' . ($new !== '' ? ', Wiederholung von ' . $new : '');
         case 'update':
             switch ((string)$e['field']) {
                 case 'title':
@@ -1365,8 +1414,14 @@ function ticket_event_text(array $e): string
                     return 'Verschoben: ' . $old . ' → ' . $new;
                 case 'issue_type':
                     return 'Typ: ' . ($old !== '' ? $old : '–') . ' → ' . ($new !== '' ? $new : '–');
+                case 'repeat':
+                    return 'Wiederholen: ' . ($old !== '' ? $old : 'Nie') . ' → ' . ($new !== '' ? $new : 'Nie');
             }
             return $noun . ' geändert';
+        case 'repeat_next':
+            return 'Nächste Aufgabe angelegt: ' . $new;
+        case 'repeat_back':
+            return 'Nächste Aufgabe wieder entfernt: ' . $new;
         case 'automation':
             return 'Automatik „' . $old . '“: ' . $new;
         case 'dependency_add':
@@ -1405,11 +1460,14 @@ function ticket_event_text(array $e): string
     return 'Änderung';
 }
 
-/** Name zu einem Kommentar oder Verlaufseintrag; ohne Person: Automatik oder gelöschtes Konto. */
+/** Name zu einem Kommentar oder Verlaufseintrag; ohne Person: Formular, Automatik oder gelöschtes Konto. */
 function author_label(array $row): string
 {
     if ($row['user_id'] !== null) {
         return (string)($row['display_name'] ?? 'Gelöschter Nutzer');
+    }
+    if (($row['field'] ?? '') === 'form') {
+        return 'Formular';
     }
     return !empty($row['automated']) ? 'Automatik' : 'Gelöschter Nutzer';
 }
@@ -1509,6 +1567,7 @@ function search_auto_ticket_columns(): array
         'updated_at', 'is_epic', 'epic_id', 'ticket_number', 'issue_type', 'parent_id',
         'score', 'checklist', 'comments', 'files', 'relations', 'labels',
         'status', 'assignee', 'due', 'epic', 'type', 'board', 'archived_at', 'archived_by',
+        'repeat_rule', 'requester_name', 'requester_email',
     ];
     try {
         $columns = db()->query('PRAGMA table_info(tickets)')->fetchAll();
@@ -1526,6 +1585,12 @@ function search_auto_ticket_columns(): array
         $auto[$name] = strtolower((string)($column['type'] ?? ''));
     }
     return $auto;
+}
+
+/** JQL kommt base64-codiert an; im Klartext hält die Firewall mancher Hoster sie für einen Angriff. */
+function jql_decode(string $encoded): string
+{
+    return mb_substr(trim(mb_scrub((string)base64_decode(strtr($encoded, '-_', '+/')))), 0, 2000);
 }
 
 /** Zusatzspalten mit deutschem Namen; nur diese stehen ohne Auswahl in der Liste. */
@@ -1575,6 +1640,7 @@ function search_columns(): array
         // Ohne Bewertungen aus dem Poker bliebe die Spalte leer
         'score' => ['label' => 'Score', 'sort' => 'score', 'default' => (bool)db()->query('SELECT EXISTS (SELECT 1 FROM ticket_ratings)')->fetchColumn(), 'computed' => true],
         'due' => ['label' => 'Frist', 'sort' => 'due', 'default' => true],
+        'repeat' => ['label' => 'Wiederholung', 'sort' => 'repeat', 'default' => false],
         'labels' => ['label' => 'Labels', 'sort' => null, 'default' => true],
         'epic' => ['label' => 'Epic', 'sort' => 'epic', 'default' => true],
         'checklist' => ['label' => 'Checkliste', 'sort' => 'checklist', 'default' => false, 'computed' => true],
@@ -1584,6 +1650,7 @@ function search_columns(): array
         'created' => ['label' => 'Erstellt', 'sort' => 'created', 'default' => false],
         'updated' => ['label' => 'Geändert', 'sort' => 'updated', 'default' => false],
         'type' => ['label' => 'Typ', 'sort' => 'type', 'default' => false],
+        'requester' => ['label' => 'Anfrage von', 'sort' => 'requester', 'default' => false],
     ];
 
     foreach (search_auto_ticket_columns() as $name => $type) {
@@ -1631,6 +1698,8 @@ function search_csv_value(string $column, array $row): string
             return isset($row['score_value']) && $row['score_value'] !== null ? (string)(int)$row['score_value'] : '';
         case 'due':
             return (string)($row['due_date'] ?? '');
+        case 'repeat':
+            return repeat_label((string)$row['repeat_rule']);
         case 'labels':
             return (string)($row['label_names'] ?? '');
         case 'epic':
@@ -1650,6 +1719,8 @@ function search_csv_value(string $column, array $row): string
             return (string)($row['updated_at'] ?? '');
         case 'type':
             return issue_type_label($row);
+        case 'requester':
+            return trim($row['requester_name'] . ' ' . $row['requester_email']);
     }
     return (string)($row[$column] ?? '');
 }
