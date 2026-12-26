@@ -227,4 +227,4 @@ damit ein anderer Agent weiß, wo was liegt. Hochladen: `python D:\coding\repos\
 - **Zahlen in der Navigation** aus `nav_counts()`: eigene Aufgaben bis heute, Ungelesenes, offene Aufgaben je Projekt. Die API liefert sie als `nav` mit, `setCounts()` trägt sie ein.
 - **Liste** (früher „Suche“): eine Filterzeile statt des Formulars, am Handy Karten statt einer breiten Tabelle. Die JQL-Abfrage merkt sich die Sitzung je Projekt (`$_SESSION['jql']`).
 - **Handy:** unten Mein Tag, Board, Kalender, Briefkasten, Mehr; das Projekt wechselt man in der Kopfzeile. Die Kurzbefehle der installierten App öffnen Board, neue Aufgabe und Briefkasten.
-- **Korrekturen:** Zeichnungen ließen sich nicht speichern, wenn in einem anderen Tab ein anderes Projekt offen war (`api_sketch_ticket()`). Die Spalte „Score“ steht nur noch in der Liste, wenn es Bewertungen gibt.
+- **Korrekturen:** Zeichnungen ließen sich nicht speichern, wenn in einem anderen Tab ein anderes Projekt offen war (`api_sketch_ticket()`). Die Spalte „Score“ ist in der Liste nur noch dann von selbst eingeblendet, wenn es Bewertungen gibt; auswählen lässt sie sich immer.
