@@ -17,10 +17,10 @@ $next = $first->modify('+1 month');
 $weekdays = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 ?>
 <div class="cal-toolbar">
-  <a class="icon-btn" href="index.php?view=calendar&amp;v=2&amp;y=<?= (int)$prev->format('Y') ?>&amp;m=<?= (int)$prev->format('n') ?>" title="Vorheriger Monat"><?= icon('left') ?></a>
+  <a class="icon-btn" href="<?= h(project_url('calendar', ['y' => $prev->format('Y'), 'm' => $prev->format('n')])) ?>" title="Vorheriger Monat"><?= icon('left') ?></a>
   <h2><?= h(de_month($month) . ' ' . $year) ?></h2>
-  <a class="icon-btn" href="index.php?view=calendar&amp;v=2&amp;y=<?= (int)$next->format('Y') ?>&amp;m=<?= (int)$next->format('n') ?>" title="Nächster Monat"><?= icon('right') ?></a>
-  <a class="btn ghost small" href="index.php?view=calendar&amp;v=2">Heute</a>
+  <a class="icon-btn" href="<?= h(project_url('calendar', ['y' => $next->format('Y'), 'm' => $next->format('n')])) ?>" title="Nächster Monat"><?= icon('right') ?></a>
+  <a class="btn ghost small" href="<?= h(project_url('calendar')) ?>">Heute</a>
 </div>
 
 <div class="cal-layout">

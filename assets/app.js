@@ -19,6 +19,7 @@
     plus: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>',
     pen: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l4-1 11-11a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/><path d="M13.5 6.5l3 3"/></svg>',
     eye: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>',
+    search: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20.5 20.5-4.5-4.5"/></svg>',
     link: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1.2 1.2"/><path d="M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1.2-1.2"/></svg>',
     user: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4.5 20c1-3.7 4-5.8 7.5-5.8s6.5 2.1 7.5 5.8"/></svg>',
     calendar: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>',
@@ -67,8 +68,13 @@
     return code ? code + '-' + number : '#' + number;
   }
 
+  /* Adresse einer Seite im aktuellen Projekt */
+  function projectUrl(view) {
+    return 'index.php?view=' + view + '&project=' + encodeURIComponent(boot.projectCode);
+  }
+
   function ticketShortPathForKey(key) {
-    if (!key) return 'index.php?view=board';
+    if (!key) return projectUrl('board');
     return (boot.basePath || '') + '/' + encodeURIComponent(key);
   }
 
@@ -779,8 +785,14 @@
     return String(value).replace('.', ',');
   }
 
-  async function api(action, data) {
-    const res = await fetch('api.php?action=' + encodeURIComponent(action), {
+  /* Jede Abfrage nennt ihr Projekt: In einem anderen Tab kann längst ein anderes offen sein */
+  function apiUrl(action, projectId) {
+    const project = projectId || boot.project_id;
+    return 'api.php?action=' + encodeURIComponent(action) + (project ? '&project=' + project : '');
+  }
+
+  async function api(action, data, projectId) {
+    const res = await fetch(apiUrl(action, projectId), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
       body: JSON.stringify(data || {})
@@ -794,6 +806,25 @@
       throw err;
     }
     return out;
+  }
+
+  /* ---------------- Anderes Projekt, gleiche Seite ----------------
+     Spalten, Personen, Labels … in boot gelten immer für ein Projekt. Wer eine Aufgabe aus einem anderen öffnet
+     oder dort eine anlegt, holt sie sich mit enterProject und stellt danach den Stand davor wieder her. */
+
+  function projectContext() {
+    const context = {};
+    ['project_id', 'projectCode', 'project_admin', 'users', 'buckets', 'labels', 'epics', 'ticketNumbers'].forEach(function (key) { context[key] = boot[key]; });
+    return context;
+  }
+
+  /* null, wenn es das Projekt ist, das schon gilt */
+  async function loadProject(id) {
+    return Number(id) && Number(id) !== boot.project_id ? (await api('project.meta', {}, Number(id))).project : null;
+  }
+
+  async function enterProject(id) {
+    Object.assign(boot, await loadProject(id));
   }
 
   /* action = { label, run } setzt einen Knopf in die Meldung, etwa „Rückgängig“ */
@@ -834,15 +865,34 @@
     return { hide: hide };
   }
 
+  /* Zahlen in Seitenleiste, Handy-Leiste und Briefkasten */
+  function setCounts(nav) {
+    const counts = { today: nav.today, unread: nav.unread };
+    Object.keys(nav.projects).forEach(function (id) { counts['project-' + id] = nav.projects[id]; });
+    $$('[data-count]').forEach(function (el) {
+      const count = counts[el.dataset.count];
+      if (count === undefined) return;
+      el.hidden = !count;
+      el.textContent = count > 99 && !el.matches('.nav-count') ? '99+' : count;
+    });
+    $$('[data-notes-read]').forEach(function (button) { button.hidden = !nav.unread; });
+  }
+
   /* Meldung zeigen, nachdem die Seite neu geladen hat */
-  function toastAfterReload(text) {
-    try { sessionStorage.setItem('kanban-toast', text); } catch (e) { /* dann eben ohne */ }
+  function toastAfterReload(text, link) {
+    try { sessionStorage.setItem('kanban-toast', JSON.stringify([text, link || ''])); } catch (e) { /* dann eben ohne */ }
+  }
+
+  /* „Öffnen“ in einer Meldung */
+  function openLink(href) {
+    return { label: 'Öffnen', run: function () { window.location.href = href; } };
   }
   try {
     const late = sessionStorage.getItem('kanban-toast');
     if (late) {
       sessionStorage.removeItem('kanban-toast');
-      toast(late);
+      const [text, link] = JSON.parse(late);
+      toast(text, 'ok', link ? openLink(link) : null);
     }
   } catch (e) { /* ohne Speicher keine Meldung */ }
 
@@ -987,10 +1037,11 @@
 
   /* ---------------- Ticket-Dialog ---------------- */
 
-  let dirtyTicket = false;     // geändert: Seiten ohne Board laden beim Schließen neu
+  let dirtyTicket = false;     // geändert: Seiten, die nicht nachziehen, laden beim Schließen neu
   let ticketTab = 'comments';
   let currentTicketId = null;
   let ticketRun = 0;           // nur die zuletzt angeklickte Aufgabe wird gezeigt
+  let ticketFrom = null;       // Projekt der Seite, solange eine Aufgabe aus einem anderen offen ist
   let ticketListeners = new AbortController(); // gelten bis zur nächsten Anzeige
   let pageUrl = pageAddress(); // Adresse der Seite dahinter, am Board mit den aktuellen Filtern
   let liveTicketEventId = 0;
@@ -1039,7 +1090,7 @@
     if (comment.deleted) {
       return '<div class="comment comment-deleted" data-id="' + comment.id + '" data-root="' + comment.id + '"><p class="muted">Kommentar gelöscht</p></div>';
     }
-    const canDelete = me && (comment.user_id === me.id || me.is_admin || me.project_admin);
+    const canDelete = me && (comment.user_id === me.id || me.is_admin || boot.project_admin);
     const name = comment.display_name || 'Gelöschter Nutzer';
     const canEdit = me && comment.user_id === me.id;
     const body = comment.html ? comment.html : '<p>' + esc(comment.text).replace(/\n/g, '<br>') + '</p>';
@@ -1117,22 +1168,25 @@
     return Number(Object.keys(numbers).find(function (id) { return Number(numbers[id]) === Number(match[2]); }) || 0);
   }
 
+  /* Adresse der Seite ohne die offene Aufgabe; Projektseiten nennen immer ihr Projekt */
   function pageAddress() {
     const url = new URL(window.location.href);
     if (/\/[A-Za-z][A-Za-z0-9]{1,7}-\d+\/?$/.test(url.pathname)) {
-      return url.origin + (boot.basePath || '') + '/index.php?view=board';
+      return new URL(projectUrl('board'), url.origin + (boot.basePath || '') + '/').href;
     }
-    ['ticket', 'lanes'].forEach(function (name) { url.searchParams.delete(name); });
+    ['ticket', 'lanes', 'note', 'new'].forEach(function (name) { url.searchParams.delete(name); });
+    if ($('.tabs') && !url.searchParams.get('project')) url.searchParams.set('project', boot.projectCode);
     return url.href;
   }
 
-  /* Am großen Bildschirm liegt eine Aufgabe als Leiste neben dem Board, sonst als Fenster davor */
+  /* Am großen Bildschirm liegt eine Aufgabe als Leiste neben Board, „Mein Tag“ und Briefkasten, sonst als Fenster davor */
   const PANEL_SCREEN = '(min-width: 1100px)';
+  const panelPage = !!$('#board, [data-panel-page]');
 
   function ticketAsPanel() {
     let view = '';
     try { view = localStorage.getItem('kanban-ticket-view'); } catch (e) { /* dann der Standard */ }
-    return !!boardEl && view !== 'window' && window.matchMedia(PANEL_SCREEN).matches;
+    return panelPage && view !== 'window' && window.matchMedia(PANEL_SCREEN).matches;
   }
 
   function showTicketDialog() {
@@ -1153,8 +1207,11 @@
     document.body.classList.add('panel-open');
   }
 
-  /* Karte der offenen Aufgabe hervorheben, ↑ und ↓ passend schalten */
+  /* Karte oder Zeile der offenen Aufgabe hervorheben, am Board ↑ und ↓ passend schalten */
   function markOpenCard(id) {
+    $$('[data-task], [data-note-ticket]').forEach(function (row) {
+      row.classList.toggle('is-open', Number(row.dataset.task || row.dataset.noteTicket) === id);
+    });
     if (!boardEl) return;
     const cards = visibleCards(boardEl);
     const at = cards.findIndex(function (card) { return Number(card.dataset.id) === id; });
@@ -1171,24 +1228,32 @@
     if (next) openTicket(next.dataset.id);
   }
 
-  /* inside: aus einer offenen Aufgabe heraus, dann führt Zurück im Browser wieder zu ihr */
-  async function openTicket(id, inside) {
+  /* inside: aus einer offenen Aufgabe heraus, dann führt Zurück im Browser wieder zu ihr.
+     projectId: Projekt der Aufgabe, wenn es ein anderes sein kann als das der Seite. */
+  async function openTicket(id, inside, projectId) {
     const dialog = $('#ticketDialog');
     id = Number(id);
     if (!dialog || (dialog.open && id === currentTicketId) || !(await leaveTicket())) return;
     const run = ++ticketRun;
     markOpenCard(id); // sofort zeigen, die Aufgabe folgt
     try {
-      const data = await api('ticket.get', { id: id });
+      const project = await loadProject(projectId);
+      const data = await api('ticket.get', { id: id, seen: true }, Number(projectId));
       if (run !== ticketRun) return;
+      if (project) {
+        ticketFrom = ticketFrom || projectContext();
+        Object.assign(boot, project);
+      }
       const step = dialog.contains(document.activeElement) ? document.activeElement.dataset.ticketStep : '';
       rememberTicketKey(id, data.ticket.key);
       renderTicket(data);
       showTicketDialog();
       $$('.auto-height', dialog).forEach(growField);
-      const shown = ticketIdFromUrl(new URL(window.location.href));
-      if (shown !== id) window.history[shown && !inside ? 'replaceState' : 'pushState'](null, '', ticketShortPath(id));
+      const shown = (window.history.state || {}).ticket || ticketIdFromUrl(new URL(window.location.href));
+      if (shown !== id) window.history[shown && !inside ? 'replaceState' : 'pushState'](ticketState(id), '', ticketShortPath(id));
       markOpenCard(id);
+      ticketSeen(id, data.nav);
+      rememberTicket(data.ticket);
       if (dialog.classList.contains('is-panel') && $('.card.is-open', boardEl)) {
         $('.card.is-open', boardEl).scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
       }
@@ -1198,6 +1263,10 @@
       markOpenCard(currentTicketId);
       toast(err.message, 'error');
     }
+  }
+
+  function ticketState(id) {
+    return { ticket: id, project: boot.project_id };
   }
 
   /* Fragt nach, wenn an der Beschreibung noch etwas ungespeichert ist */
@@ -1213,16 +1282,17 @@
     return true;
   }
 
-  /* Nach jeder gespeicherten Änderung: das Board zieht gleich nach, andere Seiten beim Schließen */
+  /* Nach jeder gespeicherten Änderung: Board und „Mein Tag“ ziehen gleich nach, andere Seiten beim Schließen */
   function ticketChanged() {
     dirtyTicket = true;
-    if (boardEl) refreshBoardSoon();
+    if (boardEl) refreshBoardSoon(); else if (softPage) refreshPageSoon();
   }
 
   /* Neu laden, ohne Scrollstelle und angefangene Beschreibung zu verlieren */
   async function reloadTicket(id) {
-    const data = await api('ticket.get', { id: id });
+    const data = await api('ticket.get', { id: id, seen: true });
     if (id !== currentTicketId) return;
+    ticketSeen(id, data.nav);
     const text = $('#summaryEditor').hidden ? null : $('#tSummary').value;
     const top = $('#ticketBody .ticket-grid').scrollTop;
     renderTicket(data);
@@ -1348,10 +1418,10 @@
         : '');
   }
 
+  const NO_LABELS = '<span class="muted">Noch keine Labels – unter „Mehr“ › „Tags“ anlegen.</span>';
+
   function ticketLabelPickerHTML(allLabels, ticketLabels) {
-    if (!allLabels.length) {
-      return '<span class="muted">Noch keine Labels – im Menü „Tags“ anlegen.</span>';
-    }
+    if (!allLabels.length) return NO_LABELS;
     return allLabels.map(function (label) {
       const selected = ticketLabels.some(function (current) { return current.id === label.id; });
       return '<button type="button" class="label-toggle' + (selected ? ' selected' : '') + '" data-label-toggle="' + label.id + '" style="--c:' + esc(label.color) + '">' + esc(label.name) + '</button>';
@@ -1436,10 +1506,10 @@
                     return '<button type="button" data-run-rule="' + r.id + '">⚡ ' + esc(r.name) + '</button>';
                   }).join('') + '<hr class="tk-menu-sep">'
                 : '') +
-              (boardEl && window.matchMedia(PANEL_SCREEN).matches
-                ? '<button type="button" id="ticketView">' + (ticketAsPanel() ? 'Als Fenster anzeigen' : 'Neben dem Board anzeigen') + '</button>'
+              (panelPage && window.matchMedia(PANEL_SCREEN).matches
+                ? '<button type="button" id="ticketView">' + (ticketAsPanel() ? 'Als Fenster anzeigen' : 'Als Leiste anzeigen') + '</button>'
                 : '') +
-              '<a href="index.php?view=poker">Im Poker bewerten</a>' +
+              '<a href="' + projectUrl('poker') + '">Im Poker bewerten</a>' +
               (t.archived_at
                 ? '<button type="button" id="restoreTicket">' + ICON.archive + 'Aus dem Archiv holen</button>' +
                   '<button type="button" class="danger-text" id="deleteTicket">' + ICON.trash + 'Endgültig löschen</button>'
@@ -1655,7 +1725,7 @@
       form.append('file', blob, name);
       toast('Bild wird hochgeladen …');
       try {
-        const res = await fetch('api.php?action=file.upload', { method: 'POST', headers: { 'X-CSRF-Token': csrf }, body: form });
+        const res = await fetch(apiUrl('file.upload'), { method: 'POST', headers: { 'X-CSRF-Token': csrf }, body: form });
         const out = await res.json();
         if (!res.ok || !out.ok) throw new Error(out.error || 'Hochladen fehlgeschlagen.');
         const box = $('#files');
@@ -1710,7 +1780,7 @@
       if (viewBtn) viewBtn.addEventListener('click', function () {
         try { localStorage.setItem('kanban-ticket-view', ticketAsPanel() ? 'window' : 'panel'); } catch (e) { /* gilt dann nicht länger */ }
         showTicketDialog();
-        viewBtn.textContent = ticketAsPanel() ? 'Als Fenster anzeigen' : 'Neben dem Board anzeigen';
+        viewBtn.textContent = ticketAsPanel() ? 'Als Fenster anzeigen' : 'Als Leiste anzeigen';
         moreMenu.hidden = true;
       });
       $$('[data-run-rule]', moreMenu).forEach(function (btn) {
@@ -2306,8 +2376,9 @@
     }
 
     const setArchived = async function (archive) {
-      if (archive && boardEl) {
-        if (await closeTicket()) archiveCard(t.id, t.key);
+      if (archive && (boardEl || softPage)) {
+        const projectId = boot.project_id;
+        if (await closeTicket()) archiveCard(t.id, t.key, projectId);
         return;
       }
       try {
@@ -2406,7 +2477,7 @@
   }
 
   function fileItemHTML(file) {
-    const canDelete = boot.me && (file.user_id === boot.me.id || boot.me.is_admin || boot.me.project_admin);
+    const canDelete = boot.me && (file.user_id === boot.me.id || boot.me.is_admin || boot.project_admin);
     const ext = (file.name.split('.').pop() || '?').slice(0, 4).toUpperCase();
     const thumb = file.is_image
       ? '<img src="' + esc(file.thumb || file.url) + '" alt="" loading="lazy">'
@@ -2464,7 +2535,7 @@
       form.append('ticket_id', String(ticketId));
       form.append('file', file);
       try {
-        const response = await fetch('api.php?action=file.upload', {
+        const response = await fetch(apiUrl('file.upload'), {
           method: 'POST',
           headers: { 'X-CSRF-Token': csrf },
           body: form
@@ -2499,69 +2570,66 @@
 
   function updateCreateType() {
     const form = $('#createTicketForm');
-    if (!form) return;
     const fields = form.elements;
-    const isEpic = !!(fields.issue_type && fields.issue_type.value === 'epic');
-    if (fields.epic_id) {
-      fields.epic_id.disabled = isEpic;
-      if (isEpic) fields.epic_id.value = '';
-      const epicField = fields.epic_id.closest('.create-epic-field');
-      if (epicField) epicField.hidden = isEpic;
-    }
-    const heading = $('#createTitle');
-    if (heading) heading.textContent = isEpic ? 'Neues Epic' : 'Neue Aufgabe';
-    const submit = form.querySelector('button[type=submit]');
-    if (submit) submit.textContent = isEpic ? 'Epic anlegen' : 'Aufgabe anlegen';
-    if (fields.title) fields.title.placeholder = isEpic ? 'Worum geht es im Epic?' : 'Worum geht es?';
+    const isEpic = fields.issue_type.value === 'epic';
+    fields.epic_id.disabled = isEpic;
+    if (isEpic) fields.epic_id.value = '';
+    fields.epic_id.closest('.create-epic-field').hidden = isEpic;
+    $('#createTitle').textContent = isEpic ? 'Neues Epic' : 'Neue Aufgabe';
+    $('button[type=submit]', form).textContent = isEpic ? 'Epic anlegen' : 'Aufgabe anlegen';
+    fields.title.placeholder = isEpic ? 'Worum geht es im Epic?' : 'Worum geht es?';
   }
 
-  function openCreateTicket(preset) {
-    preset = preset || {};
-    const form = $('#createTicketForm');
-    if (!form) return;
-    form.reset();
-    const fields = form.elements;
-
+  /* Auswahllisten des Projekts, das gerade gilt */
+  function fillCreateLists(preset) {
+    const fields = $('#createTicketForm').elements;
     fields.bucket_id.innerHTML = boot.buckets.map(function (b) {
       return '<option value="' + b.id + '">' + esc(b.name) + '</option>';
     }).join('');
-    if (preset.bucket_id) {
-      fields.bucket_id.value = String(preset.bucket_id);
-    } else if (boot.buckets.length) {
-      fields.bucket_id.value = String(boot.buckets[0].id);
-    }
+    if (preset.bucket_id) fields.bucket_id.value = String(preset.bucket_id);
 
     fields.assignee_id.innerHTML = '<option value="">Niemand</option>' + boot.users.map(function (u) {
       return '<option value="' + u.id + '">' + esc(u.display_name) + (u.is_active ? '' : ' (inaktiv)') + '</option>';
     }).join('');
-    fields.title.value = preset.title || '';
-    form.dataset.quick = preset.quick ? '1' : '';
     fields.assignee_id.value = preset.assignee_id ? String(preset.assignee_id) : '';
-    if (preset.priority) fields.priority.value = preset.priority;
-    const presetLabels = preset.label_ids || [];
+    if (fields.assignee_id.selectedIndex < 0) fields.assignee_id.value = ''; // gehört nicht zu diesem Projekt
     enhanceUserSelect(fields.assignee_id);
     fields.assignee_id.dispatchEvent(new Event('kanban:refresh'));
+
+    fields.epic_id.innerHTML = '<option value="">Kein Epic</option>' + boot.epics.map(function (epic) {
+      return '<option value="' + epic.id + '">' + esc(epic.title) + '</option>';
+    }).join('');
+    if (preset.epic_id) fields.epic_id.value = String(preset.epic_id);
+
+    const chosen = preset.label_ids || [];
+    $('#createLabels').innerHTML = boot.labels.map(function (label) {
+      return '<button type="button" class="label-toggle' + (chosen.indexOf(label.id) !== -1 ? ' selected' : '') + '" data-create-label="' + label.id + '" style="--c:' + esc(label.color) + '">' + esc(label.name) + '</button>';
+    }).join('') || NO_LABELS;
+  }
+
+  let createFrom = null; // Projekt der Seite, solange im Fenster ein anderes gewählt ist
+
+  function leaveCreateProject() {
+    if (createFrom) Object.assign(boot, createFrom);
+    createFrom = null;
+  }
+
+  function openCreateTicket(preset) {
+    if (!boot.project_id) return; // noch in keinem Projekt
+    const form = $('#createTicketForm');
+    form.reset();
+    const fields = form.elements;
+    fields.project_id.innerHTML = boot.projects.map(function (project) {
+      return '<option value="' + project.id + '"' + (project.id === boot.project_id ? ' selected' : '') + '>' + esc(project.name) + '</option>';
+    }).join('');
+    fields.project_id.hidden = boot.projects.length < 2;
+    fillCreateLists(preset);
+    fields.title.value = preset.title || '';
+    form.dataset.quick = preset.quick ? '1' : '';
+    if (preset.priority) fields.priority.value = preset.priority;
     fields.due_date.value = preset.due_date || '';
-
-    if (fields.epic_id) {
-      fields.epic_id.innerHTML = '<option value="">Kein Epic</option>' + (boot.epics || []).map(function (epic) {
-        return '<option value="' + epic.id + '">' + esc(epic.title) + '</option>';
-      }).join('');
-      if (preset.epic_id) fields.epic_id.value = String(preset.epic_id);
-    }
-    if (fields.issue_type) fields.issue_type.value = preset.is_epic ? 'epic' : (preset.issue_type || 'task');
-    const moreBox = $('#createMore');
-    if (moreBox) moreBox.open = !!(preset.epic_id || (preset.priority && preset.priority !== 'normal') || presetLabels.length);
-
-    const labelBox = $('#createLabels');
-    if (labelBox) {
-      const labels = boot.labels || [];
-      labelBox.innerHTML = labels.length
-        ? labels.map(function (label) {
-          return '<button type="button" class="label-toggle' + (presetLabels.indexOf(label.id) !== -1 ? ' selected' : '') + '" data-create-label="' + label.id + '" style="--c:' + esc(label.color) + '">' + esc(label.name) + '</button>';
-        }).join('')
-        : '<span class="muted">Noch keine Labels – im Menü „Tags“ anlegen.</span>';
-    }
+    fields.issue_type.value = preset.is_epic ? 'epic' : 'task';
+    $('#createMore').open = !!(preset.epic_id || (preset.priority && preset.priority !== 'normal') || (preset.label_ids || []).length);
 
     updateCreateType();
     $('#createTicketDialog').showModal();
@@ -2570,18 +2638,28 @@
 
   const createForm = $('#createTicketForm');
   if (createForm) {
-    if (createForm.elements.issue_type) {
-      createForm.elements.issue_type.addEventListener('change', updateCreateType);
-    }
+    createForm.elements.issue_type.addEventListener('change', updateCreateType);
+    createForm.elements.project_id.addEventListener('change', async function () {
+      const fields = createForm.elements;
+      const submit = $('button[type=submit]', createForm);
+      const from = createFrom || projectContext();
+      submit.disabled = true;
+      try {
+        await enterProject(fields.project_id.value);
+        createFrom = from;
+        fillCreateLists({ assignee_id: fields.assignee_id.value });
+      } catch (err) {
+        fields.project_id.value = String(boot.project_id);
+        toast(err.message, 'error');
+      }
+      submit.disabled = false;
+    });
+    $('#createTicketDialog').addEventListener('close', leaveCreateProject);
 
-    const createLabels = $('#createLabels');
-    if (createLabels) {
-      createLabels.addEventListener('click', function (event) {
-        const btn = event.target.closest('[data-create-label]');
-        if (!btn) return;
-        btn.classList.toggle('selected');
-      });
-    }
+    $('#createLabels').addEventListener('click', function (event) {
+      const btn = event.target.closest('[data-create-label]');
+      if (btn) btn.classList.toggle('selected');
+    });
 
     createForm.addEventListener('submit', async function (event) {
       event.preventDefault();
@@ -2631,13 +2709,27 @@
             break;
           }
         }
+        const projectId = boot.project_id;
+        const elsewhere = createFrom && createFrom.project_id !== projectId;
+        const address = ticketShortPathForKey(created.key);
+        if (submit) submit.disabled = false;
+        $('#createTicketDialog').close();
+        leaveCreateProject();
+        if (softPage) {
+          toast(created.key + ' angelegt', 'ok', { label: 'Öffnen', run: function () { openTicket(created.id, false, projectId); } });
+          refreshPage();
+          return;
+        }
         if (!boardEl) {
+          toastAfterReload(created.key + ' angelegt', address);
           window.location.reload();
           return;
         }
-        if (submit) submit.disabled = false;
-        $('#createTicketDialog').close();
         if (createForm.dataset.quick) closeQuickAdd();
+        if (elsewhere) {
+          toast(created.key + ' angelegt', 'ok', openLink(address));
+          return;
+        }
         await refreshBoard(true);
         showNewCard(created);
       } catch (err) {
@@ -2952,6 +3044,155 @@
     }
   }
 
+  /* ---------------- Mein Tag und Briefkasten ohne Neuladen ----------------
+     Teile mit data-part werden gegen frische vom Server getauscht. */
+
+  const softPage = document.body.dataset.livePage === 'soft';
+  const calendarFilters = []; // Personenfilter der Kalender, nach dem Tausch noch einmal anwenden
+  let pageRun = 0;
+  let pageTimer = 0;
+  let pagePending = false;    // Änderung wartet, bis niemand mehr tippt
+
+  async function refreshPage() {
+    window.clearTimeout(pageTimer);
+    const run = ++pageRun;
+    pagePending = false;
+    try {
+      const res = await fetch(pageUrl, { credentials: 'same-origin', headers: { 'X-Live': '1' } });
+      const doc = res.ok ? new DOMParser().parseFromString(await res.text(), 'text/html') : null;
+      if (run === pageRun && doc && doc.body.dataset.view === document.body.dataset.view) applyPage(doc);
+    } catch (e) {
+      pagePending = true;
+    }
+  }
+
+  function refreshPageSoon() {
+    window.clearTimeout(pageTimer);
+    pageTimer = window.setTimeout(refreshPage, 350);
+  }
+
+  /* Nach eigenen Änderungen */
+  function refreshView() {
+    return boardEl ? refreshBoard(true) : refreshPage();
+  }
+
+  function applyPage(doc) {
+    const active = document.activeElement || document.body;
+    const task = active.closest('[data-task]');
+    const focusOn = task ? '[data-task="' + task.dataset.task + '"] ' + (active.matches('.day-check') ? '.day-check' : '.day-open') : '';
+    const adding = $('#dayAdd');
+    const keepAdding = adding && (adding.contains(active) || adding.elements.title.value);
+    const folds = $$('[data-fold][open]').map(function (fold) { return fold.dataset.fold; });
+    const scrollY = window.scrollY;
+
+    $$('[data-part]').forEach(function (part) {
+      const fresh = doc.querySelector('[data-part="' + part.dataset.part + '"]');
+      if (fresh) part.replaceWith(document.importNode(fresh, true));
+    });
+    $$('[data-count]').forEach(function (el, i) {
+      const fresh = doc.querySelectorAll('[data-count]')[i];
+      if (!fresh || fresh.dataset.count !== el.dataset.count) return;
+      el.hidden = fresh.hidden;
+      el.textContent = fresh.textContent;
+    });
+
+    folds.forEach(function (name) {
+      const fold = $('[data-fold="' + name + '"]');
+      if (fold) fold.open = true;
+    });
+    if (keepAdding && $('#dayAdd')) $('#dayAdd').replaceWith(adding); // Angefangenes bleibt stehen
+    else pickDayProject();
+    calendarFilters.forEach(function (run) { run(); });
+    markOpenCard(currentTicketId);
+    window.scrollTo(0, scrollY);
+    if (adding && adding.contains(active)) active.focus({ preventScroll: true });
+    else if (focusOn && $(focusOn)) $(focusOn).focus({ preventScroll: true });
+  }
+
+  /* „Aufgabe für heute“ merkt sich das zuletzt benutzte Projekt */
+  const DAY_PROJECT = 'kanban-day-project';
+
+  function pickDayProject() {
+    const select = $('#dayAdd select');
+    let last = '';
+    try { last = localStorage.getItem(DAY_PROJECT); } catch (e) { /* dann das aktuelle */ }
+    if (select && last && $('option[value="' + Number(last) + '"]', select)) select.value = last;
+  }
+  pickDayProject();
+
+  document.addEventListener('submit', async function (event) {
+    if (event.target.id !== 'dayAdd') return;
+    event.preventDefault();
+    const field = event.target.elements.title;
+    const project = event.target.elements.project;
+    const title = field.value.trim();
+    if (!title) return;
+    field.value = ''; // gleich weitertippen
+    field.focus();
+    try {
+      await api('ticket.create', {
+        title: title, bucket_id: Number(project.selectedOptions[0].dataset.bucket), assignee_id: me.id, due_date: dayFromNow(0)
+      }, Number(project.value));
+      try { localStorage.setItem(DAY_PROJECT, project.value); } catch (e) { /* gilt dann nur jetzt */ }
+    } catch (err) {
+      if (!field.value) field.value = title;
+      toast(err.message, 'error');
+    }
+    refreshPage();
+  });
+
+  /* Haken in „Mein Tag“: in die erste „erledigt“-Spalte und wieder zurück */
+  async function checkDayTask(button) {
+    const row = button.closest('[data-task]');
+    const id = Number(row.dataset.task);
+    const projectId = Number($('[data-open]', row).dataset.project);
+    const done = row.classList.toggle('is-done');
+    button.disabled = true;
+    try {
+      const moved = await api('ticket.move', { id: id, bucket_id: Number(button.dataset.dayCheck) }, projectId);
+      offerUndo('„' + $('.day-title > span:last-child', row).textContent + '“ ' + (done ? 'erledigt' : 'wieder offen'), function () {
+        return api('ticket.move', { id: id, bucket_id: moved.before.bucket_id, before_id: moved.before.before_id }, projectId);
+      });
+      if (id === currentTicketId) reloadTicket(id).catch(function () { /* steht dann beim nächsten Öffnen richtig */ });
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+    refreshPage();
+  }
+
+  /* ---------------- Briefkasten ---------------- */
+
+  function showNoteRead(note, read) {
+    note.classList.toggle('unread', !read);
+    $('[data-note-toggle]', note).title = read ? 'Als ungelesen markieren' : 'Als gelesen markieren';
+  }
+
+  /* Mit der Aufgabe sind auch die Einträge zu ihr gelesen */
+  function ticketSeen(id, nav) {
+    $$('[data-note-ticket="' + id + '"]').forEach(function (note) { showNoteRead(note, true); });
+    setCounts(nav);
+  }
+
+  async function toggleNote(note) {
+    const read = note.classList.contains('unread');
+    showNoteRead(note, read);
+    try {
+      setCounts((await api('notification.read', { id: Number(note.dataset.note), read: read })).nav);
+    } catch (err) {
+      showNoteRead(note, !read);
+      toast(err.message, 'error');
+    }
+  }
+
+  async function readAllNotes() {
+    try {
+      setCounts((await api('notification.read_all')).nav);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+    refreshPage();
+  }
+
   let searchTimer = 0;
   function searchBoard() {
     window.clearTimeout(searchTimer);
@@ -3008,7 +3249,7 @@
     } catch (err) {
       toast(err.message, 'error');
     }
-    refreshBoard(true);
+    refreshView();
   }
 
   document.addEventListener('keydown', function (event) {
@@ -3346,14 +3587,14 @@
     refreshBoard(true);
   }
 
-  async function archiveCard(id, key) {
+  async function archiveCard(id, key, projectId) {
     try {
-      await api('ticket.archive', { id: id });
-      offerUndo(key + ' archiviert', function () { return api('ticket.restore', { id: id }); });
+      await api('ticket.archive', { id: id }, projectId);
+      offerUndo(key + ' archiviert', function () { return api('ticket.restore', { id: id }, projectId); });
     } catch (err) {
       toast(err.message, 'error');
     }
-    refreshBoard(true);
+    refreshView();
   }
 
   function useCardTool(button) {
@@ -4095,20 +4336,9 @@
       return;
     }
 
-    const boardToggle = event.target.closest('[data-board-toggle]');
-    if (boardToggle) {
-      const bar = $('#boardToolbar');
-      const open = bar.classList.toggle('show-' + boardToggle.dataset.boardToggle);
-      boardToggle.setAttribute('aria-expanded', String(open));
-      if (boardToggle.dataset.boardToggle === 'search') {
-        const field = $('input[type="search"]', bar);
-        if (open) {
-          field.focus();
-        } else if (field.value) { // zuklappen heißt: wieder alles zeigen
-          field.value = '';
-          searchBoard();
-        }
-      }
+    const boardFilter = event.target.closest('[data-board-filter]');
+    if (boardFilter) {
+      boardFilter.setAttribute('aria-expanded', String($('#boardToolbar').classList.toggle('open')));
       return;
     }
 
@@ -4118,9 +4348,31 @@
       return;
     }
 
-    // Verweise wie WEB-9 gleich hier öffnen, statt die Seite neu zu laden
-    const link = event.target.closest('a[href]');
-    if (link && (boardEl || link.closest('#ticketBody')) && !(event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)) {
+    const dayCheck = event.target.closest('[data-day-check]');
+    if (dayCheck) {
+      checkDayTask(dayCheck);
+      return;
+    }
+    const noteToggle = event.target.closest('[data-note-toggle]');
+    if (noteToggle) {
+      toggleNote(noteToggle.closest('[data-note]'));
+      return;
+    }
+    if (event.target.closest('[data-notes-read]')) {
+      readAllNotes();
+      return;
+    }
+
+    // Aufgaben gleich hier öffnen, statt die Seite neu zu laden; mit Strg weiter in einem neuen Tab
+    const newTab = event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
+    const opener = event.target.closest('[data-open]');
+    if (opener && !newTab) {
+      event.preventDefault();
+      openTicket(opener.dataset.open, false, opener.dataset.project);
+      return;
+    }
+    const link = event.target.closest('a[href]'); // Verweise wie WEB-9
+    if (link && (boardEl || link.closest('#ticketBody')) && !newTab) {
       const url = new URL(link.href, window.location.href);
       const linkedId = url.origin === window.location.origin && !url.search ? ticketIdFromUrl(url) : 0;
       if (linkedId) {
@@ -4195,7 +4447,9 @@
         openCreateTicket({
           // der runde Knopf am Handy legt in der Spalte an, die gerade zu sehen ist
           bucket_id: Number(actionEl.dataset.bucket || (actionEl.classList.contains('mobile-fab') && boardEl && $('.column', boardEl) && currentColumn().dataset.bucket)) || null,
-          due_date: actionEl.dataset.due || null
+          due_date: actionEl.dataset.due || null,
+          title: actionEl.dataset.title || '',
+          assignee_id: document.body.dataset.view === 'home' ? me.id : null // sonst fehlte sie in „Mein Tag“
         });
         return;
       }
@@ -4302,49 +4556,9 @@
     });
   }
 
-  const notifToggle = $('#notifToggle');
-  const notifMenu = $('#notifMenu');
-  if (notifToggle && notifMenu) {
-    notifToggle.addEventListener('click', async function (event) {
-      event.stopPropagation();
-      const opening = notifMenu.hidden;
-      notifMenu.hidden = !opening;
-      notifToggle.setAttribute('aria-expanded', opening ? 'true' : 'false');
-      if (!opening) return;
-      const badge = notifToggle.querySelector('.notif-badge');
-      if (!badge) return;
-      try {
-        await api('notification.read_all', {});
-        badge.remove();
-        $$('.notif-item.unread', notifMenu).forEach(function (item) { item.classList.remove('unread'); });
-        const headCount = notifMenu.querySelector('.notif-menu-head span');
-        if (headCount) headCount.textContent = 'Alles gelesen';
-      } catch (err) {
-        /* Badge bleibt, bis das Lesen bestätigt ist. */
-      }
-    });
-    document.addEventListener('click', function (event) {
-      if (!event.target.closest('.notif-wrap')) {
-        notifMenu.hidden = true;
-        notifToggle.setAttribute('aria-expanded', 'false');
-      }
-    });
-    document.addEventListener('keydown', function (event) {
-      if (event.key === 'Escape' && !notifMenu.hidden) {
-        notifMenu.hidden = true;
-        notifToggle.setAttribute('aria-expanded', 'false');
-      }
-    });
-  }
-
   /* ---------------- @-Erwähnungen ---------------- */
 
   function initMentions() {
-    const users = (boot.users || []).filter(function (user) {
-      return user.is_active && user.username;
-    });
-    if (!users.length) return;
-
     let menu = null;
     const state = { field: null, items: [], index: 0 };
 
@@ -4395,7 +4609,8 @@
       const token = tokenAt(field);
       if (!token) return null;
       const prefix = token.prefix;
-      const found = users.filter(function (user) {
+      const found = boot.users.filter(function (user) {
+        if (!user.is_active || !user.username) return false;
         const username = String(user.username || '').toLowerCase();
         const name = String(user.display_name || '').toLowerCase();
         if (username.indexOf(prefix) === 0) return true;
@@ -4807,8 +5022,6 @@
 
   /* ---------------- Init ---------------- */
 
-  const themeBtn = $('#themeToggle');
-  const themeMenu = $('#themeMenu');
   const themeNames = { dark: 'Nacht', loden: 'Loden', fuchs: 'Fuchs', bordeaux: 'Bordeaux', mitternacht: 'Mitternacht', kohle: 'Kohle', light: 'Hell' };
 
   function setTheme(theme) {
@@ -4821,20 +5034,26 @@
       const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
       if (bg) themeMeta.setAttribute('content', bg);
     }
-    if (themeBtn) themeBtn.title = 'Farbschema: ' + themeNames[theme];
     $$('[data-theme-choice]').forEach(function (btn) { btn.classList.toggle('active', btn.dataset.themeChoice === theme); });
   }
 
   setTheme(document.documentElement.getAttribute('data-theme') || 'dark');
 
-  if (themeBtn && themeMenu) {
-    themeBtn.addEventListener('click', function () { themeMenu.hidden = !themeMenu.hidden; });
-    document.addEventListener('click', function (event) {
-      const choice = event.target.closest('[data-theme-choice]');
-      if (choice) setTheme(choice.dataset.themeChoice);
-      if (choice || !event.target.closest('.theme-wrap')) themeMenu.hidden = true;
+  /* Aufklappmenüs (details.menu) schließen beim Klick daneben, nach einer Auswahl und mit Esc */
+  document.addEventListener('click', function (event) {
+    const choice = event.target.closest('[data-theme-choice]');
+    if (choice) setTheme(choice.dataset.themeChoice);
+    $$('details.menu[open]').forEach(function (menu) {
+      if (!menu.contains(event.target) || (!choice && event.target.closest('.menu-box a, .menu-box button'))) menu.open = false;
     });
-  }
+  });
+  document.addEventListener('keydown', function (event) {
+    const menu = event.key === 'Escape' && $('details.menu[open]');
+    if (!menu) return;
+    event.preventDefault();
+    menu.open = false;
+    $('summary', menu).focus();
+  });
 
   /* ---------------- Personenauswahl als Suchfeld ----------------
      Macht aus einem <select> mit Personen ein Suchfeld mit höchstens 5 Treffern.
@@ -4934,6 +5153,15 @@
     input.addEventListener('blur', function () { window.setTimeout(function () { close(true); }, 120); });
     select.addEventListener('kanban:refresh', showCurrent);
   }
+
+  /* Filterzeile der Liste: Leeres gar nicht erst in die Adresse schreiben */
+  $$('.list-bar').forEach(function (form) {
+    form.addEventListener('formdata', function (event) {
+      Array.from(event.formData).forEach(function (entry) {
+        if (entry[1] === '') event.formData.delete(entry[0]);
+      });
+    });
+  });
 
   /* ---------------- Ersatz für Inline-Ereignisse (CSP) ---------------- */
   document.addEventListener('change', function (event) {
@@ -5188,10 +5416,205 @@
   window.addEventListener('resize', alignLanes);
   window.addEventListener('load', alignLanes);
 
+  /* ---------------- Schnellsuche (Strg+K) ----------------
+     Projekte und Seiten kennt die Seite schon, sie erscheinen sofort und stehen oben. Aufgaben kommen vom Server nach. */
+
+  const jumpDialog = $('#jumpDialog');
+  const jumpField = $('#jumpField');
+  const jumpList = $('#jumpList');
+  const RECENT = 'kanban-recent-' + me.id;
+  const onMac = /Mac|iP/.test(navigator.platform);
+  let jumpTickets = [];     // zuletzt gefundene Aufgaben
+  let jumpRun = 0;
+  let jumpTimer = 0;
+  let jumpWaiting = false;  // Antwort steht noch aus
+  let jumpEnter = false;    // Enter kam vor der Antwort
+  let jumpMoved = false;    // selbst ausgewählt, das bleibt beim Eintreffen der Aufgaben stehen
+
+  function recentTickets() {
+    try { return JSON.parse(localStorage.getItem(RECENT)) || []; } catch (e) { return []; }
+  }
+
+  function rememberTicket(ticket) {
+    const list = [{ id: ticket.id, key: ticket.key, title: ticket.title, project_id: boot.project_id }]
+      .concat(recentTickets().filter(function (other) { return other.id !== ticket.id; })).slice(0, 6);
+    try { localStorage.setItem(RECENT, JSON.stringify(list)); } catch (e) { /* dann ohne „Zuletzt geöffnet“ */ }
+  }
+
+  function projectDot(project) {
+    return '<span class="project-dot" style="--c:' + esc(project.color) + '"></span>';
+  }
+
+  function jumpTicket(ticket) {
+    const project = boot.projects.find(function (item) { return item.id === ticket.project_id; });
+    if (!project) return null; // kein Zugriff mehr
+    // Neben einem Board oder einer Liste öffnen sich nur Aufgaben aus deren Projekt, sonst wechselt die Seite
+    const here = softPage || ticket.project_id === (ticketFrom || boot).project_id;
+    return {
+      icon: projectDot(project),
+      key: ticket.key,
+      title: ticket.title,
+      hint: [ticket.in_text ? 'im Text' : '', ticket.status, project.name].filter(Boolean).join(' · '),
+      done: ticket.done,
+      attrs: 'href="' + esc(ticketShortPathForKey(ticket.key)) + '"' + (here ? ' data-open="' + ticket.id + '" data-project="' + ticket.project_id + '"' : '')
+    };
+  }
+
+  function jumpProjects() {
+    return boot.projects.map(function (project) {
+      return { icon: projectDot(project), title: project.name, hint: project.code, also: project.code, attrs: 'href="index.php?view=board&amp;project=' + esc(encodeURIComponent(project.code)) + '"' };
+    });
+  }
+
+  /* Alle Seiten stehen in der Leiste und im Menü fürs Handy */
+  function jumpPages() {
+    return $$('.mobile-tabbar a').concat($$('.mobile-sheet a')).filter(function (link) {
+      return boot.project_id || !/view=(board|calendar)\b/.test(link.href); // ohne Projekt gibt es beides noch nicht
+    }).map(function (link) {
+      const code = new URL(link.href).searchParams.get('project');
+      const project = boot.projects.find(function (item) { return item.code === code; });
+      return { icon: $('svg', link).outerHTML, title: $('span', link).textContent, hint: project ? project.name : '', attrs: 'href="' + esc(link.href) + '"' };
+    });
+  }
+
+  function jumpActions(text) {
+    const actions = [
+      { icon: ICON.plus, title: 'Neues Projekt', attrs: 'href="index.php?view=projects&amp;new=1"' },
+      { icon: '<b class="jump-help">?</b>', title: 'Tastenkürzel', attrs: 'data-shortcut-help' }
+    ];
+    if (boot.project_id) actions.unshift({ icon: ICON.plus, title: 'Neue Aufgabe', attrs: 'data-action="new-ticket"' });
+    if (!text) return actions;
+    const found = jumpMatches(actions, text);
+    if (boot.project_id) {
+      found.push({ icon: ICON.plus, title: '„' + text + '“ als neue Aufgabe anlegen', attrs: 'data-action="new-ticket" data-title="' + esc(text) + '"', wait: true });
+      found.push({ icon: ICON.search, title: '„' + text + '“ in der Liste suchen', hint: boot.projects.find(function (item) { return item.id === boot.project_id; }).name, attrs: 'href="' + esc(projectUrl('search') + '&q=' + encodeURIComponent(text)) + '"', wait: true });
+    }
+    return found;
+  }
+
+  /* Jedes Wort muss vorkommen; was so anfängt, steht vorn */
+  function jumpMatches(items, text) {
+    const query = foldText(text);
+    const words = query.split(/\s+/);
+    const starts = function (item) { return foldText(item.title).indexOf(query) === 0 ? 0 : 1; };
+    return items.filter(function (item) {
+      const hay = foldText(item.title + ' ' + (item.also || ''));
+      return words.every(function (word) { return hay.indexOf(word) !== -1; });
+    }).sort(function (a, b) { return starts(a) - starts(b); });
+  }
+
+  function showJump() {
+    const text = jumpField.value.trim();
+    const groups = text
+      ? [['Projekte und Seiten', jumpMatches(jumpProjects().concat(jumpPages()), text).slice(0, 5)], ['Aufgaben', jumpTickets.map(jumpTicket), true], ['Aktionen', jumpActions(text)]]
+      : [['Zuletzt geöffnet', recentTickets().map(jumpTicket)], ['Projekte', jumpProjects()], ['Seiten', jumpPages()], ['Aktionen', jumpActions('')]];
+    const before = jumpMoved && $('[aria-selected="true"]', jumpList);
+    let count = 0;
+    jumpList.innerHTML = groups.map(function (group) {
+      const items = group[1].filter(Boolean);
+      return items.length ? '<div role="group" aria-label="' + group[0] + '"><h3>' + group[0] + '</h3>' + items.map(function (item) {
+        const tag = item.attrs.indexOf('href=') === 0 ? 'a' : 'button';
+        return '<' + tag + ' class="jump-item' + (item.done ? ' is-done' : '') + '" role="option" tabindex="-1" id="jump-' + count++ + '" ' + item.attrs + (group[2] || item.wait ? ' data-wait' : '') + '>' +
+          '<span class="jump-icon">' + item.icon + '</span>' +
+          '<span class="jump-title">' + (item.key ? '<b>' + esc(item.key) + '</b> ' : '') + esc(item.title) + '</span>' +
+          (item.hint ? '<small>' + esc(item.hint) + '</small>' : '') + '</' + tag + '>';
+      }).join('') + '</div>' : '';
+    }).join('');
+    const items = $$('.jump-item', jumpList);
+    if (items.length) pickJump(items.find(function (item) { return before && item.textContent === before.textContent; }) || items[0]);
+    else jumpList.innerHTML = '<h3>Nichts gefunden</h3>';
+  }
+
+  function pickJump(item) {
+    const old = $('[aria-selected="true"]', jumpList);
+    if (old) old.removeAttribute('aria-selected');
+    item.setAttribute('aria-selected', 'true');
+    item.scrollIntoView({ block: 'nearest' });
+    jumpField.setAttribute('aria-activedescendant', item.id);
+  }
+
+  async function findJump(run) {
+    try {
+      const found = await api('search.quick', { q: jumpField.value.trim() });
+      if (run !== jumpRun) return;
+      jumpTickets = found.tickets;
+    } catch (err) {
+      if (run !== jumpRun) return;
+      toast(err.message, 'error');
+      jumpEnter = false;
+    }
+    jumpWaiting = false;
+    showJump();
+    const chosen = $('[aria-selected="true"]', jumpList);
+    if (jumpEnter && chosen) chosen.click();
+  }
+
+  function openJump() {
+    if (jumpDialog.open) { jumpDialog.close(); return; }
+    if ($('dialog[open]:not(#ticketDialog)')) return; // erst das offene Fenster abschließen
+    jumpField.value = '';
+    jumpTickets = [];
+    jumpWaiting = jumpEnter = jumpMoved = false;
+    jumpDialog.showModal();
+    showJump();
+  }
+
+  if (onMac) $$('[data-quick-search] kbd').forEach(function (hint) { hint.textContent = '⌘K'; });
+  document.addEventListener('click', function (event) {
+    if (event.target.closest('[data-quick-search]')) openJump();
+  });
+  document.addEventListener('keydown', function (event) {
+    if (!(onMac ? event.metaKey : event.ctrlKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== 'k') return;
+    event.preventDefault();
+    openJump();
+  });
+
+  jumpField.addEventListener('input', function () {
+    const run = ++jumpRun;
+    window.clearTimeout(jumpTimer);
+    jumpEnter = jumpMoved = false;
+    jumpWaiting = jumpField.value.trim() !== '';
+    if (jumpWaiting) jumpTimer = window.setTimeout(function () { findJump(run); }, 130);
+    else jumpTickets = [];
+    showJump();
+  });
+  jumpField.addEventListener('keydown', function (event) {
+    const items = $$('.jump-item', jumpList);
+    if (event.isComposing || !items.length) return;
+    const at = items.findIndex(function (item) { return item.hasAttribute('aria-selected'); });
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      jumpMoved = true;
+      pickJump(items[(at + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]);
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      // Solange die Aufgaben noch kommen, könnte hier ein alter Treffer stehen
+      if (jumpWaiting && items[at].hasAttribute('data-wait')) jumpEnter = true;
+      else items[at].click();
+    }
+  });
+  jumpList.addEventListener('pointermove', function (event) {
+    const item = event.target.closest('.jump-item');
+    if (!item || item.hasAttribute('aria-selected') || !(event.movementX || event.movementY)) return;
+    jumpMoved = true;
+    pickJump(item);
+  });
+  // Öffnen übernehmen die Verweise und die Klick-Behandlung der Seite; mit Strg bleibt die Suche offen
+  jumpList.addEventListener('click', function (event) {
+    if (event.target.closest('.jump-item') && !(event.ctrlKey || event.metaKey || event.shiftKey)) jumpDialog.close();
+  });
+  jumpDialog.addEventListener('close', function () {
+    jumpRun++;
+    window.clearTimeout(jumpTimer);
+  });
+
   /* ---------------- Tastenkürzel ---------------- */
   (function initShortcuts() {
     let pendingG = 0;
-    const go = { b: 'index.php?view=board', s: 'index.php?view=search', k: 'index.php?view=calendar&v=2', u: 'index.php?view=home', a: 'index.php?view=archive', r: 'index.php?view=reports' };
+    const go = {
+      t: 'index.php?view=home', u: 'index.php?view=home', i: 'index.php?view=notifications',
+      b: projectUrl('board'), l: projectUrl('search'), s: projectUrl('search'), k: projectUrl('calendar'), r: projectUrl('reports'), a: projectUrl('archive')
+    };
     function showHelp() {
       let dlg = $('#shortcutHelp');
       if (!dlg) {
@@ -5200,13 +5623,16 @@
         dlg.className = 'dialog small';
         dlg.innerHTML = '<div class="dialog-form"><header class="dlg-head"><h2>Tastenkürzel</h2><button type="button" class="icon-btn" data-close title="Schließen">' + ICON.x + '</button></header>' +
           '<div class="dialog-body"><table class="shortcut-table"><tbody>' +
-          [['c', 'Neue Aufgabe'], ['/', 'Suchen'], ['↑ ↓ ← →', 'Karte wechseln (Board)'], ['Enter', 'Karte öffnen'], ['Leertaste', 'Checkliste der Karte aufklappen'], ['g dann b', 'Board'], ['g dann s', 'Suche'], ['g dann k', 'Kalender'], ['g dann u', 'Übersicht'], ['g dann r', 'Berichte'], ['g dann a', 'Archiv'], ['m', 'Kommentar schreiben (in einer Aufgabe)'], ['Strg+Enter', 'Kommentar oder Beschreibung absenden'], ['Strg+Z', 'Verschieben oder Archivieren zurücknehmen (Board)'], ['Esc', 'Aufgabe oder Fenster schließen'], ['?', 'Diese Hilfe']]
+          [['Strg+K', 'Aufgabe, Projekt oder Seite suchen'], ['c', 'Neue Aufgabe'], ['/', 'Karten oder Liste filtern'], ['↑ ↓ ← →', 'Karte wechseln (Board)'], ['Enter', 'Karte öffnen'], ['Leertaste', 'Checkliste der Karte aufklappen'], ['g dann t', 'Mein Tag'], ['g dann i', 'Briefkasten'], ['g dann b', 'Board'], ['g dann l', 'Liste'], ['g dann k', 'Kalender'], ['g dann r', 'Berichte'], ['g dann a', 'Archiv'], ['m', 'Kommentar schreiben (in einer Aufgabe)'], ['Strg+Enter', 'Kommentar oder Beschreibung absenden'], ['Strg+Z', 'Verschieben oder Archivieren zurücknehmen (Board)'], ['Esc', 'Aufgabe oder Fenster schließen'], ['?', 'Diese Hilfe']]
             .map(function (row) { return '<tr><td><kbd>' + row[0].split(' dann ').join('</kbd> dann <kbd>') + '</kbd></td><td>' + row[1] + '</td></tr>'; }).join('') +
           '</tbody></table></div></div>';
         document.body.appendChild(dlg);
       }
       if (!dlg.open) dlg.showModal();
     }
+    document.addEventListener('click', function (event) {
+      if (event.target.closest('[data-shortcut-help]')) showHelp();
+    });
     document.addEventListener('keydown', function (event) {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       const el = event.target;
@@ -5232,7 +5658,7 @@
       if (key === '/') {
         event.preventDefault();
         const box = document.querySelector('.searchbox input[type="search"], #searchQ, input[name="q"]:not([type="hidden"])');
-        if (box) box.focus(); else window.location.href = 'index.php?view=search';
+        if (box) box.focus(); else openJump();
       }
     });
   })();
@@ -5251,7 +5677,7 @@
     });
     document.addEventListener('click', function (event) {
       if (!document.body.classList.contains('nav-open')) return;
-      if (event.target.closest('.nav') && !event.target.closest('.nav-item')) return;
+      if (event.target.closest('.mobile-sheet') && !event.target.closest('.sheet-item')) return;
       setNavOpen(false);
     });
     document.addEventListener('keydown', function (event) {
@@ -5365,47 +5791,32 @@
   (function initLive() {
     if (!boot.me) return;
     const INTERVAL = 20000;
+    const livePage = document.body.dataset.livePage;
     let version = null;
-    let unread = null;
+    let lastNote = null;
     let timer = 0;
     let busy = false;
-
-    function setBadges(count) {
-      const text = count > 99 ? '99+' : String(count);
-      const bell = $('#notifToggle');
-      if (bell) {
-        let badge = bell.querySelector('.notif-badge');
-        if (count > 0 && !badge) { badge = document.createElement('span'); badge.className = 'notif-badge'; bell.appendChild(badge); }
-        if (badge) { if (count > 0) badge.textContent = text; else badge.remove(); }
-      }
-      const navItem = document.querySelector('.nav-item[href="index.php?view=notifications"]');
-      if (navItem) {
-        let nb = navItem.querySelector('.nav-badge');
-        if (count > 0 && !nb) { nb = document.createElement('span'); nb.className = 'nav-badge'; navItem.appendChild(nb); }
-        if (nb) { if (count > 0) nb.textContent = text; else nb.remove(); }
-      }
-    }
 
     async function poll() {
       if (busy || document.hidden) return;
       busy = true;
       try {
-        const payload = {};
+        const payload = { scope: softPage ? 'all' : 'project' };
         if (currentTicketId) payload.ticket_id = currentTicketId;
         const res = await api('live.poll', payload);
-        if (unread !== null && res.unread > unread) {
-          toast(res.unread - unread === 1 ? 'Neue Benachrichtigung' : (res.unread - unread) + ' neue Benachrichtigungen');
+        if (lastNote !== null && res.last_note > lastNote && res.nav.unread && document.body.dataset.view !== 'notifications') {
+          toast('Neu im Briefkasten', 'ok', openLink('index.php?view=notifications'));
         }
-        unread = res.unread;
-        setBadges(res.unread);
+        lastNote = res.last_note;
+        setCounts(res.nav);
+        const changed = version !== null && res.version !== version;
+        version = res.version;
         if (boardEl) {
-          if (version !== null && res.version !== version) boardPending = true;
+          if (changed) boardPending = true;
           if (boardPending && !boardBusy()) await refreshBoard();
-          version = res.version;
-        } else if (document.body.dataset.livePage === '1') {
-          if (version !== null && res.version !== version) pendingPage = true;
-          version = res.version;
-          if (pendingPage && !pageBusy()) reloadPage();
+        } else if (livePage) {
+          if (changed) pagePending = true;
+          if (pagePending && !pageBusy()) await (softPage ? refreshPage() : reloadPage());
         }
         if (currentTicketId && res.ticket) {
           const known = Number(liveTicketEventId || 0);
@@ -5421,14 +5832,12 @@
       }
     }
 
-    // Übersicht, Suche, Kalender: bei Änderungen still neu laden, Scrollstelle behalten –
-    // aber nie, solange jemand tippt, auswählt oder ein Dialog offen ist.
-    let pendingPage = false;
+    // Mein Tag und Briefkasten ziehen nach, Liste und Kalender laden still neu und behalten die Scrollstelle –
+    // aber nie, solange jemand tippt, auswählt oder ein Fenster offen ist.
     function pageBusy() {
-      if (document.querySelector('dialog[open]')) return true;
-      if (document.querySelector('.search-check:checked, input[type=checkbox][data-id]:checked')) return true;
-      const el = document.activeElement;
-      return !!(el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+      const field = (document.activeElement || document.body).closest('input, textarea, select');
+      if (softPage) return modalOpen() || (!!field && !field.closest('#ticketDialog') && (field.matches('select') || field.value !== ''));
+      return !!field || !!document.querySelector('dialog[open], .search-check:checked, input[type=checkbox][data-id]:checked');
     }
     function reloadPage() {
       try { sessionStorage.setItem('kanban-live-scroll', window.location.href + '|' + window.scrollY); } catch (e) { /* egal */ }
@@ -5468,7 +5877,7 @@
     const dlg = $('#ticketDialog');
     if (dlg) dlg.addEventListener('close', function () {
       if (boardPending) refreshBoardSoon();
-      if (pendingPage && !boardEl) window.setTimeout(function () { if (!pageBusy()) reloadPage(); }, 300);
+      if (pagePending) window.setTimeout(function () { if (!pageBusy()) (softPage ? refreshPage : reloadPage)(); }, 300);
     });
     poll().then(schedule);
   })();
@@ -6253,7 +6662,7 @@
   const searchPerPage = $('#searchPerPage');
   if (searchPerPage) {
     searchPerPage.addEventListener('change', function () {
-      const base = searchPerPage.dataset.base || 'index.php?view=search';
+      const base = searchPerPage.dataset.base;
       window.location.href = base + '&per=' + encodeURIComponent(searchPerPage.value);
     });
   }
@@ -6302,7 +6711,7 @@
       });
       const exportLink = $('#searchExport');
       if (exportLink) {
-        const base = exportLink.dataset.base || 'index.php?view=search';
+        const base = exportLink.dataset.base;
         exportLink.href = base + '&export=csv&cols=' + encodeURIComponent(cols.join(','));
       }
     }
@@ -6484,8 +6893,6 @@
 
   Array.prototype.forEach.call(document.querySelectorAll('[data-tcal-filter]'), function (filter) {
     const scope = filter.closest('section') || document;
-    const cal = scope.querySelector('[data-tcal]');
-    if (!cal) return;
     const search = filter.querySelector('[data-tcal-search]');
     const suggest = filter.querySelector('[data-tcal-suggest]');
     const chipsBox = filter.querySelector('[data-tcal-chips]');
@@ -6529,6 +6936,7 @@
     const formatDate = function (date) { return date.toISOString().slice(0, 10); };
 
     const applyFilter = function () {
+      const cal = scope.querySelector('[data-tcal]');
       const bars = $$('.tcal-bar', cal);
       const counts = {};
       const visibleIds = new Set();
@@ -6666,6 +7074,7 @@
       if (!filter.contains(event.target)) hideSuggest();
     });
 
+    calendarFilters.push(applyFilter);
     applyFilter();
   });
 
@@ -6711,7 +7120,7 @@
       try {
         await api('saved_search.save', { name: name, jql_b64: base64Url(jql) });
         toast('Suche gespeichert');
-        window.setTimeout(function () { window.location.href = 'index.php?view=searches'; }, 400);
+        window.setTimeout(function () { window.location.href = projectUrl('searches'); }, 400);
       } catch (err) {
         toast(err.message, 'error');
         if (submit) submit.disabled = false;
@@ -6818,6 +7227,10 @@
   const ticketParam = ticketIdFromUrl(new URL(window.location.href)) || Number(boot.ticket || 0);
   if (ticketParam > 0) {
     window.setTimeout(function () { openTicket(ticketParam); }, 250);
+  } else if (pageUrl !== window.location.href) {
+    const wantsNew = boardEl && new URL(window.location.href).searchParams.has('new'); // Kurzbefehl der installierten App
+    window.history.replaceState(null, '', pageUrl);
+    if (wantsNew) openCreateTicket({});
   }
 
   $$('dialog.dialog').forEach(function (dialog) {
@@ -6844,7 +7257,9 @@
       document.body.classList.remove('panel-open');
       window.history.replaceState(null, '', pageUrl);
       markOpenCard(null);
-      if (dirtyTicket && !boardEl) window.location.reload();
+      if (ticketFrom) Object.assign(boot, ticketFrom);
+      ticketFrom = null;
+      if (dirtyTicket && !boardEl && !softPage) window.location.reload();
       dirtyTicket = false;
       const card = boardEl && $('.card[data-id="' + id + '"]', boardEl);
       if (card && (document.activeElement === document.body || !document.activeElement)) card.focus({ preventScroll: true });
@@ -6862,13 +7277,14 @@
     });
   }
 
-  window.addEventListener('popstate', async function () {
-    const ticketId = ticketIdFromUrl(new URL(window.location.href));
+  window.addEventListener('popstate', async function (event) {
+    const state = event.state || {};
+    const ticketId = state.ticket || ticketIdFromUrl(new URL(window.location.href));
     if (ticketId > 0) {
-      openTicket(ticketId);
+      openTicket(ticketId, false, state.project);
     } else if (currentTicketId) {
       const id = currentTicketId;
-      if (!(await closeTicket())) window.history.pushState(null, '', ticketShortPath(id));
+      if (!(await closeTicket())) window.history.pushState(ticketState(id), '', ticketShortPath(id));
     } else if (boardEl && pageAddress() !== pageUrl) {
       loadBoard(window.location.href, true);
     }

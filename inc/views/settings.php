@@ -27,7 +27,7 @@ $projectCount = projects_total_count();
     <?php if ($isAdmin): ?>
     <section class="card-panel settings-section">
       <h2><?= icon('settings') ?> Projekt</h2>
-      <form method="post" action="index.php?view=settings" class="project-edit-form settings-form">
+      <form method="post" action="<?= h(project_url('settings')) ?>" class="project-edit-form settings-form">
         <input type="hidden" name="form" value="project.update">
         <input type="hidden" name="_csrf" value="<?= h(csrf_token()) ?>">
         <input type="hidden" name="id" value="<?= $projectId ?>">
@@ -88,7 +88,7 @@ $projectCount = projects_total_count();
               <?= avatar($member, 'sm') ?>
               <span><?= h($member['display_name']) ?><?= (int)$member['id'] === (int)$user['id'] ? ' · Du' : '' ?></span>
               <?php if ($isAdmin): ?>
-                <form method="post" action="index.php?view=settings#mitglieder" class="settings-member-role">
+                <form method="post" action="<?= h(project_url('settings')) ?>#mitglieder" class="settings-member-role">
                   <input type="hidden" name="form" value="project.member.role">
                   <input type="hidden" name="_csrf" value="<?= h(csrf_token()) ?>">
                   <input type="hidden" name="id" value="<?= $projectId ?>">
@@ -102,7 +102,7 @@ $projectCount = projects_total_count();
                 <span class="role-badge">Projekt-Admin</span>
               <?php endif; ?>
               <?php if ($isAdmin): ?>
-                <form method="post" action="index.php?view=settings" class="settings-member-remove">
+                <form method="post" action="<?= h(project_url('settings')) ?>" class="settings-member-remove">
                   <input type="hidden" name="form" value="project.member.remove">
                   <input type="hidden" name="_csrf" value="<?= h(csrf_token()) ?>">
                   <input type="hidden" name="id" value="<?= $projectId ?>">
@@ -119,7 +119,7 @@ $projectCount = projects_total_count();
 
       <?php if ($isAdmin): ?>
         <?php if ($candidates): ?>
-          <form method="post" action="index.php?view=settings#mitglieder" class="settings-add-member">
+          <form method="post" action="<?= h(project_url('settings')) ?>#mitglieder" class="settings-add-member">
             <input type="hidden" name="form" value="project.member.add">
             <input type="hidden" name="_csrf" value="<?= h(csrf_token()) ?>">
             <input type="hidden" name="id" value="<?= $projectId ?>">
@@ -240,7 +240,7 @@ $projectCount = projects_total_count();
         <h2><?= icon('trash') ?> Projekt löschen</h2>
         <p class="hint">Entfernt alle Aufgaben, Spalten, Labels, Filter und gespeicherten Suchen dieses Projekts. Das kann nicht rückgängig gemacht werden.</p>
         <?php if ($projectCount > 1): ?>
-          <form method="post" action="index.php?view=settings" class="project-delete-form" data-project-name="<?= h($project['name']) ?>">
+          <form method="post" action="<?= h(project_url('settings')) ?>" class="project-delete-form" data-project-name="<?= h($project['name']) ?>">
             <input type="hidden" name="form" value="project.delete">
             <input type="hidden" name="_csrf" value="<?= h(csrf_token()) ?>">
             <input type="hidden" name="id" value="<?= $projectId ?>">

@@ -119,14 +119,11 @@ function mcp_project(mixed $ref): int
     if ($ref === '') {
         throw new McpToolError('Bitte ein Projekt angeben (Kürzel wie ALLG oder ID).');
     }
-    foreach (projects_all() as $project) {
-        if ((ctype_digit($ref) && (int)$project['id'] === (int)$ref)
-            || strcasecmp((string)$project['short_code'], $ref) === 0) {
-            $GLOBALS['KANBAN_PROJECT'] = (int)$project['id'];
-            return (int)$project['id'];
-        }
+    $projectId = project_id_from($ref);
+    if ($projectId === 0) {
+        throw new McpToolError('Projekt „' . $ref . '“ nicht gefunden oder kein Zugriff.');
     }
-    throw new McpToolError('Projekt „' . $ref . '“ nicht gefunden oder kein Zugriff.');
+    return $GLOBALS['KANBAN_PROJECT'] = $projectId;
 }
 
 /** Aufgabe per Schlüssel (ALLG-12), mit Zugriffsprüfung; setzt ihr Projekt als aktuelles. */
@@ -298,7 +295,7 @@ function mcp_call(string $name, array $a): array
         case 'get_ticket':
             $id = mcp_ticket($a['key'] ?? '');
             $data = mcp_api('ticket.get', ['id' => $id]);
-            unset($data['ok'], $data['all_tickets']);
+            unset($data['ok'], $data['nav'], $data['all_tickets']);
             return $data;
 
         case 'create_ticket':

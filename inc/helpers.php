@@ -241,10 +241,10 @@ function de_month(int $month): string
     return $names[$month] ?? '';
 }
 
-function de_weekday(int $ts): string
+function de_weekday(int $ts, bool $long = false): string
 {
-    $names = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
-    return $names[(int)date('w', $ts)] ?? '';
+    $name = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'][(int)date('w', $ts)];
+    return $long ? $name : substr($name, 0, 2);
 }
 
 function get_users(bool $onlyActive = false): array
@@ -259,11 +259,12 @@ function get_users(bool $onlyActive = false): array
  */
 function projects_all(): array
 {
-    static $cache = null;
-    if ($cache !== null) {
-        return $cache;
-    }
+    static $cache = [];
     $viewer = current_user();
+    $viewerId = (int)($viewer['id'] ?? 0);
+    if (isset($cache[$viewerId])) {
+        return $cache[$viewerId];
+    }
     $sql = 'SELECT p.*,
             (SELECT COUNT(*) FROM tickets t WHERE t.project_id = p.id AND t.archived_at IS NULL) AS ticket_count,
             (SELECT COUNT(*) FROM buckets b WHERE b.project_id = p.id) AS bucket_count,
@@ -271,16 +272,15 @@ function projects_all(): array
             (SELECT COUNT(*) FROM saved_searches s WHERE s.project_id = p.id) AS search_count,
             (SELECT pm.role FROM project_members pm WHERE pm.project_id = p.id AND pm.user_id = ?) AS my_role
         FROM projects p';
-    $params = [$viewer ? (int)$viewer['id'] : 0];
+    $params = [$viewerId];
     if (!is_admin($viewer)) {
         $sql .= ' WHERE EXISTS (SELECT 1 FROM project_members pm2 WHERE pm2.project_id = p.id AND pm2.user_id = ?)';
-        $params[] = $viewer ? (int)$viewer['id'] : 0;
+        $params[] = $viewerId;
     }
     $sql .= ' ORDER BY p.position, p.id';
     $st = db()->prepare($sql);
     $st->execute($params);
-    $cache = $st->fetchAll();
-    return $cache;
+    return $cache[$viewerId] = $st->fetchAll();
 }
 
 /** Rolle eines Benutzers im Projekt: 'admin', 'member' oder null (kein Mitglied). */
@@ -340,6 +340,43 @@ function project_exists(int $projectId): bool
         }
     }
     return false;
+}
+
+/** Projekt aus einer Adresse, als Kürzel (WEB) oder Nummer; 0, wenn es fehlt oder nicht sichtbar ist. */
+function project_id_from(string $value): int
+{
+    foreach (projects_all() as $project) {
+        if (ctype_digit($value) ? (int)$project['id'] === (int)$value : strcasecmp((string)$project['short_code'], $value) === 0) {
+            return (int)$project['id'];
+        }
+    }
+    return 0;
+}
+
+/** Adresse einer Projektseite, ohne Angabe im aktuellen Projekt. */
+function project_url(string $view, array $params = [], ?int $projectId = null): string
+{
+    $code = project_code($projectId ?? current_project_id());
+    return 'index.php?' . http_build_query(['view' => $view] + ($code !== '' ? ['project' => $code] : []) + $params);
+}
+
+/** Zahlen der Navigation: offene Aufgaben je Projekt (ohne Epics), eigene bis heute, Ungelesenes. */
+function nav_counts(array $user): array
+{
+    $st = db()->prepare('SELECT t.project_id, SUM(t.is_epic = 0) AS open_count,
+            SUM(t.assignee_id = ? AND t.due_date <> \'\' AND t.due_date <= ?) AS mine_due
+        FROM tickets t JOIN buckets b ON b.id = t.bucket_id
+        WHERE t.archived_at IS NULL AND b.is_done = 0
+        GROUP BY t.project_id');
+    $st->execute([(int)$user['id'], date('Y-m-d')]);
+    $byProject = array_column($st->fetchAll(), null, 'project_id');
+    $counts = ['today' => 0, 'unread' => notifications_unread_count((int)$user['id']), 'projects' => []];
+    foreach (projects_all() as $project) {
+        $row = $byProject[$project['id']] ?? [];
+        $counts['projects'][(int)$project['id']] = (int)($row['open_count'] ?? 0);
+        $counts['today'] += (int)($row['mine_due'] ?? 0);
+    }
+    return $counts;
 }
 
 function project_members(int $projectId): array
@@ -592,6 +629,32 @@ function current_project(): ?array
         }
     }
     return null;
+}
+
+/** Was app.js vom aktuellen Projekt wissen muss: Personen, Spalten, Labels, Epics und Aufgabennummern. */
+function project_context(): array
+{
+    $projectId = current_project_id();
+    $rows = static function (string $sql) use ($projectId): array {
+        $st = db()->prepare($sql);
+        $st->execute([$projectId]);
+        return $st->fetchAll();
+    };
+    $pick = static fn(array $list, array $ints, array $texts): array => array_map(
+        static fn(array $row): array => array_map('intval', array_intersect_key($row, array_flip($ints))) + array_intersect_key($row, array_flip($texts)),
+        $list
+    );
+    $numbers = $rows('SELECT id, ticket_number FROM tickets WHERE project_id = ?');
+    return [
+        'project_id' => $projectId,
+        'projectCode' => project_code($projectId),
+        'project_admin' => is_project_admin(current_user(), $projectId) ? 1 : 0,
+        'users' => $pick(project_users($projectId), ['id', 'is_active'], ['username', 'display_name', 'color']),
+        'buckets' => $pick(get_buckets(), ['id', 'is_done', 'wip_limit', 'assignee_count'], ['name', 'color']),
+        'labels' => $pick(labels_all(), ['id'], ['name', 'color']),
+        'epics' => $pick($rows('SELECT id, title FROM tickets WHERE is_epic = 1 AND project_id = ? AND archived_at IS NULL ORDER BY title COLLATE DE'), ['id'], ['title']),
+        'ticketNumbers' => (object)array_map('intval', array_column($numbers, 'ticket_number', 'id')),
+    ];
 }
 
 function project_create(string $name, string $color = '#6264a7', string $code = '', ?int $creatorId = null): int
@@ -1509,7 +1572,8 @@ function search_columns(): array
         'status' => ['label' => 'Status', 'sort' => 'status', 'default' => true],
         'assignee' => ['label' => 'Bearbeiter', 'sort' => 'assignee', 'default' => true],
         'priority' => ['label' => 'Priorität', 'sort' => 'priority', 'default' => true],
-        'score' => ['label' => 'Score', 'sort' => 'score', 'default' => true, 'computed' => true],
+        // Ohne Bewertungen aus dem Poker bliebe die Spalte leer
+        'score' => ['label' => 'Score', 'sort' => 'score', 'default' => (bool)db()->query('SELECT EXISTS (SELECT 1 FROM ticket_ratings)')->fetchColumn(), 'computed' => true],
         'due' => ['label' => 'Frist', 'sort' => 'due', 'default' => true],
         'labels' => ['label' => 'Labels', 'sort' => null, 'default' => true],
         'epic' => ['label' => 'Epic', 'sort' => 'epic', 'default' => true],

@@ -1,6 +1,25 @@
 <?php
 declare(strict_types=1);
 
+/** Seiten eines Projekts: Beschriftung, Symbol und ob sie im Kopf unter „Mehr“ stehen. */
+const PROJECT_PAGES = [
+    'board' => ['Board', 'board', false],
+    'backlog' => ['Backlog', 'backlog', false],
+    'search' => ['Liste', 'list', false],
+    'calendar' => ['Kalender', 'calendar', false],
+    'reports' => ['Berichte', 'chart', false],
+    'tags' => ['Tags', 'tag', true],
+    'relations' => ['Beziehungen', 'graph', true],
+    'poker' => ['Poker', 'poker', true],
+    'archive' => ['Archiv', 'archive', true],
+    'settings' => ['Einstellungen', 'settings', true],
+];
+
+const THEMES = [
+    'dark' => ['Nacht', '#343a46'], 'loden' => ['Loden', '#4f8a68'], 'fuchs' => ['Fuchs', '#b4622f'], 'bordeaux' => ['Bordeaux', '#8e2b3f'],
+    'mitternacht' => ['Mitternacht', '#2f5d9e'], 'kohle' => ['Kohle', '#2a2a2e'], 'light' => ['Hell', '#e8eaf0'],
+];
+
 function icon(string $name, string $class = ''): string
 {
     static $paths = [
@@ -41,7 +60,9 @@ function icon(string $name, string $class = ''): string
         'chart' => '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
         'archive' => '<rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/>',
         'wiki' => '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/>',
-        'backlog' => '<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>',
+        'list' => '<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>',
+        'backlog' => '<path d="M4 5h16M4 10h16M4 15h9M4 20h9"/><path d="M18 14v7M15 18l3 3 3-3"/>',
+        'keyboard' => '<rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M8 14h8"/>',
     ];
     return '<svg class="icon ' . $class . '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . ($paths[$name] ?? '') . '</svg>';
 }
@@ -65,64 +86,6 @@ function progress_ring(int $done, int $total): string
 function boot_json(): string
 {
     $user = current_user();
-
-    $users = [];
-    foreach (project_users(current_project_id()) as $u) {
-        $users[] = [
-            'id' => (int)$u['id'],
-            'username' => $u['username'],
-            'display_name' => $u['display_name'],
-            'color' => $u['color'],
-            'is_active' => (int)$u['is_active'],
-        ];
-    }
-
-    $buckets = [];
-    foreach (get_buckets() as $b) {
-        $buckets[] = [
-            'id' => (int)$b['id'],
-            'name' => $b['name'],
-            'color' => $b['color'],
-            'is_done' => (int)$b['is_done'],
-            'wip_limit' => (int)$b['wip_limit'],
-            'assignee_count' => (int)($b['assignee_count'] ?? 0),
-        ];
-    }
-
-    $labels = [];
-    foreach (labels_all() as $l) {
-        $labels[] = [
-            'id' => (int)$l['id'],
-            'name' => $l['name'],
-            'color' => $l['color'],
-        ];
-    }
-
-    $epics = [];
-    $projectId = current_project_id();
-    $currentProject = current_project();
-    $epicStmt = db()->prepare('SELECT id, title FROM tickets WHERE is_epic = 1 AND project_id = ? AND archived_at IS NULL ORDER BY title COLLATE DE');
-    $epicStmt->execute([$projectId]);
-    foreach ($epicStmt->fetchAll() as $epic) {
-        $epics[] = ['id' => (int)$epic['id'], 'title' => $epic['title']];
-    }
-
-    $ticketNumbers = [];
-    $numberStmt = db()->prepare('SELECT id, ticket_number FROM tickets WHERE project_id = ?');
-    $numberStmt->execute([$projectId]);
-    foreach ($numberStmt->fetchAll() as $row) {
-        $ticketNumbers[(int)$row['id']] = (int)$row['ticket_number'];
-    }
-
-    $projects = [];
-    foreach (projects_all() as $project) {
-        $projects[] = [
-            'id' => (int)$project['id'],
-            'name' => $project['name'],
-            'color' => $project['color'],
-        ];
-    }
-
     $jqlSortFields = [];
     foreach (search_columns() as $column) {
         if (!empty($column['sort'])) {
@@ -130,72 +93,70 @@ function boot_json(): string
         }
     }
 
-    $data = [
+    $data = project_context() + [
         'csrf' => csrf_token(),
         'basePath' => app_base_path(),
-        'projectCode' => (string)($currentProject['short_code'] ?? ''),
         'ticket' => isset($_GET['ticket']) && ctype_digit((string)$_GET['ticket']) ? (int)$_GET['ticket'] : 0,
         'me' => $user ? [
             'id' => (int)$user['id'],
             'display_name' => $user['display_name'],
             'is_admin' => (int)$user['is_admin'],
-            'project_admin' => is_project_admin($user, current_project_id()) ? 1 : 0,
         ] : null,
-        'users' => $users,
-        'buckets' => $buckets,
-        'labels' => $labels,
-        'epics' => $epics,
-        'ticketNumbers' => (object)$ticketNumbers,
-        'projects' => $projects,
-        'project_id' => $projectId,
+        'projects' => array_map(static fn(array $project): array => [
+            'id' => (int)$project['id'],
+            'name' => $project['name'],
+            'code' => $project['short_code'],
+            'color' => $project['color'],
+        ], projects_all()),
         'jqlSortFields' => $jqlSortFields,
-        'view' => $_GET['view'] ?? 'board',
+        'view' => $_GET['view'],
     ];
 
     return json_encode($data, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE);
 }
 
-function layout_top(string $title, string $active, array $user): void
+/** Farbschemata als Reihe von Punkten */
+function theme_row(): string
+{
+    $html = '';
+    foreach (THEMES as $theme => [$name, $color]) {
+        $html .= '<button type="button" data-theme-choice="' . $theme . '" title="' . $name . '" aria-label="Farbschema ' . $name . '"><span class="theme-dot" style="--c:' . $color . '"></span></button>';
+    }
+    return '<div class="theme-row" role="group" aria-label="Farbschema">' . $html . '</div>';
+}
+
+/** Abmelden gibt es im Benutzermenü und am Handy unter „Mehr“ */
+function logout_form(string $class = ''): string
+{
+    return '<form method="post" action="index.php"><input type="hidden" name="form" value="logout"><input type="hidden" name="_csrf" value="' . h(csrf_token()) . '">'
+        . '<button class="' . $class . '">' . icon('logout') . '<span>Abmelden</span></button></form>';
+}
+
+/** Konten, die auf Freigabe warten; nur für System-Admins */
+function pending_users_badge(array $user): string
+{
+    $pending = is_admin($user) ? (int)db()->query('SELECT COUNT(*) FROM users WHERE is_active = 0')->fetchColumn() : 0;
+    return $pending > 0 ? '<span class="nav-badge" title="warten auf Freigabe">' . $pending . '</span>' : '';
+}
+
+/** Zahl in der Navigation; app.js hält sie aktuell, null bleibt unsichtbar */
+function nav_number(string $class, string $name, int $count): string
+{
+    return '<span class="' . $class . '" data-count="' . $name . '"' . ($count > 0 ? '' : ' hidden') . '>' . ($count > 99 && $class !== 'nav-count' ? '99+' : $count) . '</span>';
+}
+
+/** $head: 'heading' ersetzt auf der Seite den Titel, 'note' steht klein daneben */
+function layout_top(string $title, string $active, array $user, array $head = []): void
 {
     $flash = pull_flash();
-    $admin = is_admin($user);
-    $themes = [
-        'dark' => ['Nacht', '#343a46'], 'loden' => ['Loden', '#4f8a68'], 'fuchs' => ['Fuchs', '#b4622f'], 'bordeaux' => ['Bordeaux', '#8e2b3f'],
-        'mitternacht' => ['Mitternacht', '#2f5d9e'], 'kohle' => ['Kohle', '#2a2a2e'], 'light' => ['Hell', '#e8eaf0'],
-    ];
-    $currentProject = current_project();
+    $project = current_project();
+    $projectId = (int)($project['id'] ?? 0);
     $projects = projects_all();
-    $pendingUsers = 0;
-    if ($admin) {
-        $pendingUsers = (int)db()->query('SELECT COUNT(*) FROM users WHERE is_active = 0')->fetchColumn();
-    }
-    $unreadNotifications = notifications_unread_count((int)$user['id']);
-    $notificationBadge = $unreadNotifications > 99 ? '99+' : (string)$unreadNotifications;
-    $recentNotifications = [];
-    $st = db()->prepare('SELECT n.*, t.title AS ticket_title, t.is_epic, t.project_id, p.short_code AS project_code,
-            u.display_name AS actor_name, u.color AS actor_color
-        FROM notifications n
-        LEFT JOIN tickets t ON t.id = n.ticket_id
-        LEFT JOIN projects p ON p.id = t.project_id
-        LEFT JOIN users u ON u.id = n.actor_id
-        WHERE n.user_id = ?
-        ORDER BY n.id DESC LIMIT 8');
-    $st->execute([(int)$user['id']]);
-    foreach ($st->fetchAll() as $noteRow) {
-        $recentNotifications[] = [
-            'id' => (int)$noteRow['id'],
-            'ticket_id' => $noteRow['ticket_id'] !== null ? (int)$noteRow['ticket_id'] : null,
-            'ticket_title' => $noteRow['ticket_title'],
-            'is_epic' => (int)($noteRow['is_epic'] ?? 0),
-            'project_id' => $noteRow['project_id'] !== null ? (int)$noteRow['project_id'] : null,
-            'project_code' => $noteRow['project_code'],
-            'text' => $noteRow['text'],
-            'ago' => time_ago($noteRow['created_at']),
-            'actor_name' => $noteRow['actor_name'],
-            'actor_color' => $noteRow['actor_color'],
-            'unread' => (int)$noteRow['is_read'] === 0,
-        ];
-    }
+    $isProjectPage = isset(PROJECT_PAGES[$active]) || $active === 'searches';
+    $page = $active === 'searches' ? 'search' : $active;
+    $tabs = array_filter(PROJECT_PAGES, static fn(string $view): bool => $view !== 'backlog' || $page === 'backlog' || !empty($project['scrum_enabled']), ARRAY_FILTER_USE_KEY);
+    $counts = nav_counts($user);
+    $navClass = static fn(string $view): string => 'nav-item' . ($active === $view ? ' active" aria-current="page' : '');
     ?>
 <!doctype html>
 <html lang="de">
@@ -208,7 +169,7 @@ function layout_top(string $title, string $active, array $user): void
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Kanban">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title><?= h($title) ?> · Kanban</title>
+<title><?= h($title . ($isProjectPage ? ' · ' . $project['name'] : '')) ?> · Kanban</title>
 <script nonce="<?= h(csp_nonce()) ?>">
 (function () {
   try {
@@ -223,154 +184,121 @@ function layout_top(string $title, string $active, array $user): void
 <link rel="stylesheet" href="assets/style.css?v=<?= h(APP_VERSION) ?>">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%235b5fc7'/%3E%3Ctext x='16' y='22' font-size='18' font-family='Segoe UI,Arial' font-weight='700' fill='white' text-anchor='middle'%3EK%3C/text%3E%3C/svg%3E">
 </head>
-<body data-view="<?= h($active) ?>"<?= in_array($active, ['home', 'search', 'calendar'], true) ? ' data-live-page="1"' : '' ?>>
+<body data-view="<?= h($active) ?>"<?= in_array($active, ['home', 'notifications'], true) ? ' data-live-page="soft"' : (in_array($active, ['search', 'calendar'], true) ? ' data-live-page="reload"' : '') ?>>
 <div class="app">
   <aside class="sidebar">
-    <a class="brand" href="index.php?view=home">
-      <span class="brand-mark">K</span>
-      <span class="brand-text"><strong>Kanban</strong><small>Teamboard</small></span>
-    </a>
-    <form class="project-switch" method="get" action="index.php">
-      <label class="project-switch-label">Projekt</label>
-      <select name="project" aria-label="Projekt wechseln" data-autosubmit>
-        <?php foreach ($projects as $project): ?>
-          <option value="<?= (int)$project['id'] ?>" <?= (int)$project['id'] === (int)($currentProject['id'] ?? 0) ? 'selected' : '' ?>><?= h($project['name']) ?> · <?= h($project['short_code']) ?></option>
-        <?php endforeach; ?>
-      </select>
-    </form>
-    <nav class="nav">
-      <a class="nav-item <?= $active === 'home' ? 'active' : '' ?>" href="index.php?view=home"><?= icon('home') ?><span>Übersicht</span></a>
-      <div class="nav-group">
-        <div class="nav-group-label"><span class="project-dot" style="--c:<?= h($currentProject['color'] ?? '#6264a7') ?>"></span>Projekt<?= $currentProject ? ' · ' . h($currentProject['short_code']) : '' ?></div>
-        <a class="nav-item <?= $active === 'board' ? 'active' : '' ?>" href="index.php?view=board"><?= icon('board') ?><span>Board</span></a>
-        <?php if (!empty($currentProject['scrum_enabled'])): ?>
-          <a class="nav-item <?= $active === 'backlog' ? 'active' : '' ?>" href="index.php?view=backlog"><?= icon('backlog') ?><span>Backlog</span></a>
-        <?php endif; ?>
-        <a class="nav-item <?= in_array($active, ['search', 'searches'], true) ? 'active' : '' ?>" href="index.php?view=search"><?= icon('search') ?><span>Suche</span></a>
-        <a class="nav-item <?= $active === 'calendar' ? 'active' : '' ?>" href="index.php?view=calendar&amp;v=2"><?= icon('calendar') ?><span>Kalender</span></a>
-        <a class="nav-item <?= $active === 'tags' ? 'active' : '' ?>" href="index.php?view=tags"><?= icon('tag') ?><span>Tags</span></a>
-        <a class="nav-item <?= $active === 'relations' ? 'active' : '' ?>" href="index.php?view=relations"><?= icon('graph') ?><span>Beziehungen</span></a>
-        <a class="nav-item <?= $active === 'poker' ? 'active' : '' ?>" href="index.php?view=poker"><?= icon('poker') ?><span>Poker</span></a>
-        <a class="nav-item <?= $active === 'reports' ? 'active' : '' ?>" href="index.php?view=reports"><?= icon('chart') ?><span>Berichte</span></a>
-        <a class="nav-item <?= $active === 'archive' ? 'active' : '' ?>" href="index.php?view=archive"><?= icon('archive') ?><span>Archiv</span></a>
-        <a class="nav-item <?= $active === 'settings' ? 'active' : '' ?>" href="index.php?view=settings"><?= icon('settings') ?><span>Einstellungen</span></a>
-      </div>
-      <div class="nav-group">
-        <div class="nav-group-label">Allgemein</div>
-        <a class="nav-item <?= $active === 'wiki' ? 'active' : '' ?>" href="index.php?view=wiki"><?= icon('wiki') ?><span>Wiki</span></a>
-        <a class="nav-item <?= $active === 'projects' ? 'active' : '' ?>" href="index.php?view=projects"><?= icon('folder') ?><span>Projekte</span></a>
-        <a class="nav-item <?= $active === 'notifications' ? 'active' : '' ?>" href="index.php?view=notifications"><?= icon('bell') ?><span>Benachrichtigungen</span><?php if ($unreadNotifications > 0): ?><span class="nav-badge"><?= h($notificationBadge) ?></span><?php endif; ?></a>
-        <?php if ($admin): ?>
-          <a class="nav-item <?= $active === 'users' ? 'active' : '' ?>" href="index.php?view=users"><?= icon('users') ?><span>Benutzer</span><?php if ($pendingUsers > 0): ?><span class="nav-badge"><?= $pendingUsers ?></span><?php endif; ?></a>
-        <?php endif; ?>
-        <a class="nav-item <?= $active === 'profile' ? 'active' : '' ?>" href="index.php?view=profile"><?= icon('user') ?><span>Profil</span></a>
-      </div>
-      <div class="nav-mobile">
-        <form method="post" action="index.php">
-          <input type="hidden" name="form" value="logout">
-          <input type="hidden" name="_csrf" value="<?= h(csrf_token()) ?>">
-          <button class="nav-item"><?= icon('logout') ?><span>Abmelden</span></button>
-        </form>
-        <div class="theme-row" role="group" aria-label="Farbschema">
-          <?php foreach ($themes as $theme => [$themeName, $themeColor]): ?>
-            <button type="button" data-theme-choice="<?= $theme ?>" title="<?= $themeName ?>" aria-label="Farbschema <?= $themeName ?>"><span class="theme-dot" style="--c:<?= $themeColor ?>"></span></button>
-          <?php endforeach; ?>
-        </div>
-      </div>
+    <a class="brand" href="index.php"><span class="brand-mark">K</span><strong>Kanban</strong></a>
+    <button type="button" class="nav-search" data-quick-search><?= icon('search') ?><span>Suchen …</span><kbd>Strg K</kbd></button>
+    <nav class="nav" aria-label="Hauptnavigation">
+      <a class="<?= $navClass('home') ?>" href="index.php?view=home"><?= icon('sun') ?><span>Mein Tag</span><?= nav_number('nav-count', 'today', $counts['today']) ?></a>
+      <a class="<?= $navClass('notifications') ?>" href="index.php?view=notifications"><?= icon('bell') ?><span>Briefkasten</span><?= nav_number('nav-badge', 'unread', $counts['unread']) ?></a>
+      <div class="nav-label"><a href="index.php?view=projects"<?= $active === 'projects' ? ' aria-current="page"' : '' ?> title="Alle Projekte ansehen und verwalten">Projekte</a><a class="nav-add" href="index.php?view=projects&amp;new=1" title="Neues Projekt" aria-label="Neues Projekt"><?= icon('plus') ?></a></div>
+      <?php foreach ($projects as $item): $id = (int)$item['id']; ?>
+        <a class="nav-item nav-project<?= $isProjectPage && $id === $projectId ? ' active" aria-current="page' : '' ?>" href="<?= h(project_url('board', [], $id)) ?>" title="<?= h($item['name'] . ' · ' . $item['short_code']) ?>"><span class="project-dot" style="--c:<?= h($item['color']) ?>"></span><span><?= h($item['name']) ?></span><?= nav_number('nav-count', 'project-' . $id, $counts['projects'][$id]) ?></a>
+      <?php endforeach; ?>
+      <div class="nav-label">Gemeinsam</div>
+      <a class="<?= $navClass('wiki') ?>" href="index.php?view=wiki"><?= icon('wiki') ?><span>Wiki</span></a>
+      <?php if (is_admin($user)): ?>
+        <a class="<?= $navClass('users') ?>" href="index.php?view=users"><?= icon('users') ?><span>Benutzer</span><?= pending_users_badge($user) ?></a>
+      <?php endif; ?>
     </nav>
     <div class="sidebar-foot">
-      <a class="me" href="index.php?view=profile">
-        <?= avatar($user, 'sm') ?>
-        <span class="me-name"><?= h($user['display_name']) ?></span>
-      </a>
-      <form method="post" action="index.php">
-        <input type="hidden" name="form" value="logout">
-        <input type="hidden" name="_csrf" value="<?= h(csrf_token()) ?>">
-        <button class="icon-btn light" title="Abmelden"><?= icon('logout') ?></button>
-      </form>
-      <div class="theme-wrap">
-        <button type="button" class="icon-btn light" id="themeToggle" title="Farbschema wechseln"><?= icon('palette') ?></button>
-        <div class="theme-menu" id="themeMenu" hidden>
-          <?php foreach ($themes as $theme => [$themeName, $themeColor]): ?>
-            <button type="button" data-theme-choice="<?= $theme ?>"><span class="theme-dot" style="--c:<?= $themeColor ?>"></span><?= $themeName ?></button>
-          <?php endforeach; ?>
+      <a class="me" href="index.php?view=profile" title="Profil"><?= avatar($user, 'sm') ?><span class="me-name"><?= h($user['display_name']) ?></span></a>
+      <details class="menu me-menu">
+        <summary class="icon-btn" title="Profil, Farben, Abmelden" aria-label="Menü"><?= icon('dots') ?></summary>
+        <div class="menu-box">
+          <a href="index.php?view=profile"><?= icon('user') ?>Profil</a>
+          <button type="button" data-shortcut-help><?= icon('keyboard') ?>Tastenkürzel</button>
+          <?= theme_row() ?>
+          <?= logout_form() ?>
         </div>
-      </div>
+      </details>
     </div>
   </aside>
   <main class="main">
-    <header class="topbar">
-      <h1><?= h($title) ?></h1>
-      <?php if ($currentProject): ?>
-        <span class="project-chip" title="Aktuelles Projekt"><span class="project-dot" style="--c:<?= h($currentProject['color']) ?>"></span><?= h($currentProject['name']) ?> · <?= h($currentProject['short_code']) ?></span>
-      <?php endif; ?>
-      <span class="today"><?= h(de_weekday(time()) . ', ' . date('j.') . ' ' . de_month((int)date('n'))) ?></span>
-      <span class="grow"></span>
-      <div class="topbar-tools">
-      <?php if ($active === 'board'): // am Handy sind Suche und Filter eingeklappt ?>
-        <button type="button" class="icon-btn board-toggle" data-board-toggle="search" aria-controls="boardToolbar" aria-expanded="<?= trim((string)($_GET['q'] ?? '')) !== '' ? 'true' : 'false' ?>" aria-label="Karten filtern"><?= icon('search') ?></button>
-        <button type="button" class="icon-btn board-toggle" data-board-toggle="tools" aria-controls="boardToolbar" aria-expanded="false" aria-label="Personen, Filter und Zeilen"><?= icon('filter') ?></button>
-      <?php endif; ?>
-      <div class="notif-wrap">
-        <button type="button" class="icon-btn notif-toggle" id="notifToggle" aria-label="Benachrichtigungen" aria-expanded="false" title="Benachrichtigungen">
-          <?= icon('bell') ?>
-          <?php if ($unreadNotifications > 0): ?><span class="notif-badge"><?= h($notificationBadge) ?></span><?php endif; ?>
-        </button>
-        <div class="notif-menu" id="notifMenu" hidden>
-          <div class="notif-menu-head">
-            <strong>Benachrichtigungen</strong>
-            <span><?= $unreadNotifications > 0 ? (int)$unreadNotifications . ' neu' : 'Alles gelesen' ?></span>
-          </div>
-          <?php if (!$recentNotifications): ?>
-            <p class="notif-empty muted">Nichts Neues.</p>
-          <?php else: ?>
-            <ul class="notif-list">
-              <?php foreach ($recentNotifications as $note): ?>
-                <?php
-                $noteHref = $note['ticket_id'] !== null
-                    ? ticket_url((int)$note['ticket_id'], $note['project_id']) . '?note=' . (int)$note['id']
-                    : 'index.php?view=notifications';
-                $noteSuffix = $note['ticket_id'] !== null
-                    ? ($note['is_epic'] === 1 ? 'Epic' : 'Aufgabe') . ' ' . ticket_key((int)$note['ticket_id'], $note['project_id'])
-                    : '';
-                ?>
-                <li class="notif-item<?= $note['unread'] ? ' unread' : '' ?>">
-                  <a href="<?= h($noteHref) ?>">
-                    <?= avatar(['display_name' => $note['actor_name'], 'color' => $note['actor_color']], 'sm') ?>
-                    <span class="notif-text"><?= h($note['text']) ?><small><?= h($note['ago']) ?><?= $noteSuffix !== '' ? ' &middot; ' . h($noteSuffix) : '' ?></small></span>
-                  </a>
-                </li>
+    <header class="topbar<?= $isProjectPage ? ' has-tabs' : '' ?>">
+      <div class="topbar-row">
+        <h1><?= h($isProjectPage ? $project['name'] : $head['heading'] ?? $title) ?></h1>
+        <?php if ($isProjectPage): ?>
+          <form class="project-switch" method="get" action="index.php"><!-- am Handy statt der Überschrift -->
+            <input type="hidden" name="view" value="<?= $page === 'backlog' ? 'board' : h($page) ?>">
+            <select name="project" aria-label="Projekt wechseln" data-autosubmit>
+              <?php foreach ($projects as $item): ?>
+                <option value="<?= h($item['short_code']) ?>"<?= (int)$item['id'] === $projectId ? ' selected' : '' ?>><?= h($item['name']) ?></option>
               <?php endforeach; ?>
-            </ul>
+            </select>
+          </form>
+          <span class="topbar-note" title="Kürzel des Projekts, steht vor jeder Aufgabennummer"><?= h($project['short_code']) ?></span>
+        <?php elseif (isset($head['note'])): ?>
+          <span class="topbar-note" data-part="note"><?= h($head['note']) ?></span>
+        <?php endif; ?>
+        <span class="grow"></span>
+        <div class="topbar-tools">
+          <button type="button" class="icon-btn" data-quick-search aria-label="Suchen"><?= icon('search') ?></button>
+          <?php if ($active === 'board'): ?>
+            <button type="button" class="icon-btn" data-board-filter aria-controls="boardToolbar" aria-expanded="<?= trim((string)($_GET['q'] ?? '')) !== '' ? 'true' : 'false' ?>" aria-label="Karten filtern"><?= icon('filter') ?></button>
           <?php endif; ?>
-          <a class="notif-all" href="index.php?view=notifications">Alle anzeigen</a>
         </div>
+        <?php if ($projects): ?>
+          <button type="button" class="btn primary topbar-new" data-action="new-ticket"><?= icon('plus') ?><span>Neue Aufgabe</span></button>
+        <?php endif; ?>
       </div>
-      </div>
-      <button type="button" class="btn primary topbar-new" data-action="new-ticket"><?= icon('plus') ?><span>Neue Aufgabe</span></button>
+      <?php if ($isProjectPage): ?>
+        <nav class="tabs" aria-label="<?= h($project['name']) ?>">
+          <?php $more = ''; ?>
+          <?php foreach ($tabs as $view => [$label, $symbol, $isMore]): ?>
+            <?php if ($isMore && $view !== $page): $more .= '<a href="' . h(project_url($view)) . '">' . icon($symbol) . $label . '</a>'; else: ?>
+              <a class="tab<?= $view === $page ? ' active" aria-current="page' : '' ?>" href="<?= h(project_url($view)) ?>"><?= icon($symbol) ?><span><?= $label ?></span></a>
+            <?php endif; ?>
+          <?php endforeach; ?>
+          <details class="menu tab-more"><summary class="tab"><?= icon('dots') ?><span>Mehr</span></summary><div class="menu-box"><?= $more ?></div></details>
+        </nav>
+      <?php endif; ?>
     </header>
     <div class="content">
       <?php foreach ($flash as $item): ?>
         <div class="alert <?= $item['type'] === 'error' ? 'error' : 'ok' ?>"><?= h($item['text']) ?></div>
       <?php endforeach; ?>
+      <?php if ($isProjectPage && !in_array($active, ['board', 'calendar'], true)): ?><h2 class="page-name"><?= h($title) ?></h2><?php endif; ?>
 <?php
 }
 
 function layout_bottom(): void
 {
+    $user = current_user();
+    $view = $_GET['view'];
+    $project = current_project();
+    $counts = nav_counts($user);
+    $tabClass = static fn(string $name): string => 'mobile-tab' . ($view === $name ? ' active" aria-current="page' : '');
     ?>
     </div>
-    <?php $mobileView = (string)($_GET['view'] ?? 'board'); ?>
-    <?php if (in_array($mobileView, ['home', 'board', 'search', 'searches', 'calendar', 'poker', 'relations', 'tags'], true)): ?>
+    <?php if ($project && in_array($view, ['home', 'board', 'search', 'searches', 'calendar', 'poker', 'relations', 'tags'], true)): ?>
       <button type="button" class="mobile-fab" data-action="new-ticket" aria-label="Neue Aufgabe" title="Neue Aufgabe"><?= icon('plus') ?></button>
     <?php endif; ?>
-    <?php $tabActive = static function (array $views) use ($mobileView): string { return in_array($mobileView, $views, true) ? ' active' : ''; }; ?>
+    <div class="mobile-sheet" id="mobileSheet">
+      <?php if ($project): ?>
+        <p class="sheet-label"><?= h($project['name']) ?></p>
+        <?php foreach (PROJECT_PAGES as $page => [$label, $symbol]): ?>
+          <?php if (in_array($page, ['board', 'calendar'], true) || ($page === 'backlog' && empty($project['scrum_enabled']))) { continue; } ?>
+          <a class="sheet-item<?= $view === $page ? ' active' : '' ?>" href="<?= h(project_url($page)) ?>"><?= icon($symbol) ?><span><?= $label ?></span></a>
+        <?php endforeach; ?>
+      <?php endif; ?>
+      <p class="sheet-label">Allgemein</p>
+      <a class="sheet-item<?= $view === 'projects' ? ' active' : '' ?>" href="index.php?view=projects"><?= icon('folder') ?><span>Projekte</span></a>
+      <a class="sheet-item<?= $view === 'wiki' ? ' active' : '' ?>" href="index.php?view=wiki"><?= icon('wiki') ?><span>Wiki</span></a>
+      <?php if (is_admin($user)): ?>
+        <a class="sheet-item<?= $view === 'users' ? ' active' : '' ?>" href="index.php?view=users"><?= icon('users') ?><span>Benutzer</span><?= pending_users_badge($user) ?></a>
+      <?php endif; ?>
+      <a class="sheet-item<?= $view === 'profile' ? ' active' : '' ?>" href="index.php?view=profile"><?= icon('user') ?><span>Profil</span></a>
+      <?= logout_form('sheet-item') ?>
+      <?= theme_row() ?>
+    </div>
     <nav class="mobile-tabbar" aria-label="Hauptnavigation">
-      <a class="mobile-tab<?= $tabActive(['home']) ?>" href="index.php?view=home"><?= icon('home') ?><span>Übersicht</span></a>
-      <a class="mobile-tab<?= $tabActive(['board']) ?>" href="index.php?view=board"><?= icon('board') ?><span>Board</span></a>
-      <a class="mobile-tab<?= $tabActive(['search', 'searches']) ?>" href="index.php?view=search"><?= icon('search') ?><span>Suche</span></a>
-      <a class="mobile-tab<?= $tabActive(['calendar']) ?>" href="index.php?view=calendar&amp;v=2"><?= icon('calendar') ?><span>Kalender</span></a>
-      <button type="button" class="mobile-tab<?= in_array($mobileView, ['home', 'board', 'search', 'searches', 'calendar'], true) ? '' : ' active' ?>" id="mobileMore" aria-expanded="false"><?= icon('dots') ?><span>Mehr</span></button>
+      <a class="<?= $tabClass('home') ?>" href="index.php?view=home"><?= icon('sun') ?><span>Mein Tag</span></a>
+      <a class="<?= $tabClass('board') ?>" href="<?= h(project_url('board')) ?>"><?= icon('board') ?><span>Board</span></a>
+      <a class="<?= $tabClass('calendar') ?>" href="<?= h(project_url('calendar')) ?>"><?= icon('calendar') ?><span>Kalender</span></a>
+      <a class="<?= $tabClass('notifications') ?>" href="index.php?view=notifications"><?= icon('bell') ?><span>Briefkasten</span><?= nav_number('tab-badge', 'unread', $counts['unread']) ?></a>
+      <button type="button" class="mobile-tab<?= in_array($view, ['home', 'board', 'calendar', 'notifications'], true) ? '' : ' active' ?>" id="mobileMore" aria-controls="mobileSheet" aria-expanded="false"><?= icon('dots') ?><span>Mehr</span></button>
     </nav>
   </main>
 </div>
@@ -385,6 +313,7 @@ function layout_bottom(): void
   <form id="createTicketForm" class="dialog-form">
     <header class="dlg-head">
       <h2 id="createTitle">Neue Aufgabe</h2>
+      <select name="project_id" class="create-project" aria-label="Projekt" hidden></select>
       <button type="button" class="icon-btn" data-close title="Schließen"><?= icon('x') ?></button>
     </header>
     <div class="dialog-body">
@@ -523,6 +452,16 @@ function layout_bottom(): void
       <button value="yes" class="btn danger" id="confirmYes">Löschen</button>
     </footer>
   </form>
+</dialog>
+
+<dialog id="jumpDialog" class="dialog jump-dialog" aria-label="Suchen">
+  <div class="jump-field">
+    <?= icon('search') ?>
+    <input type="text" id="jumpField" maxlength="200" placeholder="Aufgabe, Projekt oder Seite" aria-label="Aufgabe, Projekt oder Seite suchen" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" role="combobox" aria-expanded="true" aria-controls="jumpList">
+    <button type="button" class="icon-btn" data-close title="Schließen"><?= icon('x') ?></button>
+  </div>
+  <div class="jump-list" id="jumpList" role="listbox" aria-label="Treffer"></div>
+  <p class="jump-foot"><kbd>↑</kbd> <kbd>↓</kbd> auswählen <kbd>Enter</kbd> öffnen <kbd>Esc</kbd> schließen</p>
 </dialog>
 
 <div id="toasts" class="toasts"></div>

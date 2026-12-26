@@ -17,7 +17,6 @@
 
 $isAdvanced = $searchMode === 'advanced';
 $priorityMap = priorities();
-$advancedUrl = 'index.php?view=search&mode=advanced';
 $saveJql = trim((string)($saveJql ?? ''));
 $canSaveSearch = $saveJql !== '';
 
@@ -62,121 +61,89 @@ $exportParams = $_GET;
 unset($exportParams['page'], $exportParams['export'], $exportParams['cols']);
 $exportBase = 'index.php?' . http_build_query($exportParams);
 ?>
-<div class="search-modes">
-  <a class="chip <?= !$isAdvanced ? 'active' : '' ?>" href="index.php?view=search"><?= icon('search') ?><span>Standard</span></a>
-  <a class="chip <?= $isAdvanced ? 'active' : '' ?>" href="<?= h($advancedUrl) ?>"><?= icon('code') ?><span>Erweitert (JQL)</span></a>
-  <span class="spacer"></span>
-  <button type="button" class="btn small ghost" id="saveSearchOpen" <?= $canSaveSearch ? '' : 'disabled' ?> title="<?= $canSaveSearch ? 'Aktuelle Suche für alle speichern' : 'Erst Filter oder JQL eingeben' ?>"><?= icon('plus') ?><span>Suche speichern</span></button>
-  <a class="btn small ghost" href="index.php?view=searches"><?= icon('filter') ?><span>Gespeicherte Suchen</span></a>
-</div>
+<?php
+/* Auswahl in der Filterzeile; ohne Wahl steht dort, wonach sie filtert */
+$pick = function (string $name, string $label, array $options) use ($searchFilters): string {
+    $html = '<option value="">' . h($label) . '</option>';
+    foreach ($options as $value => $text) {
+        $html .= '<option value="' . h((string)$value) . '"' . ($searchFilters[$name] === (string)$value ? ' selected' : '') . '>' . h((string)$text) . '</option>';
+    }
+    return $html;
+};
+$people = [];
+foreach ($searchUsers as $person) {
+    $people[(int)$person['id']] = $person['display_name'] . ((int)$person['is_active'] === 1 ? '' : ' (inaktiv)');
+}
+if (isset($people[(int)$user['id']])) {
+    $people = [(int)$user['id'] => $user['display_name'] . ' (du)'] + $people;
+}
+$sorts = [];
+foreach ($searchColumns as $columnMeta) {
+    if (!empty($columnMeta['sort'])) {
+        $sorts[$columnMeta['sort']] = $columnMeta['label'];
+    }
+}
+$moreFilters = count(array_filter([$searchFilters['label'], $searchFilters['epic'], $searchFilters['type']], static fn($value) => $value !== ''));
+ob_start();
+?>
+<details class="menu list-saved">
+  <summary class="chip"><?= icon('filter') ?><span>Gespeichert</span></summary>
+  <div class="menu-box">
+    <?php foreach (saved_searches_all() as $saved): ?>
+      <a href="<?= h(project_url('search', ['saved' => (int)$saved['id']])) ?>"><?= icon('search') ?><span><?= h($saved['name']) ?></span></a>
+    <?php endforeach; ?>
+    <button type="button" id="saveSearchOpen"<?= $canSaveSearch ? '' : ' disabled title="Erst Filter setzen oder JQL eingeben"' ?>><?= icon('plus') ?><span>Diese Suche speichern</span></button>
+    <a href="<?= h(project_url('searches')) ?>"><?= icon('settings') ?><span>Verwalten</span></a>
+  </div>
+</details>
+<?php $savedMenu = ob_get_clean(); ?>
 
 <?php if (!$isAdvanced): ?>
-  <form class="search-form card-panel" method="get" action="index.php">
+  <form class="list-bar" method="get" action="index.php">
     <input type="hidden" name="view" value="search">
-    <input type="hidden" name="mode" value="standard">
-    <div class="search-grid">
-      <label class="field search-wide">Textsuche
-        <input type="search" name="q" value="<?= h($searchFilters['q']) ?>" placeholder="Titel, Kurzbeschreibung oder Zusammenfassung …">
-      </label>
-      <label class="field">Bearbeiter
-        <select name="assignee">
-          <option value="">Alle</option>
-          <option value="none" <?= $searchFilters['assignee'] === 'none' ? 'selected' : '' ?>>Niemand</option>
-          <?php foreach ($searchUsers as $searchUser): ?>
-            <option value="<?= (int)$searchUser['id'] ?>" <?= $searchFilters['assignee'] === (string)(int)$searchUser['id'] ? 'selected' : '' ?>><?= h($searchUser['display_name']) ?><?= (int)$searchUser['is_active'] === 1 ? '' : ' (inaktiv)' ?></option>
-          <?php endforeach; ?>
-        </select>
-      </label>
-      <label class="field">Status
-        <select name="bucket">
-          <option value="">Alle</option>
-          <?php foreach ($searchBuckets as $searchBucket): ?>
-            <option value="<?= (int)$searchBucket['id'] ?>" <?= $searchFilters['bucket'] === (string)(int)$searchBucket['id'] ? 'selected' : '' ?>><?= h($searchBucket['name']) ?></option>
-          <?php endforeach; ?>
-        </select>
-      </label>
-      <label class="field">Priorität
-        <select name="priority">
-          <option value="">Alle</option>
-          <?php foreach ($priorityMap as $priorityKey => $priorityLabel): ?>
-            <option value="<?= h($priorityKey) ?>" <?= $searchFilters['priority'] === $priorityKey ? 'selected' : '' ?>><?= h($priorityLabel) ?></option>
-          <?php endforeach; ?>
-        </select>
-      </label>
-      <label class="field">Label
-        <select name="label">
-          <option value="">Alle</option>
-          <option value="none" <?= $searchFilters['label'] === 'none' ? 'selected' : '' ?>>Ohne Label</option>
-          <?php foreach ($searchLabels as $searchLabel): ?>
-            <option value="<?= (int)$searchLabel['id'] ?>" <?= $searchFilters['label'] === (string)(int)$searchLabel['id'] ? 'selected' : '' ?>><?= h($searchLabel['name']) ?></option>
-          <?php endforeach; ?>
-        </select>
-      </label>
-      <label class="field">Epic
-        <select name="epic">
-          <option value="">Alle</option>
-          <option value="none" <?= $searchFilters['epic'] === 'none' ? 'selected' : '' ?>>Kein Epic</option>
-          <?php foreach ($searchEpics as $searchEpic): ?>
-            <option value="<?= (int)$searchEpic['id'] ?>" <?= $searchFilters['epic'] === (string)(int)$searchEpic['id'] ? 'selected' : '' ?>><?= h($searchEpic['title']) ?></option>
-          <?php endforeach; ?>
-        </select>
-      </label>
-      <label class="field">Frist
-        <select name="due">
-          <option value="">Alle</option>
-          <option value="overdue" <?= $searchFilters['due'] === 'overdue' ? 'selected' : '' ?>>Überfällig</option>
-          <option value="today" <?= $searchFilters['due'] === 'today' ? 'selected' : '' ?>>Heute</option>
-          <option value="week" <?= $searchFilters['due'] === 'week' ? 'selected' : '' ?>>Nächste 7 Tage</option>
-          <option value="month" <?= $searchFilters['due'] === 'month' ? 'selected' : '' ?>>Nächste 30 Tage</option>
-          <option value="none" <?= $searchFilters['due'] === 'none' ? 'selected' : '' ?>>Ohne Frist</option>
-        </select>
-      </label>
-      <label class="field">Typ
-        <select name="type">
-          <option value="">Alle</option>
-          <option value="task" <?= $searchFilters['type'] === 'task' ? 'selected' : '' ?>>Aufgaben</option>
-          <option value="story" <?= $searchFilters['type'] === 'story' ? 'selected' : '' ?>>Storys</option>
-          <option value="epic" <?= $searchFilters['type'] === 'epic' ? 'selected' : '' ?>>Epics</option>
-        </select>
-      </label>
-      <label class="field">Sortierung
-        <select name="sort">
-          <option value="board" <?= $searchFilters['sort'] === 'board' ? 'selected' : '' ?>>Board-Reihenfolge</option>
-          <?php foreach ($searchColumns as $columnKey => $columnMeta): ?>
-            <?php if (empty($columnMeta['sort'])): ?><?php continue; ?><?php endif; ?>
-            <option value="<?= h($columnMeta['sort']) ?>" <?= $searchFilters['sort'] === $columnMeta['sort'] ? 'selected' : '' ?>><?= h($columnMeta['label']) ?></option>
-          <?php endforeach; ?>
-        </select>
-      </label>
-      <label class="field">Richtung
-        <select name="dir">
-          <option value="" <?= $searchFilters['dir'] === '' ? 'selected' : '' ?>>Standard</option>
-          <option value="asc" <?= $searchFilters['dir'] === 'asc' ? 'selected' : '' ?>>Aufsteigend</option>
-          <option value="desc" <?= $searchFilters['dir'] === 'desc' ? 'selected' : '' ?>>Absteigend</option>
-        </select>
-      </label>
-    </div>
-    <div class="search-actions">
-      <button type="submit" class="btn primary"><?= icon('search') ?> Suchen</button>
-      <a class="btn ghost" href="index.php?view=search">Zurücksetzen</a>
+    <input type="hidden" name="project" value="<?= h($_GET['project']) ?>">
+    <label class="searchbox"><?= icon('search') ?>
+      <input type="search" name="q" value="<?= h($searchFilters['q']) ?>" placeholder="Liste durchsuchen …" aria-label="Liste durchsuchen">
+    </label>
+    <div class="list-chips">
+      <select name="bucket" data-autosubmit aria-label="Status"><?= $pick('bucket', 'Status: alle', array_column($searchBuckets, 'name', 'id')) ?></select>
+      <select name="assignee" data-autosubmit aria-label="Bearbeiter"><?= $pick('assignee', 'Person: alle', ['none' => 'Niemand'] + $people) ?></select>
+      <select name="due" data-autosubmit aria-label="Frist"><?= $pick('due', 'Frist: alle', ['overdue' => 'Überfällig', 'today' => 'Heute', 'week' => 'Nächste 7 Tage', 'month' => 'Nächste 30 Tage', 'none' => 'Ohne Frist']) ?></select>
+      <select name="priority" data-autosubmit aria-label="Priorität"><?= $pick('priority', 'Priorität: alle', $priorityMap) ?></select>
+      <details class="menu list-more">
+        <summary class="chip<?= $moreFilters ? ' on' : '' ?>"><?= icon('plus') ?><span>Mehr Filter<?= $moreFilters ? ' · ' . $moreFilters : '' ?></span></summary>
+        <div class="menu-box">
+          <label class="field">Label<select name="label"><?= $pick('label', 'Alle', ['none' => 'Ohne Label'] + array_column($searchLabels, 'name', 'id')) ?></select></label>
+          <label class="field">Epic<select name="epic"><?= $pick('epic', 'Alle', ['none' => 'Kein Epic'] + array_column($searchEpics, 'title', 'id')) ?></select></label>
+          <label class="field">Typ<select name="type"><?= $pick('type', 'Alle', ['task' => 'Aufgaben', 'story' => 'Storys', 'epic' => 'Epics']) ?></select></label>
+          <label class="field">Sortierung<select name="sort"><?= $pick('sort', 'Wie am Board', $sorts) ?></select></label>
+          <label class="field">Richtung<select name="dir"><?= $pick('dir', 'Standard', ['asc' => 'Aufsteigend', 'desc' => 'Absteigend']) ?></select></label>
+          <button type="submit" class="btn primary">Anwenden</button>
+        </div>
+      </details>
+      <?php if (array_filter($searchFilters, static fn($value, $name) => $value !== '' && !in_array($name, ['sort', 'dir'], true), ARRAY_FILTER_USE_BOTH)): ?>
+        <a class="icon-btn" href="<?= h(project_url('search')) ?>" title="Filter zurücksetzen" aria-label="Filter zurücksetzen"><?= icon('x') ?></a>
+      <?php endif; ?>
+      <span class="grow"></span>
+      <a class="chip" href="<?= h(project_url('search', ['mode' => 'advanced'])) ?>" title="Mit einer JQL-Abfrage filtern"><?= icon('code') ?><span>JQL</span></a>
+      <?= $savedMenu ?>
     </div>
   </form>
 <?php else: ?>
-  <form class="search-form card-panel" id="jqlForm" method="post" action="index.php?view=search">
+  <form class="list-jql" id="jqlForm" method="post" action="<?= h(project_url('search')) ?>">
     <input type="hidden" name="form" value="search">
     <input type="hidden" name="_csrf" value="<?= h(csrf_token()) ?>">
     <input type="hidden" name="jql" id="jqlEncoded" value="">
     <label class="field">JQL-Abfrage
-      <textarea id="jqlInput" rows="5" spellcheck="false" placeholder='assignee = currentUser() AND status != "Erledigt" ORDER BY due ASC'><?= h($jql) ?></textarea>
+      <textarea id="jqlInput" rows="3" spellcheck="false" placeholder='assignee = currentUser() AND status != "Erledigt" ORDER BY due ASC'><?= h($jql) ?></textarea>
     </label>
-    <p class="hint">Beim Tippen erscheinen Vorschläge für Felder, Operatoren und Werte. Strg+Leertaste öffnet sie, Esc schließt sie.</p>
-    <div class="search-actions">
+    <div class="list-chips">
       <button type="submit" class="btn primary"><?= icon('search') ?> Ausführen</button>
-      <a class="btn ghost" href="index.php?view=search">Standard-Suche</a>
+      <span class="hint">Beim Tippen erscheinen Vorschläge für Felder, Operatoren und Werte. Strg+Leertaste öffnet sie, Esc schließt sie.</span>
+      <span class="grow"></span>
+      <a class="chip" href="<?= h(project_url('search')) ?>"><?= icon('list') ?><span>Einfache Filter</span></a>
+      <?= $savedMenu ?>
     </div>
-    <?php if ($jqlError !== ''): ?>
-      <p class="search-error"><?= h($jqlError) ?></p>
-    <?php endif; ?>
     <details class="jql-help">
       <summary>Felder, Operatoren und Beispiele</summary>
       <div class="jql-help-grid">
@@ -223,7 +190,7 @@ $exportBase = 'index.php?' . http_build_query($exportParams);
 </dialog>
 
 <div class="search-result-head">
-  <h2><?= (int)$searchTotal ?> <?= $searchTotal === 1 ? 'Treffer' : 'Treffer' ?></h2>
+  <h2><?= (int)$searchTotal ?> <?= $searchTotal === 1 ? 'Aufgabe' : 'Aufgaben' ?></h2>
   <?php if ($searchPages > 1): ?>
     <span class="muted">Seite <?= (int)$searchPage ?> von <?= (int)$searchPages ?></span>
   <?php endif; ?>
@@ -247,7 +214,7 @@ $exportBase = 'index.php?' . http_build_query($exportParams);
       </details>
       <a class="btn small ghost" id="searchExport" href="<?= h($exportBase . '&export=csv') ?>" data-base="<?= h($exportBase) ?>" title="Alle Treffer als CSV exportieren"><?= icon('download') ?><span>CSV</span></a>
     <?php endif; ?>
-    <label class="search-per">Pro Seite
+    <label class="search-per"><span>Pro Seite</span>
       <select id="searchPerPage" data-base="<?= h($perBase) ?>">
         <?php foreach ([25, 50, 100, 200] as $perOption): ?>
           <option value="<?= $perOption ?>" <?= $searchPerPage === $perOption ? 'selected' : '' ?>><?= $perOption ?></option>
@@ -260,11 +227,11 @@ $exportBase = 'index.php?' . http_build_query($exportParams);
 <?php if ($jqlError !== ''): ?>
   <div class="card-panel search-empty">
     <p class="search-error"><?= h($jqlError) ?></p>
-    <p class="muted">Bitte die Abfrage korrigieren oder die Standard-Suche verwenden.</p>
+    <p class="muted">Bitte die Abfrage korrigieren oder die einfachen Filter verwenden.</p>
   </div>
 <?php elseif (!$searchResults): ?>
   <div class="card-panel search-empty">
-    <p class="muted">Keine Treffer. Filter ändern oder die Suche zurücksetzen.</p>
+    <p class="muted">Keine Aufgabe passt dazu.</p>
   </div>
 <?php else: ?>
   <script nonce="<?= h(csp_nonce()) ?>">
@@ -335,7 +302,7 @@ $exportBase = 'index.php?' . http_build_query($exportParams);
                 <?php if ($columnKey === 'id'): ?>
                   <span class="search-id"><?= h(ticket_key((int)$result['id'], (int)$result['project_id'])) ?></span>
                 <?php elseif ($columnKey === 'title'): ?>
-                  <a class="search-title" href="<?= h(ticket_url((int)$result['id'], (int)$result['project_id'])) ?>">
+                  <a class="search-title" data-open="<?= (int)$result['id'] ?>" data-project="<?= (int)$result['project_id'] ?>" href="<?= h(ticket_url((int)$result['id'], (int)$result['project_id'])) ?>">
                     <?php if ($isEpic): ?><span class="search-epic-crown" title="Epic"><?= icon('epic') ?></span><?php endif; ?><?= h($result['title']) ?>
                   </a>
                   <?php if ($excerpt !== ''): ?><span class="search-excerpt"><?= h(mb_substr($excerpt, 0, 120)) ?><?= mb_strlen($excerpt) > 120 ? '…' : '' ?></span><?php endif; ?>
@@ -345,21 +312,21 @@ $exportBase = 'index.php?' . http_build_query($exportParams);
                   <?php if (!empty($result['assignee_id'])): ?>
                     <span class="search-assignee"><?= avatar(['display_name' => $result['assignee_name'], 'color' => $result['assignee_color']], 'sm') ?><span><?= h($result['assignee_name']) ?></span></span>
                   <?php else: ?>
-                    <span class="muted">–</span>
+                    <span class="cell-empty">–</span>
                   <?php endif; ?>
                 <?php elseif ($columnKey === 'priority'): ?>
-                  <span class="search-prio" style="--p:<?= h($prio['color']) ?>"><?= h($prio['label']) ?></span>
+                  <span class="search-prio prio-<?= h((string)$result['priority']) ?>" style="--p:<?= h($prio['color']) ?>"><?= h($prio['label']) ?></span>
                 <?php elseif ($columnKey === 'score'): ?>
                   <?php if (isset($result['score_value']) && $result['score_value'] !== null): ?>
                     <span class="score-badge <?= h(score_class((int)$result['score_value'])) ?>" title="Score <?= (int)$result['score_value'] ?>/100 (<?= (int)($result['rating_count'] ?? 0) ?> Bewertungen)"><?= (int)$result['score_value'] ?></span>
                   <?php else: ?>
-                    <span class="muted">–</span>
+                    <span class="cell-empty">–</span>
                   <?php endif; ?>
                 <?php elseif ($columnKey === 'due'): ?>
                   <?php if ($due): ?>
                     <span class="due <?= h($due['class']) ?>" title="<?= h($due['title']) ?>"><?= icon('clock') ?><span><?= h($due['label']) ?></span></span>
                   <?php else: ?>
-                    <span class="muted">–</span>
+                    <span class="cell-empty">–</span>
                   <?php endif; ?>
                 <?php elseif ($columnKey === 'labels'): ?>
                   <?php if ($resultLabels): ?>
@@ -370,19 +337,19 @@ $exportBase = 'index.php?' . http_build_query($exportParams);
                       <?php if (count($resultLabels) > 3): ?><span class="label-more">+<?= count($resultLabels) - 3 ?></span><?php endif; ?>
                     </span>
                   <?php else: ?>
-                    <span class="muted">–</span>
+                    <span class="cell-empty">–</span>
                   <?php endif; ?>
                 <?php elseif ($columnKey === 'epic'): ?>
                   <?php if (!empty($result['epic_id']) && !empty($result['epic_title'])): ?>
-                    <a class="search-epic-link" href="<?= h(ticket_url((int)$result['epic_id'], (int)$result['project_id'])) ?>"><?= icon('epic') ?><span><?= h($result['epic_title']) ?></span></a>
+                    <a class="search-epic-link" data-open="<?= (int)$result['epic_id'] ?>" data-project="<?= (int)$result['project_id'] ?>" href="<?= h(ticket_url((int)$result['epic_id'], (int)$result['project_id'])) ?>"><?= icon('epic') ?><span><?= h($result['epic_title']) ?></span></a>
                   <?php else: ?>
-                    <span class="muted">–</span>
+                    <span class="cell-empty">–</span>
                   <?php endif; ?>
                 <?php elseif ($columnKey === 'checklist'): ?>
                   <?php if ((int)($result['checklist_total'] ?? 0) > 0): ?>
                     <span class="search-count" title="Checkliste: <?= (int)$result['checklist_done'] ?> von <?= (int)$result['checklist_total'] ?> erledigt"><?= (int)$result['checklist_done'] ?>/<?= (int)$result['checklist_total'] ?></span>
                   <?php else: ?>
-                    <span class="muted">–</span>
+                    <span class="cell-empty">–</span>
                   <?php endif; ?>
                 <?php elseif ($columnKey === 'comments'): ?>
                   <span class="search-count"><?= (int)($result['comment_count'] ?? 0) ?></span>
@@ -392,7 +359,7 @@ $exportBase = 'index.php?' . http_build_query($exportParams);
                   <?php if ((int)($result['relation_count'] ?? 0) > 0): ?>
                     <span class="search-relations<?= (int)($result['blockers_open'] ?? 0) > 0 ? ' blocked' : '' ?>" title="<?= (int)$result['relation_count'] ?> Verknüpfungen · <?= (int)($result['blockers_open'] ?? 0) ?> offene Blocker"><?= icon('chain') ?><span><?= (int)$result['relation_count'] ?></span></span>
                   <?php else: ?>
-                    <span class="muted">–</span>
+                    <span class="cell-empty">–</span>
                   <?php endif; ?>
                 <?php elseif ($columnKey === 'created'): ?>
                   <span class="muted"><?= h(fmt_datetime($result['created_at'])) ?></span>
@@ -408,7 +375,7 @@ $exportBase = 'index.php?' . http_build_query($exportParams);
                 <?php else: ?>
                   <?php $autoValue = (string)($result[$columnKey] ?? ''); ?>
                   <?php if ($autoValue === ''): ?>
-                    <span class="muted">–</span>
+                    <span class="cell-empty">–</span>
                   <?php elseif (preg_match('/^\d{4}-\d{2}-\d{2}$/', $autoValue) === 1): ?>
                     <span class="muted"><?= h(fmt_date($autoValue)) ?></span>
                   <?php elseif (preg_match('/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/', $autoValue) === 1): ?>

@@ -4,6 +4,7 @@ declare(strict_types=1);
 require __DIR__ . '/inc/config.php';
 require __DIR__ . '/inc/db.php';
 require __DIR__ . '/inc/helpers.php';
+require __DIR__ . '/inc/day.php';
 require __DIR__ . '/inc/jql.php';
 require __DIR__ . '/inc/auth.php';
 require __DIR__ . '/inc/layout.php';
@@ -201,65 +202,35 @@ if (!current_user()) {
 }
 
 $user = require_login();
-$view = (string)($_GET['view'] ?? 'board');
+// Alte Adressen ohne Seitennamen (?project=…, ?ticket=…) meinen das Board
+$view = (string)($_GET['view'] ?? ($_GET ? 'board' : 'home'));
 
-$keyParam = trim((string)($_GET['key'] ?? ''));
-if ($keyParam !== '') {
-    $parsedKey = ticket_parse_key($keyParam);
-    if ($parsedKey !== null) {
-        $_SESSION['project_id'] = $parsedKey['project_id'];
-        $_GET['ticket'] = (string)$parsedKey['id'];
-        $_GET['view'] = 'board';
-        $view = 'board';
+/* Aufgabe und Projekt stehen in der Adresse, damit „Zurück“ und zwei offene Tabs nie das falsche Projekt zeigen.
+   Die Sitzung merkt sich nur das zuletzt benutzte. */
+$ticketParam = trim((string)($_GET['key'] ?? $_GET['ticket'] ?? ''));
+$projectParam = trim((string)($_GET['project'] ?? ''));
+if ($ticketParam !== '') {
+    if (ctype_digit($ticketParam)) {
+        $st = db()->prepare('SELECT id, project_id FROM tickets WHERE id = ?');
+        $st->execute([(int)$ticketParam]);
+        $linkedTicket = $st->fetch();
     } else {
-        redirect('index.php?view=board');
+        $linkedTicket = ticket_parse_key($ticketParam);
     }
-}
-
-$rawTicketParam = trim((string)($_GET['ticket'] ?? ''));
-if ($rawTicketParam !== '' && !ctype_digit($rawTicketParam)) {
-    $parsedTicket = ticket_parse_key($rawTicketParam);
-    if ($parsedTicket !== null) {
-        $_SESSION['project_id'] = $parsedTicket['project_id'];
-        $_GET['ticket'] = (string)$parsedTicket['id'];
-        $_GET['view'] = 'board';
-        $view = 'board';
-    } else {
-        unset($_GET['ticket']);
+    if (!$linkedTicket || !can_access_project($user, (int)$linkedTicket['project_id'])) {
+        flash('error', 'Diese Aufgabe gibt es nicht, oder du hast keinen Zugriff darauf.');
+        redirect('index.php');
     }
-}
-
-if (isset($_GET['project'])) {
-    $requestedProject = (int)$_GET['project'];
-    if ($requestedProject > 0 && project_exists($requestedProject)) {
-        $_SESSION['project_id'] = $requestedProject;
-        unset($_SESSION['search_jql']);
-        $switchParams = $_GET;
-        $switchView = (string)($switchParams['view'] ?? '');
-        unset(
-            $switchParams['project'],
-            $switchParams['f'],
-            $switchParams['saved'],
-            $switchParams['page'],
-            $switchParams['ticket'],
-            $switchParams['label'],
-            $switchParams['view'],
-            $switchParams['mode']
-        );
-        if ($switchView === 'settings') {
-            $switchParams['view'] = 'settings';
-        }
-        redirect('index.php' . ($switchParams ? '?' . http_build_query($switchParams) : ''));
+    $_SESSION['project_id'] = (int)$linkedTicket['project_id'];
+    $_GET['ticket'] = (string)$linkedTicket['id'];
+    $view = 'board';
+} elseif ($projectParam !== '') {
+    $linkedProject = project_id_from($projectParam);
+    if ($linkedProject === 0) {
+        flash('error', 'Dieses Projekt gibt es nicht, oder du hast keinen Zugriff darauf.');
+        redirect('index.php');
     }
-}
-
-if (!empty($_GET['ticket'])) {
-    $ticketProjectStmt = db()->prepare('SELECT project_id FROM tickets WHERE id = ?');
-    $ticketProjectStmt->execute([(int)$_GET['ticket']]);
-    $ticketProjectId = (int)$ticketProjectStmt->fetchColumn();
-    if ($ticketProjectId > 0 && $ticketProjectId !== (int)($_SESSION['project_id'] ?? 0)) {
-        $_SESSION['project_id'] = $ticketProjectId;
-    }
+    $_SESSION['project_id'] = $linkedProject;
 }
 current_project_id();
 
@@ -363,8 +334,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (mb_strlen($postedJql) > 2000) {
             $postedJql = mb_substr($postedJql, 0, 2000);
         }
-        $_SESSION['search_jql'] = $postedJql;
-        redirect('index.php?view=search&mode=advanced');
+        $_SESSION['jql'][current_project_id()] = $postedJql;
+        redirect(project_url('search', ['mode' => 'advanced']));
     }
     if ($form === 'project.create') {
         csrf_check();
@@ -373,10 +344,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $shortCode = trim((string)($_POST['short_code'] ?? ''));
         try {
             $newProjectId = project_create($name, $color, $shortCode, (int)$user['id']);
-            $_SESSION['project_id'] = $newProjectId;
-            unset($_SESSION['search_jql']);
             flash('ok', 'Projekt „' . $name . '“ angelegt.');
-            redirect('index.php?view=board');
+            redirect(project_url('board', [], $newProjectId));
         } catch (InvalidArgumentException $e) {
             flash('error', $e->getMessage());
             redirect('index.php?view=projects');
@@ -389,7 +358,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $color = (string)($_POST['color'] ?? '#6264a7');
         if (!is_project_admin($user, $projectId)) {
             flash('error', 'Nur Projekt-Admins können das Projekt bearbeiten.');
-            redirect('index.php?view=settings');
+            redirect(project_url('settings'));
         }
         try {
             $folioSpace = null;
@@ -408,14 +377,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } catch (InvalidArgumentException $e) {
             flash('error', $e->getMessage());
         }
-        redirect('index.php?view=settings');
+        redirect(project_url('settings', [], $projectId));
     }
     if (in_array($form, ['sprint.create', 'sprint.start', 'sprint.complete', 'sprint.delete'], true)) {
         csrf_check();
         $sprintProjectId = current_project_id();
         if (!is_project_admin($user, $sprintProjectId)) {
             flash('error', 'Nur Projekt-Admins verwalten Sprints.');
-            redirect('index.php?view=backlog');
+            redirect(project_url('backlog'));
         }
         try {
             if ($form === 'sprint.create') {
@@ -475,7 +444,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } catch (InvalidArgumentException $e) {
             flash('error', $e->getMessage());
         }
-        redirect('index.php?view=backlog');
+        redirect(project_url('backlog'));
     }
     if ($form === 'ticket.sprint') {
         csrf_check();
@@ -504,7 +473,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } catch (InvalidArgumentException $e) {
             flash('error', $e->getMessage());
         }
-        redirect('index.php?view=backlog');
+        redirect(project_url('backlog'));
     }
     if ($form === 'project.member.join') {
         csrf_check();
@@ -537,7 +506,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $memberId = (int)($_POST['user_id'] ?? 0);
         if (!is_project_admin($user, $projectId)) {
             flash('error', 'Nur Projekt-Admins können Mitglieder hinzufügen.');
-            redirect('index.php?view=settings');
+            redirect(project_url('settings'));
         }
         try {
             project_member_add($projectId, $memberId);
@@ -545,7 +514,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } catch (InvalidArgumentException $e) {
             flash('error', $e->getMessage());
         }
-        redirect('index.php?view=settings#mitglieder');
+        redirect(project_url('settings', [], $projectId) . '#mitglieder');
     }
     if ($form === 'project.member.remove') {
         csrf_check();
@@ -553,11 +522,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $memberId = (int)($_POST['user_id'] ?? 0);
         if (!is_project_admin($user, $projectId)) {
             flash('error', 'Nur Projekt-Admins können Mitglieder entfernen.');
-            redirect('index.php?view=settings');
+            redirect(project_url('settings'));
         }
         project_member_remove($projectId, $memberId);
         flash('ok', 'Mitglied entfernt.');
-        redirect('index.php?view=settings#mitglieder');
+        // wer sich selbst entfernt, sieht das Projekt nicht mehr
+        redirect($memberId === (int)$user['id'] && !is_admin($user) ? 'index.php?view=projects' : project_url('settings', [], $projectId) . '#mitglieder');
     }
     if ($form === 'project.member.role') {
         csrf_check();
@@ -566,7 +536,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $role = (string)($_POST['role'] ?? 'member') === 'admin' ? 'admin' : 'member';
         if (!is_project_admin($user, $projectId)) {
             flash('error', 'Nur Projekt-Admins können Rollen ändern.');
-            redirect('index.php?view=settings');
+            redirect(project_url('settings'));
         }
         try {
             project_member_set_role($projectId, $memberId, $role);
@@ -574,7 +544,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } catch (InvalidArgumentException $e) {
             flash('error', $e->getMessage());
         }
-        redirect('index.php?view=settings#mitglieder');
+        redirect(project_url('settings', [], $projectId) . '#mitglieder');
     }
     if ($form === 'project.delete') {
         csrf_check();
@@ -589,13 +559,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         try {
             project_delete($projectId);
             if ((int)($_SESSION['project_id'] ?? 0) === $projectId) {
-                $nextProject = (int)db()->query('SELECT id FROM projects ORDER BY position, id LIMIT 1')->fetchColumn();
-                if ($nextProject > 0) {
-                    $_SESSION['project_id'] = $nextProject;
-                } else {
-                    unset($_SESSION['project_id']);
-                }
-                unset($_SESSION['search_jql']);
+                unset($_SESSION['project_id']);
             }
             flash('ok', 'Projekt „' . $projectName . '“ gelöscht.');
         } catch (InvalidArgumentException $e) {
@@ -609,11 +573,17 @@ if ($view === 'login' || $view === 'setup' || $view === 'register') {
     redirect('index.php');
 }
 if (!in_array($view, ['home', 'board', 'projects', 'calendar', 'poker', 'users', 'profile', 'tags', 'relations', 'notifications', 'search', 'searches', 'settings', '2fa_recovery', 'archive', 'reports', 'wiki', 'backlog'], true)) {
-    $view = 'board';
+    $view = 'home';
 }
 if ($view === 'users' && !is_admin($user)) {
     redirect('index.php');
 }
+// Projektseiten nennen ihr Projekt in jeder Adresse, die sie aus $_GET zusammensetzen
+$isProjectPage = isset(PROJECT_PAGES[$view]) || $view === 'searches';
+if ($isProjectPage && current_project_id() === 0) {
+    redirect('index.php?view=projects');
+}
+$_GET = ['view' => $view] + ($isProjectPage ? ['project' => project_code(current_project_id())] : []) + $_GET;
 
 $buckets = get_buckets();
 $ticketsByBucket = [];
@@ -636,35 +606,13 @@ $relationNodes = [];
 $relationEdges = [];
 $calendarEvents = [];
 $calendarUsers = [];
-$notifications = [];
-$unreadNotificationIds = [];
-$homeProjects = [];
-$homeMine = [];
-$homeWatched = [];
-$homeCalByDate = [];
-$homeCalEvents = [];
-$homeCalUsers = [];
-$homeCalYear = (int)date('Y');
-$homeCalMonth = (int)date('n');
-$homeStats = ['mine_open' => 0, 'overdue' => 0, 'soon' => 0, 'projects' => 0];
+$pageHead = [];
 
 if ($view === 'home') {
     $uid = (int)$user['id'];
-    $st = db()->prepare('SELECT p.id, p.name, p.short_code, p.color,
-            COUNT(t.id) AS total,
-            COALESCE(SUM(CASE WHEN t.id IS NOT NULL AND b.is_done = 0 THEN 1 ELSE 0 END), 0) AS open_count,
-            COALESCE(SUM(CASE WHEN t.id IS NOT NULL AND b.is_done = 1 THEN 1 ELSE 0 END), 0) AS done_count,
-            COALESCE(SUM(CASE WHEN t.id IS NOT NULL AND b.is_done = 0 AND t.assignee_id = ? THEN 1 ELSE 0 END), 0) AS mine_open,
-            EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = p.id AND pm.user_id = ?) AS is_member
-        FROM projects p
-        LEFT JOIN tickets t ON t.project_id = p.id AND t.archived_at IS NULL
-        LEFT JOIN buckets b ON b.id = t.bucket_id
-        WHERE ? = 1 OR EXISTS (SELECT 1 FROM project_members pv WHERE pv.project_id = p.id AND pv.user_id = ?)
-        GROUP BY p.id
-        ORDER BY is_member DESC, p.position, p.id');
-    $st->execute([$uid, $uid, is_admin($user) ? 1 : 0, $uid]);
-    $homeProjects = $st->fetchAll();
-    $homeStats['projects'] = count($homeProjects);
+    $day = my_day($user);
+    $dayNotes = my_notifications($uid, 5, '1', 'n.is_read, n.created_at DESC, n.id DESC');
+    $pageHead = day_greeting($user, count($day['groups']['overdue']) + count($day['groups']['today']));
 
     $calInput = trim((string)($_GET['cal'] ?? ''));
     $calFirst = new DateTimeImmutable('first day of this month');
@@ -693,6 +641,7 @@ if ($view === 'home') {
           AND COALESCE(NULLIF(t.due_date, \'\'), t.start_date) >= ?
         ORDER BY COALESCE(NULLIF(t.start_date, \'\'), t.due_date), p.position, t.ticket_number');
     $st->execute([$uid, $homeCalEnd->format('Y-m-d'), $homeCalStart->format('Y-m-d')]);
+    $homeCalEvents = [];
     foreach ($st->fetchAll() as $calRow) {
         $calKey = ticket_key((int)$calRow['id'], (int)$calRow['project_id']);
         $homeCalEvents[] = [
@@ -712,46 +661,6 @@ if ($view === 'home') {
         ];
     }
     $homeCalUsers = get_users(true);
-
-    $st = db()->prepare('SELECT t.id, t.project_id, t.title, t.due_date, t.is_epic,
-            b.name AS bucket_name, b.color AS bucket_color, b.is_done,
-            p.name AS project_name, p.short_code, p.color AS project_color,
-            (t.assignee_id = ?) AS is_assigned
-        FROM tickets t
-        JOIN buckets b ON b.id = t.bucket_id
-        JOIN projects p ON p.id = t.project_id
-        WHERE t.archived_at IS NULL AND (t.assignee_id = ?
-           OR EXISTS (SELECT 1 FROM ticket_watchers w WHERE w.ticket_id = t.id AND w.user_id = ?))
-        ORDER BY b.is_done ASC,
-            CASE WHEN t.due_date IS NULL OR t.due_date = \'\' THEN 1 ELSE 0 END,
-            t.due_date ASC, t.id DESC
-        LIMIT 80');
-    $st->execute([$uid, $uid, $uid]);
-    $homeRows = $st->fetchAll();
-    foreach ($homeRows as $row) {
-        if ((int)$row['is_assigned'] === 1) {
-            $homeMine[] = $row;
-        } else {
-            $homeWatched[] = $row;
-        }
-    }
-
-    $today = date('Y-m-d');
-    $soonLimit = date('Y-m-d', strtotime('+7 days'));
-    foreach ($homeMine as $row) {
-        if ((int)$row['is_done'] === 1) {
-            continue;
-        }
-        $homeStats['mine_open']++;
-        $due = (string)($row['due_date'] ?? '');
-        if ($due !== '') {
-            if ($due < $today) {
-                $homeStats['overdue']++;
-            } elseif ($due <= $soonLimit) {
-                $homeStats['soon']++;
-            }
-        }
-    }
 }
 
 if ($view === 'board') {
@@ -1285,38 +1194,11 @@ if ($view === 'archive') {
 }
 
 if ($view === 'notifications') {
-    $st = db()->prepare('SELECT n.*, t.title AS ticket_title, t.is_epic, t.project_id, p.short_code AS project_code,
-            u.display_name AS actor_name, u.color AS actor_color
-        FROM notifications n
-        LEFT JOIN tickets t ON t.id = n.ticket_id
-        LEFT JOIN projects p ON p.id = t.project_id
-        LEFT JOIN users u ON u.id = n.actor_id
-        WHERE n.user_id = ?
-        ORDER BY n.id DESC LIMIT 120');
-    $st->execute([(int)$user['id']]);
-    foreach ($st->fetchAll() as $row) {
-        $isUnread = (int)$row['is_read'] === 0;
-        if ($isUnread) {
-            $unreadNotificationIds[(int)$row['id']] = true;
-        }
-        $notifications[] = [
-            'id' => (int)$row['id'],
-            'ticket_id' => $row['ticket_id'] !== null ? (int)$row['ticket_id'] : null,
-            'ticket_title' => $row['ticket_title'],
-            'is_epic' => (int)($row['is_epic'] ?? 0),
-            'project_id' => $row['project_id'] !== null ? (int)$row['project_id'] : null,
-            'project_code' => $row['project_code'],
-            'text' => $row['text'],
-            'kind' => $row['kind'],
-            'actor_name' => $row['actor_name'],
-            'actor_color' => $row['actor_color'],
-            'created_at' => $row['created_at'],
-            'ago' => time_ago($row['created_at']),
-            'unread' => $isUnread,
-        ];
-    }
-    $st = db()->prepare('UPDATE notifications SET is_read = 1 WHERE user_id = ? AND is_read = 0');
-    $st->execute([(int)$user['id']]);
+    // Gelesen ist ein Eintrag erst, wenn man ihn oder seine Aufgabe öffnet, nicht schon mit dieser Seite
+    $unreadNotes = notifications_unread_count((int)$user['id']);
+    $onlyUnread = ($_GET['filter'] ?? '') === 'unread';
+    $notifications = my_notifications((int)$user['id'], 200, $onlyUnread ? 'n.is_read = 0' : '1');
+    $pageHead = ['note' => 'Erwähnungen und Änderungen an deinen Aufgaben'];
 }
 
 $searchMode = 'standard';
@@ -1353,8 +1235,8 @@ if ($view === 'search') {
         $st->execute([$savedSearchId, current_project_id()]);
         $savedJql = $st->fetchColumn();
         if ($savedJql !== false) {
-            $_SESSION['search_jql'] = (string)$savedJql;
-            redirect('index.php?view=search&mode=advanced');
+            $_SESSION['jql'][current_project_id()] = (string)$savedJql;
+            redirect(project_url('search', ['mode' => 'advanced']));
         }
     }
 
@@ -1375,10 +1257,10 @@ if ($view === 'search') {
     ];
 
     if ($searchMode === 'advanced') {
-        $jql = trim((string)($_SESSION['search_jql'] ?? ''));
+        $jql = trim((string)($_SESSION['jql'][current_project_id()] ?? ''));
         if (isset($_GET['jql'])) {
             $jql = trim((string)$_GET['jql']);
-            $_SESSION['search_jql'] = $jql;
+            $_SESSION['jql'][current_project_id()] = $jql;
         }
         if (mb_strlen($jql) > 2000) {
             $jql = mb_substr($jql, 0, 2000);
@@ -1625,8 +1507,8 @@ if ($view === 'backlog') {
     }
 }
 
-$titles = ['home' => 'Übersicht', 'board' => 'Board', 'backlog' => 'Backlog', 'projects' => 'Projekte', 'search' => 'Suche', 'searches' => 'Gespeicherte Suchen', 'calendar' => 'Kalender', 'tags' => 'Tags', 'relations' => 'Beziehungen', 'notifications' => 'Benachrichtigungen', 'poker' => 'Poker', 'users' => 'Benutzer', 'profile' => 'Profil', 'settings' => 'Projekt-Einstellungen', '2fa_recovery' => 'Wiederherstellungscodes', 'archive' => 'Archiv', 'reports' => 'Berichte', 'wiki' => 'Wiki'];
+$titles = ['home' => 'Mein Tag', 'projects' => 'Projekte', 'searches' => 'Gespeicherte Suchen', 'notifications' => 'Briefkasten', 'users' => 'Benutzer', 'profile' => 'Profil', '2fa_recovery' => 'Wiederherstellungscodes', 'wiki' => 'Wiki'];
 
-layout_top($titles[$view], $view, $user);
+layout_top($titles[$view] ?? PROJECT_PAGES[$view][0], $view, $user, $pageHead);
 require __DIR__ . '/inc/views/' . $view . '.php';
 layout_bottom();

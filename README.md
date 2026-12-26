@@ -14,8 +14,11 @@ Details im Abschnitt „Sicherheit“ unten.
 
 - Benutzer mit Login; der erste Benutzer wird Admin
 - Ein Board, alle Benutzer arbeiten gemeinsam daran
-- **Projekte** mit eigenen Boards, Labels, Board-Filtern und gespeicherten Suchen;
-  Projektwechsel in der Seitenleiste, Anlegen und Verwalten unter „Projekte“
+- **Mein Tag** als Startseite: eigene Aufgaben aus allen Projekten nach Fälligkeit, Abhaken direkt in der Liste,
+  „Aufgabe für heute“, daneben Briefkasten, Woche und Projekte, darunter ein Kalender über alle Projekte
+- **Schnellsuche** mit Strg+K: Aufgaben, Projekte, Seiten und Aktionen; ohne Eingabe die zuletzt geöffneten Aufgaben
+- **Projekte** mit eigenen Boards, Labels, Board-Filtern und gespeicherten Suchen. Die Seitenleiste zeigt sie mit der Zahl
+  offener Aufgaben; Board, Liste, Kalender und Berichte sind Reiter im Projekt, der Rest steht dort unter „Mehr“
 - **Spalten** mit Name und Farbe: anlegen, bearbeiten, löschen und umsortieren (Spaltenkopf ziehen oder ⋯-Menü)
 - **Kompakte Karten**: Titel, Epic und Labels, darunter Nummer, Frist, Checkliste und Person; die Kurzbeschreibung
   erscheint beim Zeigen auf den Titel. Beim Zeigen oder per Tastatur: Erledigt, Person, Frist und weitere Aktionen
@@ -29,7 +32,7 @@ Details im Abschnitt „Sicherheit“ unten.
   bearbeiten und löschen; Standardfilter „Meine Aufgaben“ und „Offene Aufgaben“;
   mehrere Filter lassen sich kombinieren; der JQL-Editor vervollständigt Felder,
   Operatoren und Werte beim Tippen
-- **Suche** mit Standardfiltern (Bearbeiter, Status, Priorität, Label, Epic, Frist, Typ)
+- **Liste** aller Aufgaben eines Projekts mit Filtern (Text, Status, Person, Frist, Priorität, Label, Epic, Typ)
   und erweitertem JQL-Modus mit **Autovervollständigung** (Felder, Operatoren, Werte,
   Funktionen wie `currentUser()` und `today()`); Treffertabelle mit **sortierbaren Spalten** (Klick auf den
   Spaltenkopf, auf-/absteigend), **frei wählbaren Spalten** (pro Benutzer gemerkt) und
@@ -38,23 +41,24 @@ Details im Abschnitt „Sicherheit“ unten.
   auswählen und **gesammelt bearbeiten** (Status, Bearbeiter, Priorität, Frist, Epic, Labels)
   oder löschen
 - **Gespeicherte Suchen** global für alle Benutzer: Name, JQL, Ersteller und Datum,
-  anlegen auf der Suchseite, öffnen und löschen unter „Gespeicherte Suchen“
+  anlegen und öffnen in der Liste unter „Gespeichert“, löschen dort unter „Verwalten“
 - **Aufgabentypen** Aufgabe und Story (grünes Lesezeichen auf der Karte), Epic wird beim Anlegen als Typ gewählt;
   Teilschritte laufen über die Checkliste; JQL: `type = story`, `type IN (task, story)`
-- **Aufgabe neben dem Board**: ab 1100 px Breite öffnet sie als Leiste rechts, das Board bleibt bedienbar; über das
-  ⋯-Menü lässt sie sich auf ein Fenster umstellen
+- **Aufgabe als Leiste**: ab 1100 px Breite öffnet sie rechts neben Board, „Mein Tag“ oder Briefkasten, die Seite bleibt
+  bedienbar; über das ⋯-Menü lässt sie sich auf ein Fenster umstellen
 - **Aufgabenfenster** schlicht: Beobachten, Link und ⋯-Menü (Poker, Archivieren) im Kopf; Kurzbeschreibung und
   Beschreibung speichern ohne Extra-Knopf; Checkliste mit Enter; Kommentare, Anhänge, Verknüpfungen und Verlauf als Reiter;
   rechts eine Eigenschaftsliste (Status, Bearbeiter, Priorität, Typ, Epic, Start, Fällig, Labels)
 - **Epics** als eigener Kartentyp (Kronen-Symbol): Aufgaben bündeln, Status,
   Bearbeiter und Fristen der Aufgaben direkt im Epic sehen und bearbeiten
 - **Labels** auf allen Karten (auch Epics): farbige Kategorien, Filter auf dem Board
-- **Tag-Cloud** im Menü „Tags“ mit Häufigkeit; Klick filtert das Board nach Label
+- **Tag-Cloud** unter „Mehr“ › „Tags“ mit Häufigkeit; Klick filtert das Board nach Label
 - **WIP-Limits** pro Spalte: einstellbar beim Bearbeiten der Spalte (0 = unbegrenzt),
   zählen nur Aufgaben, Epics nicht; weiche Warnung beim Überschreiten
 - **Abhängigkeiten** zwischen Aufgaben („wartet auf“), Schild „wartet“ auf der Karte,
-  solange eine davon offen ist, und Netzplan im Menü „Beziehungen“
-- Aufgaben per ID verlinkbar: `index.php?view=board&ticket=42` oder `ticket.php?id=42`
+  solange eine davon offen ist, und Netzplan unter „Mehr“ › „Beziehungen“
+- Aufgaben über ihr Kürzel verlinkbar: `/WEB-9`, auch `index.php?view=board&ticket=42` oder `ticket.php?id=42`;
+  Projektseiten nennen ihr Projekt in der Adresse: `index.php?view=board&project=WEB`
 - Beim Öffnen einer Aufgabe steht der Aufgaben-Link in der Adresszeile, Zurück schließt sie wieder
 - Drag & Drop zwischen Spalten, mit „Rückgängig“ (auch Strg+Z); am Handy Karte lange drücken und ziehen (am Rand halten wechselt die Spalte, Ablegen auf einem Spalten-Knopf der Spaltenleiste schiebt ans Ende)
 - Einheitliche Schriftstufen über CSS-Variablen `--fs-xs` bis `--fs-2xl` am Anfang von `assets/style.css`
@@ -65,8 +69,8 @@ Details im Abschnitt „Sicherheit“ unten.
   erscheint eine Namensliste mit den passenden Benutzernamen
 - E-Mail-Benachrichtigungen für Erwähnungen, Kommentare und beobachtete Aufgaben,
   mit direktem Link zur Aufgabe
-- **Briefkasten** (Glocke in der Leiste) mit ungelesen-Zähler: Erwähnungen,
-  Kommentare und Änderungen an beobachteten Aufgaben gesammelt an einem Ort
+- **Briefkasten** mit Zähler: Erwähnungen, Kommentare und Änderungen an beobachteten Aufgaben gesammelt an einem Ort.
+  Gelesen ist ein Eintrag erst, wenn man ihn abhakt oder seine Aufgabe öffnet; er lässt sich wieder auf ungelesen setzen
 - Dateianhänge an der Aufgabe (Bilder, PDFs, beliebige Dateien bis 5 MB)
 - Verlauf pro Aufgabe: wer hat was geändert (Titel, Status, Zuweisung, Checkliste, Kommentare, Dateien)
 - Kalender-Abo (ICS) für Google/Apple/Outlook, Link im Profil
@@ -74,8 +78,8 @@ Details im Abschnitt „Sicherheit“ unten.
 - Zeichnungen mit Excalidraw direkt an der Aufgabe (Vorschau auf der Karte + Vollbild-Editor)
 - Poker: gewichtete Priorisierung (Weighted Scoring) nach Nutzen, Kritikalität und Risiko
 - Sieben Farbschemata: Nacht (neutral), Loden (grün), Fuchs (warm), Bordeaux (Weinrot), Mitternacht (Nachtblau), Kohle (reines Schwarz für OLED-Handys), Hell
-- Handy-Layout: eine schmale Kopfzeile mit Projekt, Suche, Filter und Glocke, Navigation unten mit „Mehr“-Menü
-  (weitere Seiten, Farben, Abmelden); im Board eine Spaltenleiste zum Springen, ein zweiter Tipp auf die aktive Spalte
+- Handy-Layout: eine schmale Kopfzeile mit Projektwahl, Suche und Filter, unten Mein Tag, Board, Kalender, Briefkasten und
+  „Mehr“ (weitere Seiten, Farben, Abmelden); im Board eine Spaltenleiste zum Springen, ein zweiter Tipp auf die aktive Spalte
   öffnet ihr Menü; in der Aufgabe stehen Status, Bearbeiter und Fristen oben
 - Kompaktes Layout, Suche und Filter „Meine Aufgaben“
 

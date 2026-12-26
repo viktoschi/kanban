@@ -21,7 +21,7 @@ $canPurgeAll = is_project_admin($user, $archiveProjectId);
         <div class="archive-main">
           <span class="archive-key"><?= h(ticket_key($rowId, (int)$row['project_id'])) ?></span>
           <?php if ((int)$row['is_epic'] === 1): ?><span class="search-epic-crown" title="Epic"><?= icon('epic') ?></span><?php else: ?><?= issue_type_icon((string)($row['issue_type'] ?? 'task')) ?><?php endif; ?>
-          <a class="archive-title" href="index.php?view=board&amp;ticket=<?= $rowId ?>"><?= h($row['title']) ?></a>
+          <a class="archive-title" data-open="<?= $rowId ?>" data-project="<?= (int)$row['project_id'] ?>" href="<?= h(ticket_url($rowId, (int)$row['project_id'])) ?>"><?= h($row['title']) ?></a>
           <span class="status-pill" style="--c:<?= h($row['bucket_color']) ?>"><?= h($row['bucket_name']) ?></span>
         </div>
         <div class="archive-meta muted">Archiviert <?= h(fmt_datetime($row['archived_at'])) ?><?= $row['archived_by_name'] ? ' von ' . h($row['archived_by_name']) : '' ?></div>

@@ -90,7 +90,7 @@ foreach ($tcDayCounts as $tcDate => $tcCount) {
   </div>
 </div>
 
-<div class="tcal" data-tcal data-month="<?= sprintf('%04d-%02d', $tcYear, $tcMonth) ?>">
+<div class="tcal" data-tcal data-part="calendar" data-month="<?= sprintf('%04d-%02d', $tcYear, $tcMonth) ?>">
   <div class="tcal-weekhead">
     <?php foreach ($tcWeekdays as $tcDay): ?><span><?= h($tcDay) ?></span><?php endforeach; ?>
   </div>
@@ -154,7 +154,7 @@ foreach ($tcDayCounts as $tcDate => $tcCount) {
           $tcAssignee = $tcEvent['assignee_id'] !== null ? (int)$tcEvent['assignee_id'] : 0;
           $tcLabel = (string)($tcEvent['label'] ?? $tcEvent['title'] ?? '');
           ?>
-          <a class="tcal-bar<?= !empty($tcEvent['is_done']) ? ' is-done' : '' ?>" style="--c:<?= h($tcEvent['color'] ?? '#6264a7') ?>;left:calc(<?= round($tcLeft, 4) ?>% + 2px);width:calc(<?= round($tcWidth, 4) ?>% - 4px);top:<?= (int)$tcSegment['lane'] * 18 ?>px" href="<?= h($tcEvent['url']) ?>" data-start="<?= h($tcSegment['seg_start']) ?>" data-end="<?= h($tcSegment['seg_end']) ?>" data-event-start="<?= h($tcEvent['_start']) ?>" data-event-end="<?= h($tcEvent['_end']) ?>" data-assignee="<?= $tcAssignee ?>" data-event-id="<?= (int)$tcEvent['id'] ?>" title="<?= h($tcEvent['detail'] ?? $tcLabel) ?>">
+          <a class="tcal-bar<?= !empty($tcEvent['is_done']) ? ' is-done' : '' ?>" style="--c:<?= h($tcEvent['color'] ?? '#6264a7') ?>;left:calc(<?= round($tcLeft, 4) ?>% + 2px);width:calc(<?= round($tcWidth, 4) ?>% - 4px);top:<?= (int)$tcSegment['lane'] * 18 ?>px" href="<?= h($tcEvent['url']) ?>" data-open="<?= (int)$tcEvent['id'] ?>" data-project="<?= (int)$tcEvent['project_id'] ?>" data-start="<?= h($tcSegment['seg_start']) ?>" data-end="<?= h($tcSegment['seg_end']) ?>" data-event-start="<?= h($tcEvent['_start']) ?>" data-event-end="<?= h($tcEvent['_end']) ?>" data-assignee="<?= $tcAssignee ?>" data-event-id="<?= (int)$tcEvent['id'] ?>" title="<?= h($tcEvent['detail'] ?? $tcLabel) ?>">
             <span class="tcal-bar-label"><?= h($tcLabel) ?></span>
           </a>
         <?php endforeach; ?>
@@ -174,7 +174,7 @@ foreach ($tcDayCounts as $tcDate => $tcCount) {
           ? date('d.m.', strtotime($tcEvent['_start']))
           : date('d.m.', strtotime($tcEvent['_start'])) . ' – ' . date('d.m.', strtotime($tcEvent['_end']));
       ?>
-      <a class="tcal-mobile-item<?= !empty($tcEvent['is_done']) ? ' is-done' : '' ?>" href="<?= h($tcEvent['url']) ?>" data-event-id="<?= (int)$tcEvent['id'] ?>" data-assignee="<?= $tcMobileAssignee ?>">
+      <a class="tcal-mobile-item<?= !empty($tcEvent['is_done']) ? ' is-done' : '' ?>" href="<?= h($tcEvent['url']) ?>" data-open="<?= (int)$tcEvent['id'] ?>" data-project="<?= (int)$tcEvent['project_id'] ?>" data-event-id="<?= (int)$tcEvent['id'] ?>" data-assignee="<?= $tcMobileAssignee ?>">
         <span class="tcal-mobile-date"><?= h($tcMobileDate) ?></span>
         <span class="tcal-mobile-title"><?= h((string)($tcEvent['label'] ?? $tcEvent['title'] ?? '')) ?></span>
         <span class="tcal-mobile-meta"><?= h((string)($tcEvent['detail'] ?? '')) ?></span>

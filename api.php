@@ -4,6 +4,7 @@ declare(strict_types=1);
 require __DIR__ . '/inc/config.php';
 require __DIR__ . '/inc/db.php';
 require __DIR__ . '/inc/helpers.php';
+require __DIR__ . '/inc/day.php';
 require __DIR__ . '/inc/jql.php';
 require __DIR__ . '/inc/auth.php';
 require __DIR__ . '/inc/notify.php';
@@ -26,6 +27,15 @@ if ((int)($user['totp_enabled'] ?? 0) !== 1) {
 }
 
 csrf_check();
+
+// Jede Seite nennt ihr Projekt; ohne Angabe gilt das zuletzt benutzte aus der Sitzung
+$projectParam = trim((string)($_GET['project'] ?? ''));
+if ($projectParam !== '') {
+    $GLOBALS['KANBAN_PROJECT'] = project_id_from($projectParam);
+    if ($GLOBALS['KANBAN_PROJECT'] === 0) {
+        json_out(['ok' => false, 'error' => 'Dieses Projekt gibt es nicht, oder du hast keinen Zugriff darauf.', 'code' => 'project'], 403);
+    }
+}
 
 $action = (string)($_GET['action'] ?? '');
 $rawBody = file_get_contents('php://input');
@@ -283,6 +293,15 @@ function api_ticket(int $id): array
     return $ticket;
 }
 
+/** Der Zeicheneditor ist eine eigene Seite und nennt kein Projekt, deshalb zählt das der Aufgabe. */
+function api_sketch_ticket(int $ticketId): void
+{
+    $ticket = get_ticket($ticketId);
+    if (!$ticket || !can_access_project(current_user(), (int)$ticket['project_id'])) {
+        throw new InvalidArgumentException('Karte nicht gefunden.');
+    }
+}
+
 function api_file_list(int $ticketId): array
 {
     $safeImages = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
@@ -477,8 +496,15 @@ function api_handle(string $action, array $input, array $user): void
                 ];
             }
 
+            // seen schickt nur die Weboberfläche: Wer die Aufgabe offen hat, hat auch die Einträge dazu gelesen
+            $seen = !empty($input['seen']);
+            if ($seen) {
+                db()->prepare('UPDATE notifications SET is_read = 1 WHERE ticket_id = ? AND user_id = ? AND is_read = 0')->execute([$id, (int)$user['id']]);
+            }
+
             json_out([
                 'ok' => true,
+                'nav' => $seen ? nav_counts($user) : null,
                 'ticket' => [
                     'id' => (int)$ticket['id'],
                     'key' => ticket_key((int)$ticket['id'], (int)$ticket['project_id']),
@@ -1302,10 +1328,20 @@ function api_handle(string $action, array $input, array $user): void
             json_out(['ok' => true]);
             break;
 
+        case 'search.quick':
+            json_out(['ok' => true, 'tickets' => quick_search(api_text($input, 'q', 1, 200))]);
+            break;
+
+        case 'notification.read':
+            $st = db()->prepare('UPDATE notifications SET is_read = ? WHERE id = ? AND user_id = ?');
+            $st->execute([empty($input['read']) ? 0 : 1, api_int($input, 'id'), (int)$user['id']]);
+            json_out(['ok' => true, 'nav' => nav_counts($user)]);
+            break;
+
         case 'notification.read_all':
             $st = db()->prepare('UPDATE notifications SET is_read = 1 WHERE user_id = ? AND is_read = 0');
             $st->execute([(int)$user['id']]);
-            json_out(['ok' => true]);
+            json_out(['ok' => true, 'nav' => nav_counts($user)]);
             break;
 
         case 'label.create':
@@ -1951,7 +1987,7 @@ function api_handle(string $action, array $input, array $user): void
 
         case 'sketch.save':
             $ticketId = api_int($input, 'ticket_id');
-            api_ticket($ticketId);
+            api_sketch_ticket($ticketId);
             $name = array_key_exists('name', $input) ? api_text($input, 'name', 1, 80) : 'Zeichnung';
 
             $data = $input['data'] ?? '';
@@ -1993,13 +2029,9 @@ function api_handle(string $action, array $input, array $user): void
 
         case 'sketch.delete':
             $id = api_int($input, 'id');
-            $st = db()->prepare('SELECT s.id FROM sketches s
-                JOIN tickets t ON t.id = s.ticket_id
-                WHERE s.id = ? AND t.project_id = ?');
-            $st->execute([$id, current_project_id()]);
-            if (!$st->fetchColumn()) {
-                throw new InvalidArgumentException('Zeichnung nicht gefunden.');
-            }
+            $st = db()->prepare('SELECT ticket_id FROM sketches WHERE id = ?');
+            $st->execute([$id]);
+            api_sketch_ticket((int)$st->fetchColumn());
             $st = db()->prepare('DELETE FROM sketches WHERE id = ?');
             $st->execute([$id]);
             json_out(['ok' => true]);
@@ -2308,21 +2340,28 @@ function api_handle(string $action, array $input, array $user): void
             json_out(['ok' => true]);
             break;
 
+        case 'project.meta':
+            json_out(['ok' => true, 'project' => project_context()]);
+            break;
+
         case 'live.poll':
-            // Kleiner Fingerabdruck des Projekts: ändert sich bei jeder Änderung an Karten oder Spalten
+            // Kleiner Fingerabdruck: ändert sich bei jeder Änderung an Karten oder Spalten des Projekts.
+            // „Mein Tag“ und Briefkasten fragen mit scope = all nach allen Projekten.
             $liveProject = current_project_id();
-            $st = db()->prepare('SELECT COALESCE(MAX(e.id), 0) FROM ticket_events e JOIN tickets t ON t.id = e.ticket_id WHERE t.project_id = ?');
-            $st->execute([$liveProject]);
-            $lastEvent = (int)$st->fetchColumn();
-            $st = db()->prepare('SELECT COUNT(*), COALESCE(MAX(updated_at), \'\'), COALESCE(SUM(position), 0) FROM tickets WHERE project_id = ?');
-            $st->execute([$liveProject]);
-            $ticketSig = implode('|', $st->fetch(PDO::FETCH_NUM));
-            $st = db()->prepare('SELECT group_concat(id || \':\' || name || \':\' || color || \':\' || position || \':\' || wip_limit || \':\' || is_done, \';\') FROM buckets WHERE project_id = ?');
-            $st->execute([$liveProject]);
-            $bucketSig = (string)$st->fetchColumn();
-            $st = db()->prepare('SELECT COUNT(*) FROM checklist_items ci JOIN tickets t ON t.id = ci.ticket_id WHERE t.project_id = ?');
-            $st->execute([$liveProject]);
-            $checkSig = (string)$st->fetchColumn();
+            $liveAll = ($input['scope'] ?? '') === 'all';
+            $scope = $liveAll ? visible_projects_sql() : (string)$liveProject;
+            $row = static fn(string $sql): string => implode('|', db()->query($sql)->fetch(PDO::FETCH_NUM));
+            $st = db()->prepare('SELECT COUNT(*) AS total, COALESCE(MAX(id), 0) AS last_id FROM notifications WHERE user_id = ?');
+            $st->execute([(int)$user['id']]);
+            $notes = $st->fetch();
+            $signature = [
+                $scope,
+                $liveAll ? $notes['total'] . '|' . $notes['last_id'] . '|' . date('Y-m-d') : '',
+                $row("SELECT COALESCE(MAX(e.id), 0) FROM ticket_events e JOIN tickets t ON t.id = e.ticket_id WHERE t.project_id IN ($scope)"),
+                $row("SELECT COUNT(*), COALESCE(MAX(updated_at), ''), COALESCE(SUM(position), 0) FROM tickets WHERE project_id IN ($scope)"),
+                $row("SELECT group_concat(id || ':' || name || ':' || color || ':' || position || ':' || wip_limit || ':' || is_done, ';') FROM buckets WHERE project_id IN ($scope)"),
+                $row("SELECT COUNT(*) FROM checklist_items ci JOIN tickets t ON t.id = ci.ticket_id WHERE t.project_id IN ($scope)"),
+            ];
             try {
                 automation_run_scheduled($liveProject); // höchstens alle 10 Minuten je Projekt
             } catch (Throwable $e) {
@@ -2330,8 +2369,9 @@ function api_handle(string $action, array $input, array $user): void
             }
             $result = [
                 'ok' => true,
-                'version' => md5($liveProject . '#' . $lastEvent . '#' . $ticketSig . '#' . $bucketSig . '#' . $checkSig),
-                'unread' => notifications_unread_count((int)$user['id']),
+                'version' => md5(implode('#', $signature)),
+                'nav' => nav_counts($user),
+                'last_note' => (int)$notes['last_id'],
             ];
             $liveTicket = isset($input['ticket_id']) ? (int)$input['ticket_id'] : 0;
             if ($liveTicket > 0) {

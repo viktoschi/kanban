@@ -16,6 +16,6 @@
   "shortcuts": [
     { "name": "Board", "url": "./index.php?view=board", "icons": [{ "src": "assets/icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Neue Aufgabe", "url": "./index.php?view=board&new=1", "icons": [{ "src": "assets/icons/icon-192.png", "sizes": "192x192" }] },
-    { "name": "Benachrichtigungen", "url": "./index.php?view=notifications", "icons": [{ "src": "assets/icons/icon-192.png", "sizes": "192x192" }] }
+    { "name": "Briefkasten", "url": "./index.php?view=notifications", "icons": [{ "src": "assets/icons/icon-192.png", "sizes": "192x192" }] }
   ]
 }

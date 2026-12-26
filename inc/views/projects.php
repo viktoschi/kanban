@@ -15,7 +15,7 @@ $projectCount = projects_total_count();
     <input type="hidden" name="form" value="project.create">
     <input type="hidden" name="_csrf" value="<?= h(csrf_token()) ?>">
     <label class="field">Name
-      <input name="name" maxlength="60" required placeholder="z. B. Website-Relaunch" data-project-name>
+      <input name="name" maxlength="60" required placeholder="z. B. Website-Relaunch" data-project-name<?= isset($_GET['new']) ? ' autofocus' : '' ?>>
     </label>
     <label class="field">Kürzel
       <input name="short_code" id="projectShortCode" maxlength="8" pattern="[A-Za-z][A-Za-z0-9]{1,7}" placeholder="ALLG" autocomplete="off" spellcheck="false">
@@ -28,6 +28,9 @@ $projectCount = projects_total_count();
   <p class="hint project-create-hint">Kürzel: 2–8 Zeichen, z. B. ALLG-27. Nach dem Anlegen nicht mehr änderbar.</p>
 </section>
 
+<?php if (!$projects): ?>
+  <p class="muted">Du bist noch in keinem Projekt. Lege hier eins an, oder bitte jemanden, dich in ein Projekt aufzunehmen.</p>
+<?php endif; ?>
 <div class="project-list">
   <?php foreach ($projects as $project): ?>
     <?php
@@ -91,9 +94,9 @@ $projectCount = projects_total_count();
       </div>
       <div class="project-card-actions">
         <?php if (!$isCurrent): ?>
-          <a class="btn small primary" href="index.php?project=<?= (int)$project['id'] ?>"><?= icon('board') ?> Öffnen</a>
+          <a class="btn small primary" href="<?= h(project_url('board', [], $projectId)) ?>"><?= icon('board') ?> Öffnen</a>
         <?php endif; ?>
-        <a class="btn small ghost" href="index.php?view=settings&amp;project=<?= (int)$project['id'] ?>"><?= icon('settings') ?> Einstellungen</a>
+        <a class="btn small ghost" href="<?= h(project_url('settings', [], $projectId)) ?>"><?= icon('settings') ?> Einstellungen</a>
         <?php if (is_project_admin($user, $projectId) && $projectCount > 1): ?>
           <form method="post" action="index.php?view=projects" class="project-delete-form" data-project-name="<?= h($project['name']) ?>">
             <input type="hidden" name="form" value="project.delete">

@@ -16,7 +16,7 @@ $maxSize = 34.0;
   <section class="card-panel tag-cloud-panel">
     <h2>Tag-Cloud</h2>
     <?php if (!$tags): ?>
-      <p class="muted">Noch keine Labels. Lege rechts das erste an.</p>
+      <p class="muted">Noch keine Labels. Lege das erste an.</p>
     <?php else: ?>
       <div class="tag-cloud">
         <?php foreach ($tags as $tag): ?>
@@ -25,7 +25,7 @@ $maxSize = 34.0;
           $size = $count > 0 ? $minSize + ($maxSize - $minSize) * ($count / $maxCount) : $minSize;
           ?>
           <a class="tag-cloud-item<?= $count === 0 ? ' empty' : '' ?>"
-             href="index.php?view=board&amp;label=<?= (int)$tag['id'] ?>"
+             href="<?= h(project_url('board', ['label' => (int)$tag['id']])) ?>"
              style="--c:<?= h($tag['color']) ?>;font-size:<?= h((string)round($size, 1)) ?>px"
              title="<?= $count ?> <?= $count === 1 ? 'Aufgabe' : 'Aufgaben' ?> mit „<?= h($tag['name']) ?>“">
             <?= h($tag['name']) ?><span class="tag-count"><?= $count ?></span>

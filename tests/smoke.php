@@ -203,6 +203,69 @@ check('Adresse ohne Satzzeichen verlinkt, Code nicht', substr_count($html, '<a '
 
 check('Listen in der Adresse fallen weg', $_GET === ['view' => 'board']);
 
+// Über alle Projekte: gezeigt wird nur, was man auch öffnen darf. Cleo ist nur in EINS.
+$as = static function (array $user, callable $do): mixed {
+    $GLOBALS['KANBAN_TOKEN_USER'] = $user;
+    return $do();
+};
+check('Projekt in der Adresse', $as($cleo, static fn (): array => [project_id_from('eins'), project_id_from((string)$p1), project_id_from('ZWEI'), project_id_from('')]) === [$p1, $p1, 0, 0]);
+check('Projektwechsel in der Schnittstelle', call('project.meta', [], $cleo)['project']['project_id'] === $p1);
+
+$today = date('Y-m-d');
+$mine = (int)call('ticket.create', ['bucket_id' => $old[0], 'title' => 'Übergabe vorbereiten', 'assignee_id' => (int)$cleo['id'], 'due_date' => $today], $anna)['id'];
+$late = (int)call('ticket.create', ['bucket_id' => $old[0], 'title' => 'Rückruf', 'assignee_id' => (int)$cleo['id'], 'due_date' => '2020-01-02'], $anna)['id'];
+$GLOBALS['KANBAN_PROJECT'] = $p2;
+$hidden = (int)call('ticket.create', ['bucket_id' => $foreign, 'title' => 'Übergabe geheim'], $anna)['id'];
+$GLOBALS['KANBAN_PROJECT'] = $p1;
+db()->prepare('UPDATE tickets SET assignee_id = ?, due_date = ? WHERE id = ?')->execute([$cleo['id'], $today, $hidden]);
+$day = $as($cleo, static fn (): array => my_day($cleo));
+$nav = $as($cleo, static fn (): array => nav_counts($cleo));
+check('Mein Tag ohne fremde Projekte', array_column($day['groups']['today'], 'id') === [$mine] && array_column($day['groups']['overdue'], 'id') === [$late]);
+check('Zahl an „Mein Tag“ stimmt', $nav['today'] === 2 && array_keys($nav['projects']) === [$p1] && $day['week'][$today] === 1);
+$doneBucket = (int)$day['groups']['today'][0]['other_bucket'];
+check('Haken führt in eine „erledigt“-Spalte', (int)value('SELECT is_done FROM buckets WHERE id = ?', [$doneBucket]) === 1);
+call('ticket.move', ['id' => $mine, 'bucket_id' => $doneBucket], $cleo);
+$day = $as($cleo, static fn (): array => my_day($cleo));
+check('und wieder zurück', $day['groups']['today'] === [] && (int)$day['done'][0]['id'] === $mine && (int)value('SELECT is_done FROM buckets WHERE id = ?', [$day['done'][0]['other_bucket']]) === 0);
+
+$find = static fn (string $q, array $user): array => array_column(call('search.quick', ['q' => $q], $user)['tickets'], 'id');
+check('Schnellsuche ohne fremde Projekte', $find('übergabe', $cleo) === [$mine] && count($find('ÜBERGABE', $anna)) === 2);
+check('Schnellsuche nach Nummer', $find('zwei-' . ticket_number($hidden), $anna)[0] === $hidden && !in_array($hidden, $find('ZWEI-' . ticket_number($hidden), $cleo), true));
+call('comment.add', ['ticket_id' => $late, 'text' => 'Wegen der Übergabe'], $anna);
+call('ticket.archive', ['id' => $mine], $anna);
+check('Schnellsuche: Titel vor Text, Archiviertes am Ende', $find('übergabe', $cleo) === [$late, $mine]);
+check('Schnellsuche verträgt Sonderzeichen', $find('"%_\\\' OR (', $cleo) === [] && $find('!?', $cleo) === [] && !call('search.quick', ['q' => ' '], $cleo)['ok']);
+
+// Der Zeicheneditor nennt kein Projekt; es gilt das der Aufgabe, nicht das zuletzt geöffnete
+$sketch = call('sketch.save', ['ticket_id' => $hidden, 'name' => 'Skizze', 'data' => '{}'], $anna);
+check('Zeichnung im anderen Projekt speichern', $sketch['ok'] && call('sketch.save', ['ticket_id' => $hidden, 'id' => $sketch['id'], 'data' => '{"a":1}'], $anna)['ok']);
+check('Zeichnung ohne Zugriff bleibt zu', !call('sketch.save', ['ticket_id' => $hidden, 'data' => '{}'], $cleo)['ok'] && !call('sketch.delete', ['id' => $sketch['id']], $cleo)['ok']);
+check('Zeichnung löschen', call('sketch.delete', ['id' => $sketch['id']], $anna)['ok'] && !call('sketch.delete', ['id' => $sketch['id']], $anna)['ok']);
+
+// Briefkasten: gelesen wird je Eintrag, und nur in den eigenen
+db()->exec('DELETE FROM notifications');
+notification_add((int)$cleo['id'], $late, (int)$anna['id'], 'comment', 'Anna hat kommentiert');
+notification_add((int)$cleo['id'], $hidden, (int)$anna['id'], 'comment', 'aus einem fremden Projekt');
+notification_add((int)$anna['id'], $late, (int)$cleo['id'], 'comment', 'an Anna');
+[$own, $strange, $annas] = array_map('intval', db()->query('SELECT id FROM notifications ORDER BY id')->fetchAll(PDO::FETCH_COLUMN));
+$notes = array_column($as($cleo, static fn (): array => my_notifications((int)$cleo['id'], 10)), 'project_id', 'id');
+check('Eintrag ohne Zugriff führt nirgends hin', $notes === [$strange => null, $own => $p1]);
+check('Öffnen über die Schnittstelle liest nichts', call('ticket.get', ['id' => $late], $cleo)['nav'] === null && notifications_unread_count((int)$cleo['id']) === 2);
+check('Öffnen auf der Seite liest die Einträge der Aufgabe', call('ticket.get', ['id' => $late, 'seen' => true], $cleo)['nav']['unread'] === 1);
+check('wieder ungelesen', call('notification.read', ['id' => $own, 'read' => false], $cleo)['nav']['unread'] === 2);
+call('notification.read', ['id' => $annas, 'read' => true], $cleo);
+check('fremde Einträge bleiben unberührt', notifications_unread_count((int)$anna['id']) === 1);
+check('alles gelesen', call('notification.read_all', [], $cleo)['nav']['unread'] === 0 && notifications_unread_count((int)$anna['id']) === 1);
+
+// Live-Abfrage: „Mein Tag“ merkt Änderungen in jedem Projekt, das Board nur im eigenen
+$versions = static fn (): array => [call('live.poll', ['scope' => 'all'], $anna)['version'], call('live.poll', [], $anna)['version']];
+$first = $versions();
+check('Live-Abfrage bleibt ohne Änderung gleich', $versions() === $first);
+db()->prepare("UPDATE tickets SET updated_at = '2999-01-01 00:00:00' WHERE id = ?")->execute([$hidden]);
+$second = $versions();
+check('Live-Abfrage über alle Projekte', $second[0] !== $first[0] && $second[1] === $first[1]);
+check('Datum in Worten', [day_label(date('Y-m-d', strtotime('-1 day'))), day_label($today), day_label(date('Y-m-d', strtotime('+1 day')))] === ['gestern', 'heute', 'morgen']);
+
 // Liste zeigt keine Spalten aus dem Innenleben
 check('keine technischen Spalten in der Liste', !array_filter(array_keys(search_columns()), static fn (string $key): bool => (bool)preg_match('/archived|position|sprint_id|project_id/', $key)));
 

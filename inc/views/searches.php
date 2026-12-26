@@ -3,7 +3,7 @@ $savedSearches = saved_searches_all();
 ?>
 <div class="page-toolbar">
   <p class="muted">Gespeicherte Suchen sind für alle Benutzer sichtbar und können von allen gelöscht werden.</p>
-  <a class="btn ghost" href="index.php?view=search"><?= icon('search') ?> Neue Suche</a>
+  <a class="btn ghost" href="<?= h(project_url('search')) ?>"><?= icon('search') ?> Neue Suche</a>
 </div>
 
 <?php if (!$savedSearches): ?>
@@ -28,7 +28,7 @@ $savedSearches = saved_searches_all();
           </span>
         </div>
         <div class="saved-search-actions">
-          <a class="btn small" href="index.php?view=search&amp;saved=<?= (int)$saved['id'] ?>"><?= icon('search') ?> Öffnen</a>
+          <a class="btn small" href="<?= h(project_url('search', ['saved' => (int)$saved['id']])) ?>"><?= icon('search') ?> Öffnen</a>
           <button type="button" class="btn small danger ghost" data-saved-delete data-id="<?= (int)$saved['id'] ?>" data-name="<?= h($saved['name']) ?>"><?= icon('trash') ?> Löschen</button>
         </div>
       </div>

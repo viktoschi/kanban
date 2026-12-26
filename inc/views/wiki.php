@@ -16,7 +16,7 @@ if ($wikiQuery !== '') {
   <?php if (!folio_configured()): ?>
     <p class="muted">Folio ist noch nicht verbunden. Trage in <code>inc/local.php</code> <code>folio_url</code> und <code>folio_token</code> ein (Token: Folio → Benutzermenü → API tokens, Präfix <code>folio_pat_</code>), optional <code>folio_space</code>.</p>
   <?php elseif ($wikiSpace === ''): ?>
-    <p class="muted">Für dieses Projekt ist noch kein Folio-Bereich eingetragen. Das macht der System-Admin unter <a href="index.php?view=settings">Einstellungen → Projekt</a>.</p>
+    <p class="muted">Für dieses Projekt ist noch kein Folio-Bereich eingetragen. Das macht der System-Admin unter <a href="<?= h(project_url('settings')) ?>">Einstellungen → Projekt</a>.</p>
   <?php else: ?>
     <form method="get" action="index.php" class="wiki-page-search">
       <input type="hidden" name="view" value="wiki">

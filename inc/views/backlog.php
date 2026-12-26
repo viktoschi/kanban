@@ -28,10 +28,10 @@ $renderTicketRow = function (array $row) use ($sprintOptions): void {
     <li class="backlog-row">
       <span class="archive-key"><?= h(ticket_key($rowId, (int)$row['project_id'])) ?></span>
       <?php if ((int)$row['is_epic'] === 1): ?><span class="search-epic-crown" title="Epic"><?= icon('epic') ?></span><?php else: ?><?= issue_type_icon((string)($row['issue_type'] ?? 'task')) ?><?php endif; ?>
-      <a class="backlog-title" href="index.php?view=board&amp;ticket=<?= $rowId ?>"><?= h($row['title']) ?></a>
+      <a class="backlog-title" data-open="<?= $rowId ?>" data-project="<?= (int)$row['project_id'] ?>" href="<?= h(ticket_url($rowId, (int)$row['project_id'])) ?>"><?= h($row['title']) ?></a>
       <span class="status-pill" style="--c:<?= h($row['bucket_color']) ?>"><?= h($row['bucket_name']) ?></span>
       <span class="backlog-assignee"><?= $row['assignee_name'] ? h($row['assignee_name']) : '—' ?></span>
-      <form method="post" action="index.php?view=backlog" class="backlog-move">
+      <form method="post" action="<?= h(project_url('backlog')) ?>" class="backlog-move">
         <input type="hidden" name="_csrf" value="<?= h(csrf_token()) ?>">
         <input type="hidden" name="form" value="ticket.sprint">
         <input type="hidden" name="ticket_id" value="<?= $rowId ?>">
@@ -53,13 +53,13 @@ $renderTicketRow = function (array $row) use ($sprintOptions): void {
 
 <?php if (!$backlogScrumOn): ?>
   <div class="card-panel">
-    <p class="muted">Scrum (Sprints und Backlog) ist für dieses Projekt nicht aktiviert.<?php if ($backlogIsAdmin): ?> Aktiviere es unter <a href="index.php?view=settings">Einstellungen → Projekt</a>.<?php endif; ?></p>
+    <p class="muted">Scrum (Sprints und Backlog) ist für dieses Projekt nicht aktiviert.<?php if ($backlogIsAdmin): ?> Aktiviere es unter <a href="<?= h(project_url('settings')) ?>">Einstellungen → Projekt</a>.<?php endif; ?></p>
   </div>
 <?php else: ?>
   <?php if ($backlogIsAdmin): ?>
     <section class="card-panel backlog-new">
       <h2>Sprint anlegen</h2>
-      <form method="post" action="index.php?view=backlog" class="sprint-form">
+      <form method="post" action="<?= h(project_url('backlog')) ?>" class="sprint-form">
         <input type="hidden" name="_csrf" value="<?= h(csrf_token()) ?>">
         <input type="hidden" name="form" value="sprint.create">
         <input name="name" maxlength="80" placeholder="Sprint-Name, z. B. Sprint 1" required>
@@ -85,13 +85,13 @@ $renderTicketRow = function (array $row) use ($sprintOptions): void {
         <?php if ($backlogIsAdmin): ?>
         <span class="sprint-actions">
           <?php if ($spStatus === 'planned'): ?>
-            <form method="post" action="index.php?view=backlog"><input type="hidden" name="_csrf" value="<?= h(csrf_token()) ?>"><input type="hidden" name="form" value="sprint.start"><input type="hidden" name="id" value="<?= $spId ?>"><button type="submit" class="btn small primary">Sprint starten</button></form>
+            <form method="post" action="<?= h(project_url('backlog')) ?>"><input type="hidden" name="_csrf" value="<?= h(csrf_token()) ?>"><input type="hidden" name="form" value="sprint.start"><input type="hidden" name="id" value="<?= $spId ?>"><button type="submit" class="btn small primary">Sprint starten</button></form>
           <?php endif; ?>
           <?php if ($spStatus === 'active'): ?>
-            <form method="post" action="index.php?view=backlog"><input type="hidden" name="_csrf" value="<?= h(csrf_token()) ?>"><input type="hidden" name="form" value="sprint.complete"><input type="hidden" name="id" value="<?= $spId ?>"><button type="submit" class="btn small primary">Sprint abschließen</button></form>
+            <form method="post" action="<?= h(project_url('backlog')) ?>"><input type="hidden" name="_csrf" value="<?= h(csrf_token()) ?>"><input type="hidden" name="form" value="sprint.complete"><input type="hidden" name="id" value="<?= $spId ?>"><button type="submit" class="btn small primary">Sprint abschließen</button></form>
           <?php endif; ?>
           <?php if ($spStatus !== 'active'): ?>
-            <form method="post" action="index.php?view=backlog" class="sprint-delete"><input type="hidden" name="_csrf" value="<?= h(csrf_token()) ?>"><input type="hidden" name="form" value="sprint.delete"><input type="hidden" name="id" value="<?= $spId ?>"><button type="submit" class="btn small ghost" title="Sprint löschen">Löschen</button></form>
+            <form method="post" action="<?= h(project_url('backlog')) ?>" class="sprint-delete"><input type="hidden" name="_csrf" value="<?= h(csrf_token()) ?>"><input type="hidden" name="form" value="sprint.delete"><input type="hidden" name="id" value="<?= $spId ?>"><button type="submit" class="btn small ghost" title="Sprint löschen">Löschen</button></form>
           <?php endif; ?>
         </span>
         <?php endif; ?>

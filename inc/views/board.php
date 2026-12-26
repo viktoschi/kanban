@@ -79,7 +79,7 @@ $boardHref = function (array $change) use ($q, $mine, $activeFilterIds, $whoFilt
         'who' => implode(',', $whoFilter),
         'label' => $activeLabel ? (string)$activeLabel['id'] : '',
     ], $change), static fn(string $value): bool => $value !== '');
-    return 'index.php?view=board' . ($params ? '&' . str_replace('%2C', ',', http_build_query($params)) : '');
+    return str_replace('%2C', ',', project_url('board', $params));
 };
 $toggleId = static fn(array $ids, int $id): string => implode(',', in_array($id, $ids, true) ? array_diff($ids, [$id]) : [...$ids, $id]);
 $isFiltered = $q !== '' || $activeLabel || $activeFilterIds || $mine || $whoFilter;
@@ -112,9 +112,10 @@ if (count($boardPeople) > 7) {
 }
 $cardCountText = static fn(int $count): string => $count === 1 ? '1 Karte' : $count . ' Karten';
 ?>
-<div class="board-toolbar<?= $q !== '' ? ' show-search' : '' ?>" id="boardToolbar">
+<div class="board-toolbar<?= $q !== '' ? ' open' : '' ?>" id="boardToolbar">
   <form class="searchbox" method="get" action="index.php">
     <input type="hidden" name="view" value="board">
+    <input type="hidden" name="project" value="<?= h($_GET['project']) ?>">
     <?php if ($mine): ?><input type="hidden" name="mine" value="1"><?php endif; ?>
     <?php if ($activeFilterIds): ?><input type="hidden" name="f" value="<?= h(implode(',', $activeFilterIds)) ?>"><?php endif; ?>
     <?php if ($whoFilter): ?><input type="hidden" name="who" value="<?= h(implode(',', $whoFilter)) ?>"><?php endif; ?>
@@ -158,7 +159,7 @@ $cardCountText = static fn(int $count): string => $count === 1 ? '1 Karte' : $co
   <?php $laneModeLabels = ['' => 'aus', 'assignee' => 'Bearbeiter', 'epic' => 'Epic', 'jql' => 'eigene']; ?>
   <button type="button" class="chip lane-button<?= $laneMode !== '' ? ' active' : '' ?>" id="laneManage" title="Board in Zeilen (Swimlanes) gruppieren und eigene Zeilen einrichten"><?= icon('board') ?><span><span class="lane-word">Gruppieren: </span><?= h($laneModeLabels[$laneMode] ?? 'aus') ?></span><span class="lane-button-caret" aria-hidden="true">▾</span></button>
   <?php if ($isFiltered): ?>
-    <a class="board-reset" data-tool="reset" href="index.php?view=board"><span><?= $total ?> Treffer ·</span> Filter aufheben</a>
+    <a class="board-reset" data-tool="reset" href="<?= h(project_url('board')) ?>"><span><?= $total ?> Treffer ·</span> Filter aufheben</a>
   <?php endif; ?>
   </div>
 </div>
@@ -168,9 +169,9 @@ $cardCountText = static fn(int $count): string => $count === 1 ? '1 Karte' : $co
   <p class="muted search-note filter-error"><?= h(implode(' · ', $filterErrors)) ?></p>
 <?php endif; ?>
 <?php if (!empty($boardSprint)): ?>
-  <p class="muted search-note sprint-note">Aktiver Sprint: <strong><?= h($boardSprint['name']) ?></strong><?= !empty($boardSprint['end_date']) ? ' · bis ' . h(fmt_date((string)$boardSprint['end_date'])) : '' ?> · <a href="index.php?view=backlog">Zum Backlog</a></p>
+  <p class="muted search-note sprint-note">Aktiver Sprint: <strong><?= h($boardSprint['name']) ?></strong><?= !empty($boardSprint['end_date']) ? ' · bis ' . h(fmt_date((string)$boardSprint['end_date'])) : '' ?> · <a href="<?= h(project_url('backlog')) ?>">Zum Backlog</a></p>
 <?php elseif (!empty($boardScrumOn)): ?>
-  <p class="muted search-note sprint-note">Scrum ist aktiv, aber kein Sprint läuft – alle Aufgaben sichtbar. <a href="index.php?view=backlog">Backlog öffnen</a></p>
+  <p class="muted search-note sprint-note">Scrum ist aktiv, aber kein Sprint läuft – alle Aufgaben sichtbar. <a href="<?= h(project_url('backlog')) ?>">Backlog öffnen</a></p>
 <?php endif; ?>
 
 <?php if ($laneErrors): ?>

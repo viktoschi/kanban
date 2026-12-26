@@ -1,187 +1,129 @@
 <?php
-/** @var array $homeProjects */
-/** @var array $homeMine */
-/** @var array $homeWatched */
-/** @var array $homeStats */
+/** @var array $day aus my_day() */
+/** @var array $dayNotes aus my_notifications() */
+/** @var array $homeCalEvents */
+/** @var array $homeCalUsers */
+/** @var int $homeCalYear */
+/** @var int $homeCalMonth */
 /** @var array $user */
-$firstName = explode(' ', trim((string)$user['display_name']))[0];
 $today = date('Y-m-d');
-$soonLimit = date('Y-m-d', strtotime('+7 days'));
+$dayGroups = ['overdue' => 'Überfällig', 'today' => 'Heute', 'week' => 'Diese Woche', 'next' => 'Nächste Woche', 'later' => 'Später', 'none' => 'Ohne Datum'];
+$dayProjects = array_filter($day['projects'], static fn(array $project): bool => $project['first_bucket'] > 0);
 
-$splitRows = function (array $rows): array {
-    $open = [];
-    $done = [];
-    foreach ($rows as $row) {
-        if ((int)$row['is_done'] === 1) {
-            $done[] = $row;
-        } else {
-            $open[] = $row;
-        }
-    }
-    return [$open, $done];
-};
-list($mineOpenRows, $mineDoneRows) = $splitRows($homeMine);
-
-$renderRows = function (array $rows, string $roleClass, string $roleLabel) use ($today, $soonLimit): void {
-    ?>
-    <ul class="home-tickets">
-      <?php foreach ($rows as $row): ?>
-        <?php
-        $isDone = (int)$row['is_done'] === 1;
-        $due = (string)($row['due_date'] ?? '');
-        $dueClass = '';
-        $dueLabel = '';
-        if ($isDone) {
-            $dueLabel = $due !== '' ? 'erledigt · ' . date('d.m.', strtotime($due)) : 'erledigt';
-        } elseif ($due !== '') {
-            if ($due < $today) {
-                $dueClass = 'overdue';
-                $dueLabel = 'überfällig · ' . date('d.m.', strtotime($due));
-            } elseif ($due === $today) {
-                $dueClass = 'today';
-                $dueLabel = 'heute';
-            } elseif ($due <= $soonLimit) {
-                $dueClass = 'soon';
-                $dueLabel = date('d.m.', strtotime($due));
-            } else {
-                $dueLabel = date('d.m.', strtotime($due));
-            }
-        }
-        ?>
-        <li class="home-ticket<?= $isDone ? ' is-done' : '' ?>">
-          <a class="home-ticket-key" href="<?= h(ticket_url((int)$row['id'], (int)$row['project_id'])) ?>"><?= h(ticket_key((int)$row['id'], (int)$row['project_id'])) ?></a>
-          <span class="home-ticket-main">
-            <a class="home-ticket-title" href="<?= h(ticket_url((int)$row['id'], (int)$row['project_id'])) ?>">
-              <?php if ((int)$row['is_epic'] === 1): ?><span class="search-epic-crown" title="Epic"><?= icon('epic') ?></span><?php endif; ?><?= h($row['title']) ?>
-            </a>
-            <span class="home-ticket-meta">
-              <span class="home-project-tag" style="--c:<?= h($row['project_color']) ?>"><span class="project-dot"></span><?= h($row['short_code']) ?></span>
-              <span class="home-role <?= h($roleClass) ?>"><?= h($roleLabel) ?></span>
-            </span>
+$dayList = static function (array $tasks) use ($today): void { ?>
+  <ul class="day-list">
+    <?php foreach ($tasks as $task): ?>
+      <?php
+      $id = (int)$task['id'];
+      $isDone = (int)$task['is_done'] === 1;
+      $due = (string)$task['due_date'];
+      $dueClass = $isDone || $due === '' || $due > $today ? '' : ($due === $today ? ' today' : ' overdue');
+      $priority = priority_meta((string)$task['priority']);
+      ?>
+      <li class="day-task<?= $isDone ? ' is-done' : '' ?>" data-task="<?= $id ?>">
+        <?php if ($task['other_bucket']): ?>
+          <button type="button" class="day-check" data-day-check="<?= (int)$task['other_bucket'] ?>" title="<?= $isDone ? 'Wieder öffnen' : 'Erledigt' ?>" aria-label="<?= h('„' . $task['title'] . '“ ' . ($isDone ? 'wieder öffnen' : 'als erledigt abhaken')) ?>"><span><?= icon('check') ?></span></button>
+        <?php endif; ?>
+        <a class="day-open" href="<?= h(ticket_url($id, (int)$task['project_id'])) ?>" data-open="<?= $id ?>" data-project="<?= (int)$task['project_id'] ?>">
+          <span class="day-title">
+            <?php if ((int)$task['is_epic'] === 1): ?><span class="search-epic-crown" title="Epic"><?= icon('epic') ?></span><?php else: ?><?= issue_type_icon((string)$task['issue_type']) ?><?php endif; ?>
+            <?php if ($task['priority'] !== 'normal'): ?><span class="prio" style="--p:<?= h($priority['color']) ?>" title="Priorität: <?= h($priority['label']) ?>"><?= h($priority['icon']) ?></span><?php endif; ?>
+            <span><?= h($task['title']) ?></span>
           </span>
-          <span class="status-pill" style="--c:<?= h($row['bucket_color']) ?>"><?= h($row['bucket_name']) ?></span>
-          <span class="home-ticket-due <?= $dueClass ?>"><?= h($dueLabel) ?></span>
-        </li>
-      <?php endforeach; ?>
-    </ul>
-    <?php
-};
+          <span class="day-meta">
+            <span class="day-project"><span class="project-dot" style="--c:<?= h($task['project_color']) ?>"></span><span><?= h($task['project_name']) ?></span></span>
+            <span class="day-status"><?= h($task['is_waiting'] && !$isDone ? 'wartet auf andere Aufgabe' : $task['bucket_name']) ?></span>
+          </span>
+          <span class="day-due<?= $dueClass ?>"<?= $due !== '' ? ' title="Fällig am ' . h(fmt_date($due)) . '"' : '' ?>><?= $due !== '' ? h(day_label($due)) : '' ?></span>
+        </a>
+      </li>
+    <?php endforeach; ?>
+  </ul>
+<?php };
 ?>
-<div class="home">
-  <section class="home-hero">
-    <div class="home-hero-text">
-      <p class="home-eyebrow">Deine Übersicht</p>
-      <h2>Guten Tag, <?= h($firstName) ?>.</h2>
-      <p class="muted">Alles, was gerade an dir hängt – über alle Projekte hinweg.</p>
-    </div>
-    <div class="home-stats">
-      <a class="home-stat" href="#home-mine">
-        <strong><?= (int)$homeStats['mine_open'] ?></strong>
-        <span>offen für mich</span>
-      </a>
-      <div class="home-stat <?= (int)$homeStats['overdue'] > 0 ? 'warn' : '' ?>">
-        <strong><?= (int)$homeStats['overdue'] ?></strong>
-        <span>überfällig</span>
-      </div>
-      <div class="home-stat">
-        <strong><?= (int)$homeStats['soon'] ?></strong>
-        <span>bis 7 Tage</span>
-      </div>
-      <a class="home-stat" href="index.php?view=projects">
-        <strong><?= (int)$homeStats['projects'] ?></strong>
-        <span>Projekte</span>
-      </a>
-    </div>
-  </section>
+<div class="day" data-panel-page>
+  <div class="day-main" data-part="tasks">
+    <?php foreach ($dayGroups as $key => $label): ?>
+      <?php $tasks = $day['groups'][$key]; ?>
+      <?php if (!$tasks && $key !== 'today') { continue; } ?>
+      <section class="day-group <?= $key ?>">
+        <h2><?= $label ?><?php if ($tasks): ?> <span><?= count($tasks) ?></span><?php endif; ?></h2>
+        <?php if ($tasks) { $dayList($tasks); } ?>
+        <?php if ($key === 'today' && $dayProjects): ?>
+          <form class="day-add" id="dayAdd">
+            <?= icon('plus') ?>
+            <input type="text" name="title" maxlength="200" placeholder="Aufgabe für heute" aria-label="Neue Aufgabe für heute" autocomplete="off" enterkeyhint="done">
+            <select name="project" aria-label="Projekt der neuen Aufgabe"<?= count($dayProjects) === 1 ? ' hidden' : '' ?>>
+              <?php foreach ($dayProjects as $project): ?>
+                <option value="<?= $project['id'] ?>" data-bucket="<?= $project['first_bucket'] ?>"<?= $project['id'] === current_project_id() ? ' selected' : '' ?>><?= h($project['name']) ?></option>
+              <?php endforeach; ?>
+            </select>
+            <button class="btn small primary">Anlegen</button>
+          </form>
+        <?php elseif ($key === 'today' && !$day['projects']): ?>
+          <p class="muted">Du bist noch in keinem Projekt. <a href="index.php?view=projects">Zu den Projekten</a></p>
+        <?php endif; ?>
+      </section>
+    <?php endforeach; ?>
 
-  <section class="home-section">
-    <header class="home-section-head">
-      <h3>Meine Projekte</h3>
-      <a class="btn small ghost" href="index.php?view=projects"><?= icon('folder') ?> Alle Projekte</a>
-    </header>
-    <?php if (!$homeProjects): ?>
-      <p class="muted">Noch keine Projekte.</p>
-    <?php else: ?>
-      <div class="home-project-grid">
-        <?php foreach ($homeProjects as $project): ?>
-          <?php
-          $total = (int)$project['total'];
-          $done = (int)$project['done_count'];
-          $percent = $total > 0 ? (int)round($done / $total * 100) : 0;
-          ?>
-          <a class="home-project" href="index.php?project=<?= (int)$project['id'] ?>" style="--c:<?= h($project['color']) ?>">
-            <span class="home-project-top">
-              <span class="project-dot" style="--c:<?= h($project['color']) ?>"></span>
-              <strong><?= h($project['name']) ?></strong>
-              <span class="project-code"><?= h($project['short_code']) ?></span>
-              <?php if ((int)$project['is_member'] === 1): ?><span class="home-member-badge">Mitglied</span><?php endif; ?>
-            </span>
-            <span class="home-project-numbers">
-              <span class="home-project-mine"><b><?= (int)$project['mine_open'] ?></b> mir</span>
-              <span><b><?= (int)$project['open_count'] ?></b> offen</span>
-              <span><b><?= $total ?></b> gesamt</span>
-            </span>
-            <span class="home-project-progress"><span style="width:<?= $percent ?>%"></span></span>
-            <span class="home-project-foot">
-              <span><?= $done ?>/<?= $total ?> erledigt</span>
-              <span class="home-project-open">Öffnen <?= icon('right') ?></span>
-            </span>
-          </a>
+    <?php foreach (['watched' => 'Beobachtet', 'done' => 'Zuletzt erledigt'] as $key => $label): ?>
+      <?php if ($day[$key]): ?>
+        <details class="day-group day-fold" data-fold="<?= $key ?>">
+          <summary><h2><?= $label ?> <span><?= count($day[$key]) ?></span></h2></summary>
+          <?php $dayList($day[$key]); ?>
+        </details>
+      <?php endif; ?>
+    <?php endforeach; ?>
+  </div>
+
+  <aside class="day-side">
+    <section class="day-card day-notes" data-part="notes">
+      <header><h2>Briefkasten</h2><a href="index.php?view=notifications">Alle</a></header>
+      <?php if ($dayNotes): ?>
+        <ul class="notes"><?php foreach ($dayNotes as $note) { require __DIR__ . '/_note.php'; } ?></ul>
+      <?php else: ?>
+        <p class="muted">Noch keine Nachrichten.</p>
+      <?php endif; ?>
+    </section>
+    <section class="day-card" data-part="week">
+      <header><h2>Diese Woche</h2><a href="#home-calendar">Kalender</a></header>
+      <ol class="day-week">
+        <?php foreach ($day['week'] as $date => $count): ?>
+          <li<?= $date === $today ? ' class="today"' : '' ?> title="<?= $count === 1 ? '1 Aufgabe' : $count . ' Aufgaben' ?>"><span><?= de_weekday(strtotime($date)) ?></span><b><?= (int)substr($date, 8) ?></b><i<?= $count ? '' : ' hidden' ?>></i></li>
         <?php endforeach; ?>
-      </div>
+      </ol>
+    </section>
+    <?php if ($day['projects']): ?>
+      <section class="day-card" data-part="projects">
+        <header><h2>Projekte</h2><a href="index.php?view=projects">Alle</a></header>
+        <?php foreach ($day['projects'] as $project): ?>
+          <a class="day-progress" href="<?= h(project_url('board', [], $project['id'])) ?>" style="--c:<?= h($project['color']) ?>;--done:<?= $project['percent'] ?>%" title="<?= $project['percent'] ?> % erledigt"><strong><?= h($project['name']) ?></strong><span><?= $project['open'] ?> offen</span></a>
+        <?php endforeach; ?>
+      </section>
     <?php endif; ?>
-  </section>
+  </aside>
 
   <?php
   $calFirst = new DateTimeImmutable(sprintf('%04d-%02d-01', $homeCalYear, $homeCalMonth));
-  $calPrev = $calFirst->modify('-1 month');
-  $calNext = $calFirst->modify('+1 month');
+  $tcEvents = $homeCalEvents;
+  $tcYear = $homeCalYear;
+  $tcMonth = $homeCalMonth;
+  $tcToday = $today;
+  $tcAddTicket = false;
+  $tcUsers = $homeCalUsers;
+  $tcCurrentUser = $user;
   ?>
-  <section class="home-section home-calendar-section" id="home-calendar">
-    <header class="home-section-head">
-      <h3>Kalender</h3>
-      <div class="hcal-nav">
-        <a class="icon-btn" href="index.php?view=home&amp;cal=<?= h($calPrev->format('Y-m')) ?>#home-calendar" title="Vorheriger Monat"><?= icon('left') ?></a>
+  <section class="day-card day-calendar" id="home-calendar">
+    <header>
+      <h2>Kalender</h2>
+      <span class="hint">alle Projekte, in denen du Mitglied bist</span>
+      <div class="cal-toolbar">
+        <a class="icon-btn" href="index.php?view=home&amp;cal=<?= $calFirst->modify('-1 month')->format('Y-m') ?>#home-calendar" title="Vorheriger Monat"><?= icon('left') ?></a>
         <strong><?= h(de_month($homeCalMonth) . ' ' . $homeCalYear) ?></strong>
-        <a class="icon-btn" href="index.php?view=home&amp;cal=<?= h($calNext->format('Y-m')) ?>#home-calendar" title="Nächster Monat"><?= icon('right') ?></a>
+        <a class="icon-btn" href="index.php?view=home&amp;cal=<?= $calFirst->modify('+1 month')->format('Y-m') ?>#home-calendar" title="Nächster Monat"><?= icon('right') ?></a>
         <a class="btn small ghost" href="index.php?view=home#home-calendar">Heute</a>
       </div>
     </header>
-    <?php
-    $tcEvents = $homeCalEvents;
-    $tcYear = $homeCalYear;
-    $tcMonth = $homeCalMonth;
-    $tcToday = date('Y-m-d');
-    $tcAddTicket = false;
-    $tcUsers = $homeCalUsers;
-    $tcCurrentUser = $user;
-    require __DIR__ . '/_timeline_calendar.php';
-    ?>
-    <p class="hint home-cal-note">Alle Projekte, in denen du Mitglied bist.</p>
+    <?php require __DIR__ . '/_timeline_calendar.php'; ?>
   </section>
-
-  <section class="home-section" id="home-mine">
-    <header class="home-section-head">
-      <h3>Meine Aufgaben</h3>
-      <span class="muted"><?= count($mineOpenRows) ?> offen · <?= count($mineDoneRows) ?> erledigt</span>
-    </header>
-    <?php if (!$homeMine): ?>
-      <div class="home-empty">
-        <p>Dir ist gerade nichts zugewiesen.</p>
-        <a class="btn small primary" href="index.php?view=board"><?= icon('board') ?> Zum Board</a>
-      </div>
-    <?php else: ?>
-      <?php $renderRows($homeMine, 'mine', 'mir zugewiesen'); ?>
-    <?php endif; ?>
-  </section>
-
-  <?php if ($homeWatched): ?>
-    <section class="home-section">
-      <header class="home-section-head">
-        <h3>Beobachtet</h3>
-        <span class="muted"><?= count($homeWatched) ?> Tickets · nicht dir zugewiesen</span>
-      </header>
-      <?php $renderRows($homeWatched, 'watch', 'beobachtet'); ?>
-    </section>
-  <?php endif; ?>
 </div>
