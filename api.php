@@ -7,7 +7,6 @@ require __DIR__ . '/inc/helpers.php';
 require __DIR__ . '/inc/day.php';
 require __DIR__ . '/inc/jql.php';
 require __DIR__ . '/inc/auth.php';
-require __DIR__ . '/inc/notify.php';
 require __DIR__ . '/inc/folio.php';
 
 db();
@@ -20,7 +19,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 
 $user = current_user();
 if (!$user) {
-    json_out(['ok' => false, 'error' => 'Nicht angemeldet.', 'code' => 'auth'], 401);
+    json_out(['ok' => false, 'error' => 'Du bist nicht mehr angemeldet. Bitte lade die Seite neu.', 'code' => 'auth'], 401);
 }
 if ((int)($user['totp_enabled'] ?? 0) !== 1) {
     json_out(['ok' => false, 'error' => 'Zwei-Faktor-Authentifizierung ist nicht eingerichtet.', 'code' => '2fa'], 403);
@@ -48,10 +47,9 @@ try {
     api_handle($action, $input, $user);
 } catch (InvalidArgumentException $e) {
     json_out(['ok' => false, 'error' => $e->getMessage()], 400);
-} catch (PDOException $e) {
-    json_out(['ok' => false, 'error' => 'Datenbankfehler.'], 500);
 } catch (Throwable $e) {
-    json_out(['ok' => false, 'error' => 'Serverfehler.'], 500);
+    [$errorText, $status] = server_error($e, 'api.php ' . $action);
+    json_out(['ok' => false, 'error' => $errorText], $status);
 }
 json_out(['ok' => false, 'error' => 'Unbekannte Aktion.'], 404);
 }
@@ -173,13 +171,13 @@ function bulk_ticket_ids(array $input): array
         throw new InvalidArgumentException('Höchstens 500 Aufgaben auf einmal.');
     }
     $placeholders = implode(',', array_fill(0, count($ids), '?'));
-    $st = db()->prepare('SELECT id FROM tickets WHERE project_id = ? AND id IN (' . $placeholders . ')');
+    $st = db()->prepare('SELECT id FROM tickets WHERE project_id = ? AND deleted_at IS NULL AND id IN (' . $placeholders . ')');
     $st->execute(array_merge([current_project_id()], $ids));
     $valid = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
     sort($valid);
     sort($ids);
     if ($valid !== $ids) {
-        throw new InvalidArgumentException('Die Auswahl enthält Aufgaben aus einem anderen Projekt.');
+        throw new InvalidArgumentException('Die Auswahl enthält Aufgaben, die es in diesem Projekt nicht mehr gibt. Bitte lade die Seite neu.');
     }
     return $valid;
 }
@@ -288,9 +286,21 @@ function api_ticket(int $id): array
 {
     $ticket = get_ticket($id, current_project_id());
     if (!$ticket) {
-        throw new InvalidArgumentException('Karte nicht gefunden.');
+        $deleted = in_array($id, array_column(put_away_tickets(current_project_id(), true), 'id'));
+        throw new InvalidArgumentException($deleted ? ticket_key($id) . ' liegt im Papierkorb.' : 'Karte nicht gefunden.');
     }
     return $ticket;
+}
+
+/** Aufgaben im Papierkorb des Projekts, aus id oder ids */
+function api_trash_tickets(array $input): array
+{
+    $wanted = array_map('intval', (array)($input['ids'] ?? [$input['id'] ?? 0]));
+    $tickets = array_values(array_filter(
+        put_away_tickets(current_project_id(), true),
+        static fn(array $ticket): bool => in_array((int)$ticket['id'], $wanted, true)
+    ));
+    return $tickets ?: throw new InvalidArgumentException('Das liegt nicht mehr im Papierkorb. Bitte lade die Seite neu.');
 }
 
 /** Der Zeicheneditor ist eine eigene Seite und nennt kein Projekt, deshalb zählt das der Aufgabe. */
@@ -302,9 +312,29 @@ function api_sketch_ticket(int $ticketId): void
     }
 }
 
+/** Kommentar, wie ihn die Oberfläche braucht; $c wie aus ticket_comments() */
+function api_comment(array $c, array $reactions = []): array
+{
+    return [
+        'id' => (int)$c['id'],
+        'text' => $c['text'],
+        'html' => markdown_render((string)$c['text']),
+        'edited_at' => $c['edited_at'],
+        'created_at' => $c['created_at'],
+        'user_id' => $c['user_id'] !== null ? (int)$c['user_id'] : null,
+        'deleted' => !empty($c['deleted_at']),
+        'display_name' => author_label($c),
+        'color' => $c['user_id'] === null ? '#8a8886' : $c['color'],
+        'ago' => time_ago($c['created_at']),
+        'parent_id' => !empty($c['parent_id']) ? (int)$c['parent_id'] : null,
+        'channel' => $c['channel'],
+        'channel_label' => ['in' => 'von außen', 'out' => 'an ' . $c['requester_name']][$c['channel']] ?? '',
+        'reactions' => $reactions,
+    ];
+}
+
 function api_file_list(int $ticketId): array
 {
-    $safeImages = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
     $out = [];
     foreach (ticket_files($ticketId) as $f) {
         $out[] = [
@@ -312,11 +342,11 @@ function api_file_list(int $ticketId): array
             'name' => $f['name'],
             'size' => (int)$f['size'],
             'mime' => $f['mime'],
-            'is_image' => in_array((string)$f['mime'], $safeImages, true),
+            'is_image' => in_array($f['mime'], SHOWN_IMAGES, true),
             'url' => 'file.php?id=' . (int)$f['id'],
             'thumb' => is_file(image_thumb_path(file_storage_dir($ticketId) . '/' . $f['stored_name'])) ? 'file.php?id=' . (int)$f['id'] . '&thumb=1' : null,
             'user_id' => $f['user_id'] !== null ? (int)$f['user_id'] : null,
-            'display_name' => $f['display_name'],
+            'display_name' => author_label($f),
             'color' => $f['color'],
             'created_at' => $f['created_at'],
             'ago' => time_ago($f['created_at']),
@@ -372,20 +402,7 @@ function api_handle(string $action, array $input, array $user): void
             $commentReactions = comment_reactions_for_ticket($id, (int)$user['id']);
             $comments = [];
             foreach (ticket_comments($id) as $comment) {
-                $comments[] = [
-                    'id' => (int)$comment['id'],
-                    'text' => $comment['text'],
-                    'html' => markdown_render((string)$comment['text']),
-                    'edited_at' => $comment['edited_at'] ?? null,
-                    'created_at' => $comment['created_at'],
-                    'user_id' => $comment['user_id'] !== null ? (int)$comment['user_id'] : null,
-                    'deleted' => !empty($comment['deleted_at']),
-                    'display_name' => author_label($comment),
-                    'color' => $comment['user_id'] === null ? '#8a8886' : $comment['color'],
-                    'ago' => time_ago($comment['created_at']),
-                    'parent_id' => !empty($comment['parent_id']) ? (int)$comment['parent_id'] : null,
-                    'reactions' => $commentReactions[(int)$comment['id']] ?? [],
-                ];
+                $comments[] = api_comment($comment, $commentReactions[(int)$comment['id']] ?? []);
             }
 
             $users = [];
@@ -502,6 +519,7 @@ function api_handle(string $action, array $input, array $user): void
                 db()->prepare('UPDATE notifications SET is_read = 1 WHERE ticket_id = ? AND user_id = ? AND is_read = 0')->execute([$id, (int)$user['id']]);
             }
 
+            $request = ticket_request($id);
             $repeatNext = repeat_follower($id);
             if ($repeatNext !== null && !can_access_project($user, (int)$repeatNext['project_id'])) {
                 $repeatNext = null;
@@ -534,10 +552,12 @@ function api_handle(string $action, array $input, array $user): void
                     'creator_name' => $ticket['creator_name'],
                     'requester_name' => $ticket['requester_name'],
                     'requester_email' => $ticket['requester_email'],
+                    'request' => $request ? ['url' => 'form.php?a=' . $request['token'], 'by_mail' => notify_email_valid($request['requester_email'])] : null,
                     'is_epic' => (int)$ticket['is_epic'],
                     'issue_type' => (string)($ticket['issue_type'] ?? 'task'),
                     'type_label' => issue_type_label($ticket),
                     'archived_at' => $ticket['archived_at'] ?? null,
+                    'can_delete' => may_delete_ticket($user, $ticket),
                     'epic_id' => $ticket['epic_id'] !== null ? (int)$ticket['epic_id'] : null,
                     'epic_title' => $ticket['epic_title'],
                     'watching' => is_watching($id, (int)$user['id']),
@@ -548,6 +568,7 @@ function api_handle(string $action, array $input, array $user): void
                 'checklist' => $checklist,
                 'comments' => $comments,
                 'wiki_links' => wiki_ticket_links($id),
+                'folio' => folio_configured(),
                 'folio_search' => folio_configured() && folio_project_space(current_project()) !== '',
                 'files' => api_file_list($id),
                 'events' => ticket_events_list($id),
@@ -1064,15 +1085,7 @@ function api_handle(string $action, array $input, array $user): void
             if (!is_project_admin($user, current_project_id())) {
                 throw new InvalidArgumentException('Nur Projekt-Admins können mehrere Aufgaben löschen.');
             }
-            $ids = bulk_ticket_ids($input);
-            $placeholders = implode(',', array_fill(0, count($ids), '?'));
-            $st = db()->prepare('DELETE FROM tickets WHERE id IN (' . $placeholders . ')');
-            $st->execute($ids);
-            $deleted = $st->rowCount();
-            foreach ($ids as $deletedId) {
-                remove_tree(file_storage_dir((int)$deletedId));
-            }
-            json_out(['ok' => true, 'deleted' => $deleted]);
+            json_out(['ok' => true, 'deleted' => trash_put(bulk_ticket_ids($input), (int)$user['id'])]);
             break;
 
         case 'filter.save':
@@ -1350,15 +1363,39 @@ function api_handle(string $action, array $input, array $user): void
 
         case 'ticket.delete':
             $id = api_int($input, 'id');
-            $deleteTicket = api_ticket($id);
-            $isCreator = $deleteTicket['created_by'] !== null && (int)$deleteTicket['created_by'] === (int)$user['id'];
-            if (!$isCreator && !is_project_admin($user, current_project_id())) {
-                throw new InvalidArgumentException('Löschen dürfen nur die Person, die die Karte angelegt hat, und Projekt-Admins.');
+            if (!may_delete_ticket($user, api_ticket($id))) {
+                throw new InvalidArgumentException('Löschen dürfen nur die Person, die die Aufgabe angelegt hat, und Projekt-Admins.');
             }
-            $st = db()->prepare('DELETE FROM tickets WHERE id = ?');
-            $st->execute([$id]);
-            remove_tree(file_storage_dir($id));
+            trash_put([$id], (int)$user['id']);
             json_out(['ok' => true]);
+            break;
+
+        case 'ticket.copy':
+            $id = api_int($input, 'id');
+            api_ticket($id);
+            $copyId = ticket_copy($id, (int)$user['id']);
+            json_out(['ok' => true, 'id' => $copyId, 'key' => ticket_key($copyId)]);
+            break;
+
+        case 'trash.restore':
+            $ids = array_column(api_trash_tickets($input), 'id');
+            trash_restore($ids, (int)$user['id']);
+            json_out(['ok' => true, 'archived' => get_ticket((int)$ids[0])['archived_at'] !== null]);
+            break;
+
+        case 'trash.purge':
+            $tickets = api_trash_tickets($input);
+            foreach ($tickets as $ticket) {
+                if (!may_delete_ticket($user, $ticket)) {
+                    throw new InvalidArgumentException('Löschen dürfen nur die Person, die die Aufgabe angelegt hat, und Projekt-Admins.');
+                }
+            }
+            json_out(['ok' => true, 'purged' => trash_purge(array_column($tickets, 'id'))]);
+            break;
+
+        case 'trash.empty':
+            api_require_project_admin($user);
+            json_out(['ok' => true, 'purged' => trash_purge(array_column(put_away_tickets(current_project_id(), true), 'id'))]);
             break;
 
         case 'search.quick':
@@ -1527,7 +1564,7 @@ function api_handle(string $action, array $input, array $user): void
             $st = db()->prepare('SELECT d.*, t.title FROM ticket_dependencies d
                 JOIN tickets t ON t.id = d.depends_on_id
                 JOIN tickets st ON st.id = d.ticket_id
-                WHERE d.id = ? AND t.project_id = ? AND st.project_id = ?');
+                WHERE d.id = ? AND t.project_id = ? AND st.project_id = ? AND st.deleted_at IS NULL');
             $st->execute([$dependencyId, current_project_id(), current_project_id()]);
             $dependency = $st->fetch();
             if (!$dependency) {
@@ -1566,7 +1603,7 @@ function api_handle(string $action, array $input, array $user): void
             $id = api_int($input, 'id');
             $st = db()->prepare('SELECT ci.* FROM checklist_items ci
                 JOIN tickets t ON t.id = ci.ticket_id
-                WHERE ci.id = ? AND t.project_id = ?');
+                WHERE ci.id = ? AND t.project_id = ? AND t.deleted_at IS NULL');
             $st->execute([$id, current_project_id()]);
             $item = $st->fetch();
             if (!$item) {
@@ -1606,7 +1643,7 @@ function api_handle(string $action, array $input, array $user): void
             $text = api_text($input, 'text', 1, 300);
             $st = db()->prepare('SELECT ci.* FROM checklist_items ci
                 JOIN tickets t ON t.id = ci.ticket_id
-                WHERE ci.id = ? AND t.project_id = ?');
+                WHERE ci.id = ? AND t.project_id = ? AND t.deleted_at IS NULL');
             $st->execute([$id, current_project_id()]);
             $item = $st->fetch();
             if (!$item) {
@@ -1624,7 +1661,7 @@ function api_handle(string $action, array $input, array $user): void
             $id = api_int($input, 'id');
             $st = db()->prepare('SELECT ci.* FROM checklist_items ci
                 JOIN tickets t ON t.id = ci.ticket_id
-                WHERE ci.id = ? AND t.project_id = ?');
+                WHERE ci.id = ? AND t.project_id = ? AND t.deleted_at IS NULL');
             $st->execute([$id, current_project_id()]);
             $item = $st->fetch();
             if (!$item) {
@@ -1640,7 +1677,7 @@ function api_handle(string $action, array $input, array $user): void
             $id = api_int($input, 'id');
             $st = db()->prepare('SELECT ci.* FROM checklist_items ci
                 JOIN tickets t ON t.id = ci.ticket_id
-                WHERE ci.id = ? AND t.project_id = ?');
+                WHERE ci.id = ? AND t.project_id = ? AND t.deleted_at IS NULL');
             $st->execute([$id, current_project_id()]);
             $item = $st->fetch();
             if (!$item) {
@@ -1767,9 +1804,10 @@ function api_handle(string $action, array $input, array $user): void
 
         case 'comment.add':
             $ticketId = api_int($input, 'ticket_id');
-            api_ticket($ticketId);
+            $ticket = api_ticket($ticketId);
             $text = api_text($input, 'text', 1, 5000);
-            $parentId = isset($input['parent_id']) && $input['parent_id'] !== null && $input['parent_id'] !== ''
+            $outside = ($input['channel'] ?? '') === 'out';
+            $parentId = !$outside && isset($input['parent_id']) && $input['parent_id'] !== ''
                 ? api_int($input, 'parent_id') : null;
             $parent = null;
             if ($parentId !== null) {
@@ -1784,34 +1822,28 @@ function api_handle(string $action, array $input, array $user): void
                     $parentId = (int)$parent['parent_id'];
                 }
             }
-            $now = date('Y-m-d H:i:s');
-            $st = db()->prepare('INSERT INTO comments (ticket_id, user_id, text, parent_id, created_at) VALUES (?, ?, ?, ?, ?)');
-            $st->execute([$ticketId, (int)$user['id'], $text, $parentId, $now]);
+            if ($outside) {
+                $request = ticket_request($ticketId) ?? throw new InvalidArgumentException('Diese Aufgabe kam nicht über das Formular.');
+                request_send($request, (string)$user['display_name'], $text);
+            }
+            $row = [
+                'ticket_id' => $ticketId, 'user_id' => (int)$user['id'], 'text' => $text, 'parent_id' => $parentId,
+                'created_at' => date('Y-m-d H:i:s'), 'channel' => $outside ? 'out' : '',
+            ];
+            db()->prepare('INSERT INTO comments (' . implode(', ', array_keys($row)) . ') VALUES (?, ?, ?, ?, ?, ?)')->execute(array_values($row));
             $commentId = (int)db()->lastInsertId();
             add_watcher($ticketId, (int)$user['id']);
-            ticket_event_log($ticketId, (int)$user['id'], 'comment', null, null, $text);
+            ticket_event_log($ticketId, (int)$user['id'], 'comment', $outside ? 'out' : null, $outside ? $ticket['requester_name'] : null, $text);
             $mentionIds = mention_user_ids($text);
             if ($parent && $parent['deleted_at'] === null && $parent['user_id'] !== null && (int)$parent['user_id'] !== (int)$user['id']) {
                 $mentionIds[] = (int)$parent['user_id'];
             }
             $mentionIds = array_values(array_unique($mentionIds));
             notify_ticket_event($ticketId, (int)$user['id'], 'comment', $text, $mentionIds);
-            json_out([
-                'ok' => true,
-                'comment' => [
-                    'id' => $commentId,
-                    'text' => $text,
-                    'html' => markdown_render($text),
-                    'edited_at' => null,
-                    'created_at' => $now,
-                    'user_id' => (int)$user['id'],
-                    'display_name' => $user['display_name'],
-                    'color' => $user['color'],
-                    'ago' => 'gerade eben',
-                    'parent_id' => $parentId,
-                    'reactions' => [],
-                ],
-            ]);
+            json_out(['ok' => true, 'comment' => api_comment($row + [
+                'id' => $commentId, 'edited_at' => null, 'display_name' => $user['display_name'], 'color' => $user['color'],
+                'requester_name' => $ticket['requester_name'],
+            ])]);
             break;
 
         case 'comment.update':
@@ -1819,7 +1851,7 @@ function api_handle(string $action, array $input, array $user): void
             $text = api_text($input, 'text', 1, 5000);
             $st = db()->prepare('SELECT c.* FROM comments c
                 JOIN tickets t ON t.id = c.ticket_id
-                WHERE c.id = ? AND t.project_id = ?');
+                WHERE c.id = ? AND t.project_id = ? AND t.deleted_at IS NULL');
             $st->execute([$id, current_project_id()]);
             $comment = $st->fetch();
             if (!$comment) {
@@ -1830,6 +1862,9 @@ function api_handle(string $action, array $input, array $user): void
             }
             if ($comment['user_id'] === null || (int)$comment['user_id'] !== (int)$user['id']) {
                 throw new InvalidArgumentException('Bearbeiten kann nur, wer den Kommentar geschrieben hat.');
+            }
+            if ($comment['channel'] !== '') {
+                throw new InvalidArgumentException('Diese Nachricht ist schon verschickt und lässt sich nicht mehr ändern.');
             }
             $now = date('Y-m-d H:i:s');
             if ($text !== (string)$comment['text']) {
@@ -1854,7 +1889,7 @@ function api_handle(string $action, array $input, array $user): void
             $id = api_int($input, 'id');
             $st = db()->prepare('SELECT c.* FROM comments c
                 JOIN tickets t ON t.id = c.ticket_id
-                WHERE c.id = ? AND t.project_id = ?');
+                WHERE c.id = ? AND t.project_id = ? AND t.deleted_at IS NULL');
             $st->execute([$id, current_project_id()]);
             $comment = $st->fetch();
             if (!$comment) {
@@ -1904,7 +1939,7 @@ function api_handle(string $action, array $input, array $user): void
             if (!in_array($emoji, $allowedEmoji, true)) {
                 throw new InvalidArgumentException('Unbekanntes Emoji.');
             }
-            $st = db()->prepare('SELECT c.id FROM comments c JOIN tickets t ON t.id = c.ticket_id WHERE c.id = ? AND t.project_id = ? AND c.deleted_at IS NULL');
+            $st = db()->prepare('SELECT c.id FROM comments c JOIN tickets t ON t.id = c.ticket_id WHERE c.id = ? AND t.project_id = ? AND t.deleted_at IS NULL AND c.deleted_at IS NULL');
             $st->execute([$id, current_project_id()]);
             if (!$st->fetch()) {
                 throw new InvalidArgumentException('Kommentar nicht gefunden.');
@@ -1954,7 +1989,7 @@ function api_handle(string $action, array $input, array $user): void
 
         case 'wiki.link.remove':
             $id = api_int($input, 'id');
-            $st = db()->prepare('SELECT l.id FROM ticket_wiki_links l JOIN tickets t ON t.id = l.ticket_id WHERE l.id = ? AND t.project_id = ?');
+            $st = db()->prepare('SELECT l.id FROM ticket_wiki_links l JOIN tickets t ON t.id = l.ticket_id WHERE l.id = ? AND t.project_id = ? AND t.deleted_at IS NULL');
             $st->execute([$id, current_project_id()]);
             if (!$st->fetch()) {
                 throw new InvalidArgumentException('Wiki-Verknüpfung nicht gefunden.');
@@ -1989,7 +2024,7 @@ function api_handle(string $action, array $input, array $user): void
             $id = api_int($input, 'id');
             $st = db()->prepare('SELECT s.* FROM sketches s
                 JOIN tickets t ON t.id = s.ticket_id
-                WHERE s.id = ? AND t.project_id = ?');
+                WHERE s.id = ? AND t.project_id = ? AND t.deleted_at IS NULL');
             $st->execute([$id, current_project_id()]);
             $sketch = $st->fetch();
             if (!$sketch) {
@@ -2065,94 +2100,23 @@ function api_handle(string $action, array $input, array $user): void
                 throw new InvalidArgumentException('Karte fehlt.');
             }
             api_ticket($ticketId);
-            if (empty($_FILES['file']) || !is_array($_FILES['file'])) {
+            $file = $_FILES['file'] ?? [];
+            if (!is_string($file['name'] ?? null)) {
                 throw new InvalidArgumentException('Keine Datei erhalten.');
             }
-            $file = $_FILES['file'];
-            $error = (int)($file['error'] ?? UPLOAD_ERR_NO_FILE);
-            if ($error === UPLOAD_ERR_INI_SIZE || $error === UPLOAD_ERR_FORM_SIZE) {
-                throw new InvalidArgumentException('Die Datei ist zu groß (max. 5 MB).');
+            $problem = file_problem($file);
+            if ($problem !== null) {
+                throw new InvalidArgumentException($problem);
             }
-            if ($error === UPLOAD_ERR_NO_FILE) {
-                throw new InvalidArgumentException('Keine Datei ausgewählt.');
-            }
-            if ($error !== UPLOAD_ERR_OK) {
-                throw new InvalidArgumentException('Upload fehlgeschlagen (Code ' . $error . ').');
-            }
-            $tmp = (string)$file['tmp_name'];
-            if (!is_uploaded_file($tmp)) {
-                throw new InvalidArgumentException('Upload ungültig.');
-            }
-            $size = (int)$file['size'];
-            $isPhoto = preg_match('#^image/(jpeg|png|webp)$#', (string)(new finfo(FILEINFO_MIME_TYPE))->file($tmp)) === 1;
-            // Fotos werden danach verkleinert, deshalb dürfen sie größer sein
-            $maxBytes = ($isPhoto ? 15 : 5) * 1024 * 1024;
-            if ($size <= 0 || $size > $maxBytes) {
-                throw new InvalidArgumentException('Die Datei ist zu groß (max. ' . ($isPhoto ? 15 : 5) . ' MB).');
-            }
-            $name = preg_replace('/[\x00-\x1F\x7F]/u', '', (string)$file['name']);
-            $name = basename(str_replace('\\', '/', (string)$name));
-            if ($name === '') {
-                $name = 'Datei';
-            }
-            $name = mb_substr($name, 0, 120);
-            $finfo = new finfo(FILEINFO_MIME_TYPE);
-            $mime = (string)$finfo->file($tmp);
-            if ($mime === '') {
-                $mime = 'application/octet-stream';
-            }
-            // Ohne Endung speichern, damit der Webserver hochgeladene Dateien nie als Skript ausführt.
-            // Der Originalname steht in ticket_files.name, file.php liefert ihn beim Download aus.
-            $stored = bin2hex(random_bytes(16)) . '.bin';
-            $dir = file_storage_dir($ticketId);
-            if (!is_dir($dir) && !@mkdir($dir, 0775, true)) {
-                throw new InvalidArgumentException('Der Speicherordner konnte nicht angelegt werden.');
-            }
-            $dest = $dir . '/' . $stored;
-            if (!@move_uploaded_file($tmp, $dest)) {
-                throw new InvalidArgumentException('Die Datei konnte nicht gespeichert werden.');
-            }
-            // Fotos: richtig drehen, verkleinern, WebP, Vorschaubild
-            $optimized = image_optimize($dest, $mime);
-            if ($optimized['converted']) {
-                $mime = $optimized['mime'];
-                $size = $optimized['size'];
-                $name = preg_replace('/\.(jpe?g|png|webp)$/i', '', $name) . '.webp';
-            }
-            $now = date('Y-m-d H:i:s');
-            $st = db()->prepare('INSERT INTO ticket_files (ticket_id, user_id, name, stored_name, mime, size, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
-            try {
-                $st->execute([$ticketId, (int)$user['id'], $name, $stored, $mime, $size, $now]);
-            } catch (Throwable $e) {
-                @unlink($dest);
-                throw $e;
-            }
-            $fileId = (int)db()->lastInsertId();
-            ticket_event_log($ticketId, (int)$user['id'], 'file_add', null, null, $name);
-            json_out([
-                'ok' => true,
-                'file' => [
-                    'id' => $fileId,
-                    'name' => $name,
-                    'size' => $size,
-                    'mime' => $mime,
-                    'is_image' => in_array($mime, ['image/jpeg', 'image/png', 'image/gif', 'image/webp'], true),
-                    'url' => 'file.php?id=' . $fileId,
-                    'thumb' => $optimized['thumb'] ? 'file.php?id=' . $fileId . '&thumb=1' : null,
-                    'user_id' => (int)$user['id'],
-                    'display_name' => $user['display_name'],
-                    'color' => $user['color'],
-                    'created_at' => $now,
-                    'ago' => 'gerade eben',
-                ],
-            ]);
+            $fileId = file_store($ticketId, (int)$user['id'], $file['tmp_name'], $file['name'])['id'];
+            json_out(['ok' => true, 'file' => array_column(api_file_list($ticketId), null, 'id')[$fileId]]);
             break;
 
         case 'file.delete':
             $id = api_int($input, 'id');
             $st = db()->prepare('SELECT f.* FROM ticket_files f
                 JOIN tickets t ON t.id = f.ticket_id
-                WHERE f.id = ? AND t.project_id = ?');
+                WHERE f.id = ? AND t.project_id = ? AND t.deleted_at IS NULL');
             $st->execute([$id, current_project_id()]);
             $file = $st->fetch();
             if (!$file) {
@@ -2273,7 +2237,7 @@ function api_handle(string $action, array $input, array $user): void
                 throw new InvalidArgumentException('Die letzte Spalte kann nicht gelöscht werden.');
             }
 
-            $st = db()->prepare('SELECT COUNT(*) FROM tickets WHERE bucket_id = ?');
+            $st = db()->prepare('SELECT COUNT(*) FROM tickets WHERE bucket_id = ? AND deleted_at IS NULL');
             $st->execute([$id]);
             $count = (int)$st->fetchColumn();
 
@@ -2295,6 +2259,10 @@ function api_handle(string $action, array $input, array $user): void
                 $st = db()->prepare('UPDATE tickets SET bucket_id = ? WHERE bucket_id = ?');
                 $st->execute([$target, $id]);
                 api_renumber_bucket($target);
+            } else {
+                // Was nur noch im Papierkorb liegt, geht sonst mit der Spalte verloren
+                db()->prepare('UPDATE tickets SET bucket_id = (SELECT id FROM buckets WHERE project_id = ? AND id <> ? ORDER BY is_done, position, id LIMIT 1) WHERE bucket_id = ?')
+                    ->execute([current_project_id(), $id, $id]);
             }
 
             $st = db()->prepare('DELETE FROM buckets WHERE id = ?');
@@ -2362,6 +2330,10 @@ function api_handle(string $action, array $input, array $user): void
             json_out(['ok' => true]);
             break;
 
+        case 'project.create':
+            $projectId = project_create(api_optional_text($input, 'name', 60), api_optional_text($input, 'color', 7), api_optional_text($input, 'short_code', 8), (int)$user['id']);
+            json_out(['ok' => true, 'url' => project_url('board', [], $projectId)]);
+
         case 'project.meta':
             json_out(['ok' => true, 'project' => project_context()]);
             break;
@@ -2397,17 +2369,17 @@ function api_handle(string $action, array $input, array $user): void
             ];
             $liveTicket = isset($input['ticket_id']) ? (int)$input['ticket_id'] : 0;
             if ($liveTicket > 0) {
-                $st = db()->prepare('SELECT e.id, e.user_id, u.display_name FROM ticket_events e
+                // das Neueste von jemand anderem; Automatiken zählen nicht, sie folgen oft auf etwas Eigenes
+                $st = db()->prepare("SELECT e.id, e.user_id, e.kind, e.field, u.display_name, t.requester_name FROM ticket_events e
                     JOIN tickets t ON t.id = e.ticket_id
                     LEFT JOIN users u ON u.id = e.user_id
-                    WHERE e.ticket_id = ? AND t.project_id = ?
-                    ORDER BY e.id DESC LIMIT 1');
-                $st->execute([$liveTicket, $liveProject]);
+                    WHERE e.ticket_id = ? AND t.project_id = ? AND (e.user_id <> ? OR e.field = 'in')
+                    ORDER BY e.id DESC LIMIT 1");
+                $st->execute([$liveTicket, $liveProject, (int)$user['id']]);
                 $row = $st->fetch();
                 $result['ticket'] = $row ? [
                     'last_event_id' => (int)$row['id'],
-                    'by_user_id' => $row['user_id'] !== null ? (int)$row['user_id'] : null,
-                    'by_name' => $row['display_name'],
+                    'news' => author_label($row) . ($row['kind'] === 'comment' ? ' hat gerade geschrieben.' : ' hat diese Aufgabe gerade geändert.'),
                 ] : null;
             }
             json_out($result);
@@ -2644,7 +2616,7 @@ function api_handle(string $action, array $input, array $user): void
                     $body = 'Hallo ' . $fresh['display_name'] . ",\n\n";
                     $body .= "dein Kanban-Konto wurde freigeschaltet.\n\n";
                     $body .= 'Anmelden: ' . notify_app_url() . '/index.php?view=login' . "\n";
-                    notify_mail($activationEmail, 'Kanban-Konto freigeschaltet', $body);
+                    notify_mail_later($activationEmail, 'Kanban-Konto freigeschaltet', $body);
                 }
             }
 

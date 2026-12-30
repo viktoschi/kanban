@@ -232,6 +232,31 @@ function push_send(array $sub, array $message): int
     return $code;
 }
 
+/** Eintrag aus dem Briefkasten nach der Antwort auch auf die Geräte der Person schicken */
+function push_later(int $noteId): void
+{
+    if (empty($GLOBALS['KANBAN_PUSH_NOTES'])) {
+        after_response('push_send_notes');
+    }
+    $GLOBALS['KANBAN_PUSH_NOTES'][] = $noteId;
+}
+
+function push_send_notes(): void
+{
+    $ids = array_unique($GLOBALS['KANBAN_PUSH_NOTES'] ?? []);
+    $GLOBALS['KANBAN_PUSH_NOTES'] = [];
+    $st = db()->prepare('SELECT * FROM notifications WHERE id = ?');
+    foreach ($ids as $id) {
+        $st->execute([$id]);
+        $note = $st->fetch();
+        if (!$note) {
+            continue; // zurückgenommen, etwa mit einer gescheiterten Regel
+        }
+        $url = $note['ticket_id'] !== null ? 'index.php?view=board&ticket=' . $note['ticket_id'] . '&note=' . $id : 'index.php?view=notifications';
+        push_notify_user((int)$note['user_id'], 'Kanban', (string)$note['text'], $url, 'note-' . ($note['ticket_id'] ?? $id));
+    }
+}
+
 /** Alle Geräte eines Benutzers benachrichtigen; abgelaufene Abos löschen. */
 function push_notify_user(int $userId, string $title, string $body, string $url = 'index.php?view=notifications', string $tag = ''): array
 {

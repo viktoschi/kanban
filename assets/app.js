@@ -12,6 +12,7 @@
 
   const ICON = {
     archive: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/></svg>',
+    copy: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>',
     dots: '<svg class="icon" viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>',
     attach: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m20 11.5-8.2 8.2a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/></svg>',
     x: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg>',
@@ -842,7 +843,7 @@
   }
 
   /* action = { label, run } setzt einen Knopf in die Meldung, etwa „Rückgängig“ */
-  function toast(text, type, action) {
+  function toast(text, type, action) { // „busy“ bleibt stehen, bis der Aufrufer sie wegnimmt
     const box = $('#toasts');
     if (!box) return null;
     const el = document.createElement('div');
@@ -856,7 +857,7 @@
     };
     const wait = function () {
       window.clearTimeout(timer);
-      timer = window.setTimeout(hide, action ? 8000 : 3600);
+      if (type !== 'busy') timer = window.setTimeout(hide, action ? 8000 : 3600);
     };
     if (action) {
       const button = document.createElement('button');
@@ -890,6 +891,10 @@
       el.textContent = count > 99 && !el.matches('.nav-count') ? '99+' : count;
     });
     $$('[data-notes-read]').forEach(function (button) { button.hidden = !nav.unread; });
+  }
+
+  function tasks(count) {
+    return count + (Number(count) === 1 ? ' Aufgabe' : ' Aufgaben');
   }
 
   /* Meldung zeigen, nachdem die Seite neu geladen hat */
@@ -1046,7 +1051,8 @@
     if (popMenu && !popMenu.el.contains(event.target) && !popMenu.anchor.contains(event.target)) closePop(false);
   }, true);
   document.addEventListener('scroll', function (event) {
-    if (popMenu && !popMenu.el.contains(event.target)) closePop(false);
+    // nur wenn der Knopf dazu mitrollt; beim Öffnen einer Aufgabe rollt daneben noch das Board
+    if (popMenu && event.target.contains(popMenu.anchor)) closePop(false);
   }, true);
   window.addEventListener('resize', function () { closePop(false); });
 
@@ -1073,6 +1079,7 @@
   let dirtyTicket = false;     // geändert: Seiten, die nicht nachziehen, laden beim Schließen neu
   let ticketTab = 'comments';
   let currentTicketId = null;
+  let ticketFiles = []; // Dateien der offenen Aufgabe, neueste zuerst
   let ticketRun = 0;           // nur die zuletzt angeklickte Aufgabe wird gezeigt
   let ticketFrom = null;       // Projekt der Seite, solange eine Aufgabe aus einem anderen offen ist
   let ticketListeners = new AbortController(); // gelten bis zur nächsten Anzeige
@@ -1125,21 +1132,22 @@
     }
     const canDelete = me && (comment.user_id === me.id || me.is_admin || boot.project_admin);
     const name = comment.display_name || 'Gelöschter Nutzer';
-    const canEdit = me && comment.user_id === me.id;
+    const canEdit = me && comment.user_id === me.id && !comment.channel;
     const body = comment.html ? comment.html : '<p>' + esc(comment.text).replace(/\n/g, '<br>') + '</p>';
     const root = rootId || comment.id;
-    const cls = comment.parent_id ? 'comment reply' : 'comment';
+    const cls = 'comment' + (comment.parent_id ? ' reply' : '') + (comment.channel ? ' outside' : '');
     return '<div class="' + cls + '" data-id="' + comment.id + '" data-root="' + root + '">' +
       avatarHTML(name, comment.color) +
       '<div class="comment-body">' +
-        '<div class="comment-head"><strong>' + esc(name) + '</strong><time>' + esc(comment.ago || '') + '</time>' +
+        '<div class="comment-head"><strong>' + esc(name) + '</strong>' +
+          (comment.channel ? '<span class="comment-channel">' + esc(comment.channel_label) + '</span>' : '') + '<time>' + esc(comment.ago || '') + '</time>' +
           (comment.edited_at ? '<span class="comment-edited" title="Bearbeitet am ' + esc(fmtDateTime(comment.edited_at)) + '">bearbeitet</span>' : '') + '</div>' +
         '<div class="comment-text md">' + body + '</div>' +
         reactionsHTML(comment.reactions, comment.id) +
-        formatBarHTML() + '<textarea class="comment-edit-area" hidden maxlength="5000"></textarea>' +
+        formatBarHTML(true) + '<textarea class="comment-edit-area" hidden maxlength="5000"></textarea>' +
         '<div class="comment-edit-actions" hidden><button type="button" class="btn small ghost" data-comment-cancel>Abbrechen</button><button type="button" class="btn small primary" data-comment-save>Speichern</button></div>' +
         '<form class="comment-reply-form" data-reply-form hidden>' +
-          formatBarHTML() + '<textarea name="text" rows="2" maxlength="5000" placeholder="Antworten … (@name erwähnt)" required></textarea>' +
+          formatBarHTML(true) + '<textarea name="text" rows="2" maxlength="5000" placeholder="Antworten … (@name erwähnt)" required></textarea>' +
           '<div class="comment-reply-actions"><button type="button" class="btn small ghost" data-reply-cancel>Abbrechen</button><button type="submit" class="btn small primary">Antworten</button></div>' +
         '</form>' +
       '</div>' +
@@ -1474,6 +1482,7 @@
     const checklist = data.checklist;
     const comments = data.comments;
     const wikiLinks = data.wiki_links || [];
+    const noWikiLinks = '<p class="muted">' + (data.folio ? 'Noch keine Wiki-Seite verknüpft.' : 'Noch keine Links zu Webseiten.') + '</p>';
     const isEpic = Number(t.is_epic) === 1;
     const issueType = t.issue_type || 'task';
     const typeLabel = t.type_label || (isEpic ? 'Epic' : 'Aufgabe');
@@ -1509,7 +1518,6 @@
       return '<option value="' + epic.id + '"' + (t.epic_id === epic.id ? ' selected' : '') + '>' + esc(epic.title) + '</option>';
     }).join('');
     const currentBucket = buckets.find(function (b) { return b.id === t.bucket_id; }) || {};
-    const noun = isEpic ? 'Epic' : typeLabel;
     const depCount = (deps.depends_on || []).length + (deps.blocks || []).length;
     const tabBtn = function (key, label, countId, count) {
       return '<button type="button" class="tk-tab' + (ticketTab === key ? ' active' : '') + '" data-tk-tab="' + key + '" role="tab">' +
@@ -1555,10 +1563,11 @@
                 ? '<button type="button" id="ticketView">' + (ticketAsPanel() ? 'Als Fenster anzeigen' : 'Als Leiste anzeigen') + '</button>'
                 : '') +
               '<a href="' + projectUrl('poker') + '">Im Poker bewerten</a>' +
+              '<button type="button" id="copyTicket">' + ICON.copy + 'Duplizieren</button>' +
               (t.archived_at
-                ? '<button type="button" id="restoreTicket">' + ICON.archive + 'Aus dem Archiv holen</button>' +
-                  '<button type="button" class="danger-text" id="deleteTicket">' + ICON.trash + 'Endgültig löschen</button>'
-                : '<button type="button" id="archiveTicket">' + ICON.archive + (isEpic ? 'Epic archivieren' : noun + ' archivieren') + '</button>') +
+                ? '<button type="button" id="restoreTicket">' + ICON.archive + 'Aus dem Archiv holen</button>'
+                : '<button type="button" id="archiveTicket">' + ICON.archive + 'Archivieren</button>') +
+              (t.can_delete ? '<button type="button" class="danger-text" id="deleteTicket">' + ICON.trash + 'Löschen</button>' : '') +
             '</div>' +
           '</div>' +
           '<button type="button" class="icon-btn" data-close title="Schließen">' + ICON.x + '</button>' +
@@ -1575,7 +1584,7 @@
               (hasSummary ? summaryHtml : 'Beschreibung hinzufügen …') +
             '</div>' +
             '<div class="desc-editor" id="summaryEditor" hidden>' +
-              formatBarHTML() + '<textarea id="tSummary" rows="7" placeholder="Ausführliche Beschreibung …">' + esc(t.summary) + '</textarea>' +
+              formatBarHTML(true) + '<textarea id="tSummary" rows="7" placeholder="Ausführliche Beschreibung …">' + esc(t.summary) + '</textarea>' +
               '<div class="desc-actions"><span class="hint">Markdown · @name erwähnt</span>' +
                 '<button type="button" class="btn small ghost" id="cancelSummary">Abbrechen</button>' +
                 '<button type="button" class="btn small primary" id="saveSummary">Speichern</button></div>' +
@@ -1602,7 +1611,7 @@
             tabBtn('comments', 'Kommentare', 'commentCount', comments.filter(function (c) { return !c.deleted; }).length) +
             tabBtn('files', 'Dateien', 'attachCount', (data.files || []).length) +
             tabBtn('links', 'Verknüpfungen', 'depCount', depCount) +
-            tabBtn('wiki', 'Wiki', 'wikiCount', wikiLinks.length) +
+            tabBtn('wiki', data.folio ? 'Wiki' : 'Weblinks', 'wikiCount', wikiLinks.length) +
             tabBtn('history', 'Verlauf', 'eventCount', (data.events || []).length) +
           '</nav>' +
           '<div class="tk-pane" data-tk-pane="comments"' + (ticketTab === 'comments' ? '' : ' hidden') + '>' +
@@ -1610,8 +1619,7 @@
           '</div>' +
           '<div class="tk-pane" data-tk-pane="files"' + (ticketTab === 'files' ? '' : ' hidden') + '>' +
             '<div class="tk-pane-actions">' +
-              '<label class="btn small ghost file-add">' + ICON.attach + ' Datei anhängen<input type="file" id="fileInput" hidden></label>' +
-              '<span id="fileStatus" class="muted"></span>' +
+              '<label class="btn small ghost file-add">' + ICON.attach + ' Datei anhängen<input type="file" id="fileInput" multiple hidden></label>' +
             '</div>' +
             '<ul class="files" id="files"></ul>' +
             '<span id="fileCount" hidden>' + ((data.files || []).length) + '</span>' +
@@ -1620,18 +1628,18 @@
             dependenciesPaneHTML(t, deps, allTickets) +
           '</div>' +
           '<div class="tk-pane" data-tk-pane="wiki"' + (ticketTab === 'wiki' ? '' : ' hidden') + '>' +
-            '<div class="wiki-links" id="wikiLinks">' + (wikiLinks.length ? wikiLinks.map(wikiLinkHTML).join('') : '<p class="muted">Noch keine Wiki-Seite verknüpft.</p>') + '</div>' +
+            '<div class="wiki-links" id="wikiLinks">' + (wikiLinks.length ? wikiLinks.map(wikiLinkHTML).join('') : noWikiLinks) + '</div>' +
             (data.folio_search
               ? '<form id="wikiSearchForm" class="wiki-search">' +
                 '<input name="q" class="tk-select" type="search" maxlength="200" placeholder="In Folio suchen (Ticket-Schlüssel oder Begriff)" value="' + esc(t.key || ticketKey(t.id)) + '">' +
                 '<button type="submit" class="btn small ghost">Suchen</button>' +
               '</form>' +
               '<div class="wiki-results" id="wikiResults"></div>'
-              : '<p class="hint">Die Suche geht erst, wenn Folio verbunden und für dieses Projekt ein Bereich eingetragen ist. Links kannst du schon von Hand anlegen.</p>') +
+              : data.folio ? '<p class="hint">Suchen geht erst, wenn für dieses Projekt ein Folio-Bereich eingetragen ist.</p>' : '') +
             '<form id="wikiManualForm" class="wiki-search">' +
-              '<input name="url" class="tk-select" type="url" maxlength="500" placeholder="https://… (Link zur Seite)" required>' +
-              '<input name="title" class="tk-select" maxlength="200" placeholder="Titel (optional)">' +
-              '<button type="submit" class="btn small ghost">Verknüpfen</button>' +
+              '<input name="url" class="tk-select" type="url" maxlength="500" placeholder="https://…" aria-label="Adresse" required>' +
+              '<input name="title" class="tk-select" maxlength="200" placeholder="Titel (freiwillig)" aria-label="Titel">' +
+              '<button type="submit" class="btn small ghost">Hinzufügen</button>' +
             '</form>' +
           '</div>' +
           '<div class="tk-pane" data-tk-pane="history"' + (ticketTab === 'history' ? '' : ' hidden') + '>' +
@@ -1642,7 +1650,7 @@
           '<div class="tk-props">' +
             (t.requester_name ? prop('Anfrage von', esc(t.requester_name) + (t.requester_email
               ? ' · <a href="mailto:' + encodeURIComponent(t.requester_email).replace(/%40/g, '@') + '?subject=' + encodeURIComponent('[' + t.key + '] ' + t.title) + '">' + esc(t.requester_email) + '</a>'
-              : ''), 'tk-prop-requester') : '') +
+              : '') + (t.request ? ' · <a href="' + esc(t.request.url) + '" target="_blank" rel="noopener">Seite ansehen</a>' : ''), 'tk-prop-requester') : '') +
             prop('Status', '<select id="tBucket" class="tk-select tk-status" style="--c:' + esc(currentBucket.color || '#8a8886') + '">' + bucketOptions + '</select>') +
             prop('Bearbeiter', '<select id="tAssignee" class="tk-select">' + userOptions + '</select>') +
             prop('Priorität', '<select id="tPriority" class="tk-select">' + prioOptions + '</select>') +
@@ -1666,7 +1674,11 @@
         '</aside>' +
       '</div>' +
       '<form id="commentForm" class="comment-add tk-foot">' +
-        formatBarHTML() + '<textarea name="text" class="auto-height" rows="1" maxlength="5000" placeholder="Kommentar schreiben …" aria-label="Kommentar schreiben" title="@name erwähnt jemanden, Strg+Enter sendet" required>' + esc(commentDraft(t.id)) + '</textarea>' +
+        (t.request ? '<div class="channel-pick">' +
+          '<button type="button" class="chip" data-channel="">Intern</button>' +
+          '<button type="button" class="chip" data-channel="out">An ' + esc(t.requester_name) + '</button>' +
+          '<span class="hint" aria-live="polite"></span></div>' : '') +
+        formatBarHTML(true) + '<textarea name="text" class="auto-height" rows="1" maxlength="5000" placeholder="Kommentar schreiben …" aria-label="Kommentar schreiben" title="@name erwähnt jemanden, Strg+Enter sendet" required>' + esc(commentDraft(t.id)) + '</textarea>' +
         '<button type="submit" class="btn primary">Senden</button>' +
       '</form>';
 
@@ -1756,7 +1768,7 @@
       toast('Beschreibung gespeichert');
     });
 
-    // Bilder aus der Zwischenablage: als Datei anhängen; in Kommentar/Beschreibung als Bild einsetzen
+    // Bilder aus der Zwischenablage: als Datei anhängen und, wenn gerade ein Text offen ist, dort zeigen
     body.addEventListener('paste', async function (event) {
       const items = (event.clipboardData && event.clipboardData.items) ? Array.prototype.slice.call(event.clipboardData.items) : [];
       const imageItem = items.find(function (item) { return item.kind === 'file' && /^image\//.test(item.type); });
@@ -1769,37 +1781,7 @@
       const pad = function (n) { return String(n).padStart(2, '0'); };
       const ext = (blob.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
       const name = 'Bild-' + now.getFullYear() + pad(now.getMonth() + 1) + pad(now.getDate()) + '-' + pad(now.getHours()) + pad(now.getMinutes()) + pad(now.getSeconds()) + '.' + ext;
-      const form = new FormData();
-      form.append('ticket_id', String(t.id));
-      form.append('file', blob, name);
-      toast('Bild wird hochgeladen …');
-      try {
-        const res = await fetch(apiUrl('file.upload'), { method: 'POST', headers: { 'X-CSRF-Token': csrf }, body: form });
-        const out = await res.json();
-        if (!res.ok || !out.ok) throw new Error(out.error || 'Hochladen fehlgeschlagen.');
-        const box = $('#files');
-        if (box) {
-          const empty = box.querySelector('.muted');
-          if (empty) empty.remove();
-          box.insertAdjacentHTML('afterbegin', fileItemHTML(out.file));
-        }
-        const count = $('#fileCount');
-        if (count) count.textContent = String(Number(count.textContent || 0) + 1);
-        updateAttachCount();
-        if (target && (target.id === 'tSummary' || target.closest('#commentForm') || target.classList.contains('comment-edit-area'))) {
-          const snippet = '![' + name + '](' + out.file.url + ')';
-          const start = target.selectionStart || 0;
-          const end = target.selectionEnd || 0;
-          target.value = target.value.slice(0, start) + snippet + target.value.slice(end);
-          target.selectionStart = target.selectionEnd = start + snippet.length;
-          target.dispatchEvent(new Event('input', { bubbles: true }));
-          toast('Bild eingefügt und angehängt');
-        } else {
-          toast('Bild als Datei angehängt');
-        }
-      } catch (err) {
-        toast(err.message, 'error');
-      }
+      attachFiles([new File([blob], name, { type: blob.type })], target && formatBarOf(target) ? target : null);
     }, { signal: signal });
 
     // Reiter
@@ -2223,7 +2205,10 @@
       if (replyBtn) {
         const node = replyBtn.closest('.comment');
         const form = node.querySelector('.comment-reply-form');
-        if (form) {
+        if (node.classList.contains('outside') && t.request) {
+          setChannel('out');
+          $('#commentForm textarea').focus();
+        } else if (form) {
           form.hidden = false;
           const ta = form.querySelector('textarea');
           if (ta) ta.focus();
@@ -2276,7 +2261,10 @@
       const btn = event.target.closest('[data-comment-delete]');
       if (!btn) return;
       const node = btn.closest('.comment');
-      if (!(await askConfirm('Kommentar löschen?', 'Der Kommentar wird dauerhaft entfernt. Antworten darauf bleiben stehen.'))) return;
+      const sure = node.classList.contains('outside')
+        ? askConfirm('Nachricht löschen?', 'Sie verschwindet hier und auf der Seite der Anfrage. Eine schon verschickte E-Mail lässt sich nicht zurückholen.')
+        : askConfirm('Kommentar löschen?', 'Der Kommentar wird dauerhaft entfernt. Antworten darauf bleiben stehen.');
+      if (!(await sure)) return;
       try {
         const removed = await change('comment.delete', { id: Number(node.dataset.id) });
         const dropComment = function (el) {
@@ -2297,13 +2285,44 @@
       }
     });
 
+    // Bei Anfragen von außen: Bleibt der Kommentar im Projekt, oder geht er an die Person?
+    let channel = '';
+    const setChannel = function (next) {
+      channel = next;
+      commentDraft(t.id + '-an', next);
+      const form = $('#commentForm');
+      form.classList.toggle('outside', next === 'out');
+      $$('[data-channel]', form).forEach(function (button) {
+        button.classList.toggle('active', button.dataset.channel === next);
+        button.setAttribute('aria-pressed', String(button.dataset.channel === next));
+      });
+      $('.channel-pick .hint', form).textContent = next === '' ? '' : t.request.by_mail ? 'Kommt per E-Mail an.' : 'Ohne E-Mail-Adresse: steht nur auf der Seite der Anfrage.';
+      form.elements.text.placeholder = next === '' ? 'Kommentar schreiben …' : 'Antwort an ' + t.requester_name + ' …';
+    };
+    if (t.request) {
+      setChannel(commentDraft(t.id) ? commentDraft(t.id + '-an') : '');
+      $('.channel-pick').addEventListener('click', function (event) {
+        const button = event.target.closest('[data-channel]');
+        if (!button) return;
+        setChannel(button.dataset.channel);
+        $('#commentForm textarea').focus();
+      });
+    }
+
     $('#commentForm').addEventListener('submit', async function (event) {
       event.preventDefault();
       const area = event.target.elements.text;
+      const send = $('[type="submit"]', event.target);
       const value = area.value.trim();
-      if (!value) return;
+      if (!value || send.disabled) return;
+      send.disabled = true;
       try {
-        const result = await change('comment.add', { ticket_id: t.id, text: value });
+        const to = channel;
+        const result = await change('comment.add', { ticket_id: t.id, text: value, channel: to });
+        if (to === 'out') {
+          toast(t.request.by_mail ? 'Antwort an ' + t.requester_name + ' verschickt' : 'Antwort steht auf der Seite der Anfrage');
+          setChannel('');
+        }
         comments.push(result.comment);
         const empty = commentsEl.querySelector('p.muted');
         if (empty) empty.remove();
@@ -2318,6 +2337,8 @@
         setWatchState(true);
       } catch (err) {
         toast(err.message, 'error');
+      } finally {
+        send.disabled = false;
       }
     });
 
@@ -2425,7 +2446,7 @@
           await api('wiki.link.remove', { id: Number(btn.dataset.wikiRemove) });
           const row = btn.closest('.wiki-link');
           if (row) row.remove();
-          if (!wikiLinksEl.querySelector('.wiki-link')) wikiLinksEl.innerHTML = '<p class="muted">Noch keine Wiki-Seite verknüpft.</p>';
+          if (!wikiLinksEl.querySelector('.wiki-link')) wikiLinksEl.innerHTML = noWikiLinks;
           refreshWikiCount();
         } catch (err) {
           toast(err.message, 'error');
@@ -2433,45 +2454,36 @@
       });
     }
 
-    const setArchived = async function (archive) {
-      if (archive && (boardEl || softPage)) {
-        const projectId = boot.project_id;
-        if (await closeTicket()) archiveCard(t.id, t.key, projectId);
-        return;
-      }
-      try {
-        await change(archive ? 'ticket.archive' : 'ticket.restore', { id: t.id });
-        if (archive) {
-          toastAfterReload('Archiviert – zu finden unter „Archiv“.');
-          $('#ticketDialog').close();
-        } else {
-          toast('Wieder auf dem Board.');
-          await reloadTicket(t.id);
-        }
-      } catch (err) {
-        toast(err.message, 'error');
-      }
-    };
-    const archiveBtn = $('#archiveTicket');
-    if (archiveBtn) archiveBtn.addEventListener('click', function () { setArchived(true); });
-    ['#restoreTicket', '#restoreTicketBanner'].forEach(function (sel) {
-      const btn = $(sel);
-      if (btn) btn.addEventListener('click', function () { setArchived(false); });
-    });
+    $('#copyTicket').addEventListener('click', function () { copyTask(t.id, t.key, true); });
 
-    const deleteBtn = $('#deleteTicket');
-    if (deleteBtn) deleteBtn.addEventListener('click', async function () {
-      const question = isEpic ? 'Epic endgültig löschen?' : 'Aufgabe endgültig löschen?';
-      const text = isEpic
-        ? 'Das Epic wird endgültig entfernt. Die Aufgaben bleiben erhalten und verlieren nur die Epic-Zuordnung. Das kann nicht rückgängig gemacht werden.'
-        : 'Die Aufgabe mit Checkliste, Kommentaren und Dateien wird endgültig entfernt. Das kann nicht rückgängig gemacht werden.';
-      if (!(await askConfirm(question, text, isEpic ? 'Epic löschen' : 'Aufgabe löschen'))) return;
-      try {
-        await change('ticket.delete', { id: t.id });
-        $('#ticketDialog').close();
-      } catch (err) {
-        toast(err.message, 'error');
-      }
+    Object.keys(PUT_AWAY).forEach(function (how) {
+      const button = $('#' + how + 'Ticket');
+      if (button) button.addEventListener('click', async function () {
+        if (boardEl || softPage) {
+          const projectId = boot.project_id;
+          if (await closeTicket()) putAway(how, t.id, t.key, projectId);
+          return;
+        }
+        try {
+          await change(PUT_AWAY[how].action, { id: t.id });
+          toastAfterReload(t.key + PUT_AWAY[how].done, projectUrl('archive') + PUT_AWAY[how].filter);
+          $('#ticketDialog').close();
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+    });
+    ['#restoreTicket', '#restoreTicketBanner'].forEach(function (sel) {
+      const button = $(sel);
+      if (button) button.addEventListener('click', async function () {
+        try {
+          await change('ticket.restore', { id: t.id });
+          toast(t.key + ' ist wieder auf dem Board');
+          await reloadTicket(t.id);
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
     });
 
     const newSketch = $('#newSketch');
@@ -2479,9 +2491,13 @@
       newSketch.addEventListener('click', async function () { if (await leaveTicket()) openSketchEditor(t.id, null); });
     }
     loadSketches(t.id);
-    renderFilesList(data.files || []);
+    ticketFiles = data.files || [];
+    renderFilesList(ticketFiles);
     renderEventsList(data.events || []);
-    bindFileUpload(t.id);
+    $('#fileInput').addEventListener('change', function (event) {
+      attachFiles(Array.from(event.target.files), null);
+      event.target.value = '';
+    });
   }
 
   /* ---------------- Zeichnungen ---------------- */
@@ -2576,47 +2592,56 @@
     box.innerHTML = events.length ? events.map(eventItemHTML).join('') : '<li class="muted">Noch keine Änderungen.</li>';
   }
 
-  function bindFileUpload(ticketId) {
-    const input = $('#fileInput');
-    if (!input) return;
-    input.addEventListener('change', async function () {
-      const file = input.files && input.files[0];
-      if (!file) return;
-      if (file.size > 5 * 1024 * 1024) {
-        toast('Die Datei ist zu groß (max. 5 MB).', 'error');
-        input.value = '';
-        return;
-      }
-      const status = $('#fileStatus');
-      if (status) status.textContent = 'Lädt …';
-      const form = new FormData();
-      form.append('ticket_id', String(ticketId));
-      form.append('file', file);
-      try {
-        const response = await fetch(apiUrl('file.upload'), {
-          method: 'POST',
-          headers: { 'X-CSRF-Token': csrf },
-          body: form
-        });
-        const result = await response.json();
-        if (!response.ok || !result.ok) throw new Error(result.error || 'Upload fehlgeschlagen');
-        const box = $('#files');
-        if (box) {
-          const empty = box.querySelector('.muted');
-          if (empty) empty.remove();
-          box.insertAdjacentHTML('afterbegin', fileItemHTML(result.file));
+  /* Dateien an die offene Aufgabe hängen. Mit area stehen sie auch im Text: Bilder werden gezeigt, alles andere wird ein Link. */
+  async function attachFiles(files, area) {
+    const ticketId = currentTicketId;
+    const send = area && area.form ? $('[type="submit"]', area.form) : null;
+    if (send) send.disabled = true; // sonst ginge der Text ohne die Datei raus
+    const busy = toast(files.length > 1 ? 'Dateien werden hochgeladen …' : 'Datei wird hochgeladen …', 'busy');
+    try {
+      for (const file of files) {
+        const max = /^image\/(jpeg|png|webp)$/.test(file.type) ? 15 : 5; // Fotos verkleinert der Server
+        if (file.size > max * 1048576) throw new Error('„' + file.name + '“ ist zu groß. Erlaubt sind 5 MB, bei Fotos 15 MB.');
+        const form = new FormData();
+        form.append('ticket_id', String(ticketId));
+        form.append('file', file);
+        const response = await fetch(apiUrl('file.upload'), { method: 'POST', headers: { 'X-CSRF-Token': csrf }, body: form });
+        const result = await response.json().catch(function () { return {}; });
+        if (!result.ok) throw new Error(result.error || 'Das Hochladen hat nicht geklappt.');
+        if (currentTicketId !== ticketId) return; // inzwischen ist eine andere Aufgabe offen
+        ticketFiles.unshift(result.file);
+        renderFilesList(ticketFiles);
+        if (area) {
+          const before = area.value.slice(0, area.selectionStart);
+          const text = (/\S$/.test(before) ? '\n' : '') + (result.file.is_image ? '!' : '') +
+            '[' + result.file.name.replace(/\[/g, '(').replace(/\]/g, ')') + '](' + result.file.url + ')';
+          const caret = area.selectionStart + text.length;
+          replaceText(area, area.selectionStart, area.selectionEnd, text, caret, caret);
         }
-        const count = $('#fileCount');
-        if (count) count.textContent = String(Number(count.textContent || 0) + 1);
-        updateAttachCount();
-        toast('Datei angehängt');
-      } catch (err) {
-        toast(err.message, 'error');
-      } finally {
-        if (status) status.textContent = '';
-        input.value = '';
       }
+      toast(files.length > 1 ? 'Dateien angehängt' : 'Datei angehängt');
+    } catch (err) {
+      toast(err.message, 'error');
+    } finally {
+      if (busy) busy.hide();
+      if (send) send.disabled = false;
+    }
+  }
+
+  /* Dateien aussuchen lassen und in den Text setzen */
+  function pickFiles(area) {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.multiple = true;
+    input.hidden = true;
+    area.after(input); // iOS meldet die Auswahl nur, wenn das Feld auf der Seite steht
+    input.addEventListener('cancel', function () { input.remove(); });
+    input.addEventListener('change', function () {
+      const files = Array.from(input.files);
+      input.remove();
+      attachFiles(files, area);
     });
+    input.click();
   }
 
   function openSketchEditor(ticketId, sketchId, fromCard) {
@@ -3702,7 +3727,9 @@
       }).join('') + '</div><hr>' +
       '<button type="button" data-pick="check">' + ICON.check + '<span>Checkliste ergänzen</span></button>' +
       '<button type="button" data-pick="link">' + ICON.link + '<span>Link kopieren</span></button>' +
-      '<button type="button" data-pick="archive">' + ICON.archive + '<span>Archivieren</span></button>';
+      '<button type="button" data-pick="copy">' + ICON.copy + '<span>Duplizieren</span></button>' +
+      '<button type="button" data-pick="archive">' + ICON.archive + '<span>Archivieren</span></button>' +
+      (boot.project_admin || Number(card.dataset.by) === boot.me.id ? '<button type="button" class="danger-text" data-pick="delete">' + ICON.trash + '<span>Löschen</span></button>' : '');
   }
 
   function listInColumn(bucketId, card) {
@@ -3769,13 +3796,61 @@
     updateCard(card, 'priority', value, 'Priorität ' + PRIORITIES.find(function (prio) { return prio[0] === value; })[1].toLowerCase());
   }
 
-  async function archiveCard(id, key, projectId) {
+  const PUT_AWAY = {
+    archive: { action: 'ticket.archive', back: 'ticket.restore', done: ' archiviert', filter: '' },
+    delete: { action: 'ticket.delete', back: 'trash.restore', done: ' liegt im Papierkorb', filter: '&filter=trash' }
+  };
+
+  /* Ins Archiv oder in den Papierkorb, mit „Rückgängig“ */
+  async function putAway(how, id, key, projectId) {
+    const way = PUT_AWAY[how];
     try {
-      await api('ticket.archive', { id: id }, projectId);
-      offerUndo(key + ' archiviert', function () { return api('ticket.restore', { id: id }, projectId); });
+      await api(way.action, { id: id }, projectId);
+      offerUndo(key + way.done, function () { return api(way.back, { id: id }, projectId); });
     } catch (err) {
       toast(err.message, 'error');
     }
+    refreshView();
+  }
+
+  /* Die Kopie steht unter der alten Aufgabe und geht gleich auf: Meist soll ja der Titel anders heißen */
+  async function copyTask(id, key, inside) {
+    const projectId = boot.project_id;
+    try {
+      const copy = await api('ticket.copy', { id: id }, projectId);
+      offerUndo(copy.key + ' ist eine Kopie von ' + key, function () {
+        if (currentTicketId === copy.id) $('#ticketDialog').close();
+        return api('ticket.delete', { id: copy.id }, projectId);
+      });
+      ticketChanged();
+      openTicket(copy.id, inside, projectId);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  }
+
+  /* Seite „Archiv und Papierkorb“: Knöpfe einer Zeile und „Papierkorb leeren“ */
+  async function useAway(button) {
+    const how = button.dataset.away;
+    const row = button.closest('.archive-row');
+    const key = row ? row.dataset.key : '';
+    const input = row ? { id: Number(row.dataset.id) } : {};
+    if (how === 'delete') {
+      putAway('delete', input.id, key);
+      return;
+    }
+    if (how === 'purge' || how === 'empty') {
+      const what = row ? key + ' ist' : tasks(button.dataset.count) + (button.dataset.count === '1' ? ' ist' : ' sind');
+      if (!(await askConfirm(row ? 'Endgültig löschen?' : 'Papierkorb leeren?', what + ' dann mit Kommentaren und Dateien weg. Das lässt sich nicht rückgängig machen.', row ? 'Endgültig löschen' : 'Papierkorb leeren'))) return;
+    }
+    button.disabled = true;
+    try {
+      const result = await api({ restore: 'ticket.restore', undelete: 'trash.restore', purge: 'trash.purge', empty: 'trash.empty' }[how], input);
+      toast(how === 'empty' ? 'Papierkorb geleert' : key + (how === 'purge' ? ' endgültig gelöscht' : result.archived ? ' liegt wieder im Archiv' : ' ist wieder auf dem Board'));
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+    button.disabled = false;
     refreshView();
   }
 
@@ -3800,8 +3875,10 @@
           $('.card-check-form input', card).focus();
         } else if (value === 'link') {
           copyText(window.location.origin + ticketShortPathForKey(card.dataset.key), 'Aufgaben-Link kopiert');
-        } else if (value === 'archive') {
-          archiveCard(Number(card.dataset.id), card.dataset.key);
+        } else if (value === 'copy') {
+          copyTask(Number(card.dataset.id), card.dataset.key);
+        } else if (PUT_AWAY[value]) {
+          putAway(value, Number(card.dataset.id), card.dataset.key);
         }
       });
     }
@@ -4463,11 +4540,8 @@
       if (!(await askConfirm('Datei löschen?', 'Die Datei wird dauerhaft entfernt.', 'Datei löschen'))) return;
       try {
         await api('file.delete', { id: fileId });
-        const row = fileDelete.closest('.file-item');
-        if (row) row.remove();
-        const count = $('#fileCount');
-        if (count) count.textContent = String(Math.max(0, Number(count.textContent || 0) - 1));
-        updateAttachCount();
+        ticketFiles = ticketFiles.filter(function (file) { return file.id !== fileId; });
+        renderFilesList(ticketFiles);
         toast('Datei gelöscht');
       } catch (err) {
         toast(err.message, 'error');
@@ -4483,33 +4557,9 @@
       return;
     }
 
-    const archiveRestore = event.target.closest('[data-archive-restore]');
-    if (archiveRestore) {
-      archiveRestore.disabled = true;
-      try {
-        await api('ticket.restore', { id: Number(archiveRestore.dataset.archiveRestore) });
-        const row = archiveRestore.closest('.archive-row');
-        if (row) row.remove();
-        toast('Wieder auf dem Board.');
-      } catch (err) {
-        archiveRestore.disabled = false;
-        toast(err.message, 'error');
-      }
-      return;
-    }
-    const archivePurge = event.target.closest('[data-archive-purge]');
-    if (archivePurge) {
-      if (!(await askConfirm('Endgültig löschen?', 'Die Aufgabe mit Checkliste, Kommentaren und Dateien wird endgültig entfernt. Das kann nicht rückgängig gemacht werden.', 'Endgültig löschen'))) return;
-      archivePurge.disabled = true;
-      try {
-        await api('ticket.delete', { id: Number(archivePurge.dataset.archivePurge) });
-        const row = archivePurge.closest('.archive-row');
-        if (row) row.remove();
-        toast('Endgültig gelöscht.');
-      } catch (err) {
-        archivePurge.disabled = false;
-        toast(err.message, 'error');
-      }
+    const awayBtn = event.target.closest('[data-away]');
+    if (awayBtn) {
+      useAway(awayBtn);
       return;
     }
 
@@ -4893,8 +4943,9 @@
       }
     }, true);
 
-    window.addEventListener('scroll', function () {
-      if (menu && !menu.hidden) hide();
+    window.addEventListener('scroll', function (event) {
+      // nicht, wenn nur die Liste oder der Text im Feld rollt
+      if (state.field && event.target !== state.field && event.target.contains(state.field)) hide();
     }, true);
     window.addEventListener('resize', function () {
       if (menu && !menu.hidden) hide();
@@ -4909,7 +4960,8 @@
 
   const LINE_START = /^\s*(?:#{1,6}|[-*+]|\d+[.)])\s+/;
 
-  function formatBarHTML() {
+  /* withFiles: nur in der offenen Aufgabe, sonst gäbe es nichts zum Anhängen */
+  function formatBarHTML(withFiles) {
     const key = onMac ? '⌘' : 'Strg+';
     return '<div class="format-bar" role="toolbar" aria-label="Text formatieren">' + [
       ['bold', 'Fett (' + key + 'B)', '<path stroke-width="2.8" d="M7 5h6a3.5 3.5 0 0 1 0 7H7zM7 12h7a3.5 3.5 0 0 1 0 7H7z"/>'],
@@ -4920,9 +4972,9 @@
       ['quote', 'Zitat', '<path d="M5 5v14M10 8h10M10 12h10M10 16h6"/>'],
       ['code', 'Code', '<path d="m8 7-5 5 5 5M16 7l5 5-5 5"/>'],
       ['link', 'Link', '<path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1.2 1.2"/><path d="M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1.2-1.2"/>']
-    ].map(function (item, index) {
+    ].concat(withFiles ? [['attach', 'Datei anhängen', ICON.attach]] : []).map(function (item, index) {
       return '<button type="button" data-format="' + item[0] + '" title="' + item[1] + '" aria-label="' + item[1] + '"' + (index ? ' tabindex="-1"' : '') + '>' +
-        '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + item[2] + '</svg></button>';
+        (item[0] === 'attach' ? item[2] : '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + item[2] + '</svg>') + '</button>';
     }).join('') + '</div>';
   }
 
@@ -5106,6 +5158,7 @@
     const mark = { bold: '**', italic: '*', code: '`' }[kind];
     if (mark) formatAround(area, mark);
     else if (kind === 'link') openLinkForm(area, button);
+    else if (kind === 'attach') pickFiles(area);
     else formatLines(area, kind);
   }
 
@@ -5621,9 +5674,15 @@
       loadBoard(url.href, true);
     }
   });
-  document.addEventListener('submit', function (event) {
+  document.addEventListener('submit', async function (event) {
     const form = event.target.closest('form[data-confirm]');
-    if (form && !window.confirm(form.dataset.confirm)) event.preventDefault();
+    if (!form) return;
+    event.preventDefault();
+    const button = event.submitter;
+    const label = button.textContent.trim();
+    if (!await askConfirm(label + '?', form.dataset.confirm, label)) return;
+    form.removeAttribute('data-confirm');
+    form.requestSubmit(button);
   }, true);
 
   /* ---------------- Push-Benachrichtigungen (Profil) ---------------- */
@@ -6264,7 +6323,7 @@
         if (currentTicketId && res.ticket) {
           const known = Number(liveTicketEventId || 0);
           if (res.ticket.last_event_id > known) {
-            if (res.ticket.by_user_id && boot.me && res.ticket.by_user_id !== boot.me.id) showTicketChanged(res.ticket.by_name);
+            showTicketChanged(res.ticket.news);
             liveTicketEventId = res.ticket.last_event_id;
           }
         }
@@ -6281,13 +6340,13 @@
       return modalOpen() || partBusy() || document.body.classList.contains('cal-dragging') || (!!field && (field.matches('select') || field.value !== ''));
     }
 
-    function showTicketChanged(name) {
+    function showTicketChanged(text) {
       const body = $('#ticketBody');
       if (!body || body.querySelector('.tk-live-note')) return;
       const note = document.createElement('div');
       note.className = 'tk-live-note';
       note.innerHTML = '<span></span><button type="button" class="btn small primary">Neu laden</button>';
-      note.querySelector('span').textContent = (name || 'Jemand') + ' hat diese Aufgabe gerade geändert.';
+      note.querySelector('span').textContent = text;
       note.querySelector('button').addEventListener('click', function () {
         ticketChanged();
         reloadTicket(currentTicketId).catch(function (err) { toast(err.message, 'error'); });
@@ -7055,7 +7114,8 @@
     async function runBulk(button, run) {
       button.disabled = true;
       try {
-        toast(await run());
+        const text = await run();
+        if (text) toast(text);
         checkRows([]);
         refreshPage();
         return true;
@@ -7106,7 +7166,7 @@
       }
       const done = await runBulk($('button[type=submit]', bulkForm), async function () {
         const result = await api('bulk.update', payload);
-        return result.updated + ' Aufgaben aktualisiert' + repeatText(result);
+        return tasks(result.updated) + ' aktualisiert' + repeatText(result);
       });
       if (done) $('#bulkDialog').close();
     });
@@ -7122,22 +7182,25 @@
         const done = await runBulk($('button[type=submit]', moveForm), async function () {
           const result = await api('bulk.move', { ids: checked, project_id: Number(moveForm.elements.project_id.value) });
           const sample = (result.tickets || []).slice(0, 3).map(function (t) { return t.old + ' → ' + t.new; }).join(', ');
-          return result.moved + ' Aufgaben verschoben' + (sample ? ': ' + sample + (result.moved > 3 ? ' …' : '') : '');
+          return tasks(result.moved) + ' verschoben' + (sample ? ': ' + sample + (result.moved > 3 ? ' …' : '') : '');
         });
         if (done) $('#bulkMoveDialog').close();
       });
     }
 
-    $('#bulkDeleteOpen').addEventListener('click', async function (event) {
+    $('#bulkArchive').addEventListener('click', async function (event) {
       const button = event.currentTarget;
-      const proceed = await askConfirm(
-        'Aufgaben archivieren',
-        checked.length + ' Aufgaben ins Archiv verschieben? Unter „Archiv“ lassen sie sich zurückholen.',
-        'Archivieren'
-      );
-      if (proceed) {
-        runBulk(button, async function () { return (await api('bulk.archive', { ids: checked })).archived + ' Aufgaben archiviert'; });
-      }
+      if (!(await askConfirm(tasks(checked.length) + ' archivieren?', 'Unter „Archiv und Papierkorb“ lassen sie sich zurückholen.', 'Archivieren', 'primary'))) return;
+      runBulk(button, async function () { return tasks((await api('bulk.archive', { ids: checked })).archived) + ' archiviert'; });
+    });
+    if ($('#bulkDelete')) $('#bulkDelete').addEventListener('click', async function (event) {
+      const button = event.currentTarget;
+      const ids = checked;
+      if (!(await askConfirm(tasks(ids.length) + ' löschen?', 'Im Papierkorb bleiben sie noch 30 Tage und lassen sich zurückholen.', 'Löschen'))) return;
+      runBulk(button, async function () {
+        const result = await api('bulk.delete', { ids: ids });
+        offerUndo(tasks(result.deleted) + ' im Papierkorb', function () { return api('trash.restore', { ids: ids }); });
+      });
     });
 
     /* Spalten: Ein Häkchen blendet per CSS ein und aus, gemerkt wird je Person in diesem Browser */
@@ -7246,10 +7309,11 @@
     });
   })();
 
-  const projectShortCode = $('#projectShortCode');
-  const projectNameInput = $('.project-create-form [data-project-name]');
-  if (projectShortCode && projectNameInput) {
-    let codeDirty = false;
+  const projectDialog = $('#projectDialog');
+  if (projectDialog) {
+    const form = $('form', projectDialog);
+    const fields = form.elements;
+    let ownCode = false;
     const suggest = function (name) {
       const replacements = { 'Ä': 'AE', 'Ö': 'OE', 'Ü': 'UE', 'ä': 'AE', 'ö': 'OE', 'ü': 'UE', 'ß': 'SS' };
       let value = String(name || '').replace(/[ÄÖÜäöüß]/g, function (ch) { return replacements[ch] || ch; });
@@ -7259,37 +7323,37 @@
       value = value.slice(0, 4);
       return value.length < 2 ? value.padEnd(2, 'X') : value;
     };
-    projectShortCode.addEventListener('input', function () { codeDirty = true; });
-    projectNameInput.addEventListener('input', function () {
-      if (!codeDirty) projectShortCode.value = suggest(projectNameInput.value);
-    });
-  }
-
-  Array.prototype.forEach.call(document.querySelectorAll('.project-members-form'), function (form) {
-    const search = form.querySelector('[data-member-search]');
-    if (!search) return;
-    const checks = $$('.member-check', form);
-    const empty = form.querySelector('.member-search-empty');
-    const applyFilter = function () {
-      const query = search.value.trim().toLowerCase();
-      let visible = 0;
-      checks.forEach(function (label) {
-        const haystack = (label.getAttribute('data-member-name') || label.textContent).toLowerCase();
-        const matches = !query || haystack.indexOf(query) !== -1;
-        label.hidden = !matches;
-        if (matches) visible++;
-      });
-      if (empty) empty.hidden = visible > 0;
+    const open = function () {
+      form.reset();
+      ownCode = false;
+      // eine Farbe, die noch kein Projekt hat
+      const used = boot.projects.map(function (project) { return project.color.toLowerCase(); });
+      fields.color.value = palette.find(function (color) { return !used.includes(color.toLowerCase()); }) || palette[0];
+      renderSwatches($('.swatches', projectDialog), fields.color);
+      projectDialog.showModal();
     };
-    search.addEventListener('input', applyFilter);
-    search.addEventListener('search', applyFilter);
-    search.addEventListener('keydown', function (event) {
-      if (event.key === 'Enter') {
-        event.preventDefault();
-        applyFilter();
+    fields.short_code.addEventListener('input', function () { ownCode = fields.short_code.value !== ''; });
+    fields.name.addEventListener('input', function () {
+      if (!ownCode) fields.short_code.value = suggest(fields.name.value);
+    });
+    form.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      event.submitter.disabled = true;
+      try {
+        const made = await api('project.create', { name: fields.name.value, short_code: fields.short_code.value, color: fields.color.value });
+        toastAfterReload('Projekt „' + fields.name.value.trim() + '“ angelegt');
+        window.location.href = made.url;
+      } catch (err) {
+        toast(err.message, 'error');
+        event.submitter.disabled = false;
       }
     });
-  });
+    $('[data-new-project]').addEventListener('click', open);
+    if (projectDialog.hasAttribute('data-show')) {
+      window.history.replaceState(null, '', 'index.php?view=projects'); // neu laden öffnet es nicht noch einmal
+      open();
+    }
+  }
 
   Array.prototype.forEach.call(document.querySelectorAll('[data-settings-user-search]'), function (input) {
     const form = input.closest('form');
@@ -7648,20 +7712,6 @@
       if (held && held.touch) event.preventDefault();
     });
   })();
-
-  Array.prototype.forEach.call(document.querySelectorAll('.project-delete-form'), function (form) {
-    form.addEventListener('submit', async function (event) {
-      event.preventDefault();
-      const name = form.dataset.projectName || '';
-      const proceed = await askConfirm(
-        'Projekt löschen',
-        'Projekt „' + name + '“ mit allen Aufgaben, Spalten, Labels, Filtern und gespeicherten Suchen löschen? Das kann nicht rückgängig gemacht werden.',
-        'Projekt löschen'
-      );
-      if (!proceed) return;
-      form.submit();
-    });
-  });
 
   const saveSearchDialog = $('#saveSearchDialog');
   const saveSearchForm = $('#saveSearchForm');

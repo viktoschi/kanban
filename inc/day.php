@@ -125,7 +125,7 @@ function my_notifications(int $userId, int $limit, string $where = '1', string $
         FROM notifications n
         LEFT JOIN tickets t ON t.id = n.ticket_id AND t.project_id IN (' . visible_projects_sql() . ')
         LEFT JOIN users u ON u.id = n.actor_id
-        WHERE n.user_id = ? AND ' . $where . '
+        WHERE n.user_id = ? AND ' . NOTES_NOT_IN_TRASH . ' AND ' . $where . '
         ORDER BY ' . $order . ' LIMIT ' . $limit);
     $st->execute([$userId]);
     return $st->fetchAll();
@@ -148,7 +148,7 @@ function quick_search(string $text, int $limit = 8): array
                 WHEN t.id IN (SELECT rowid FROM tickets_fts WHERE tickets_fts MATCH ?) THEN 4
             END AS hit
         FROM tickets t JOIN buckets b ON b.id = t.bucket_id
-        WHERE t.project_id IN (" . visible_projects_sql() . ') AND hit IS NOT NULL
+        WHERE t.project_id IN (" . visible_projects_sql() . ') AND t.deleted_at IS NULL AND hit IS NOT NULL
         ORDER BY hit > 0 AND t.archived_at IS NOT NULL, hit, b.is_done, t.updated_at DESC, t.id DESC LIMIT ' . $limit);
     $st->execute([ticket_parse_key($text)['id'] ?? 0, ctype_digit($text) ? (int)$text : 0, $like . '%', 'title : (' . $words . ')', '%' . $like . '%', $words]);
     return array_map(static fn(array $task): array => [

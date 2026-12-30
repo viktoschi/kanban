@@ -11,7 +11,7 @@ function notify_app_url(): string
     return ($https ? 'https' : 'http') . '://' . $host . $dir;
 }
 
-function notify_mail(string $to, string $subject, string $body): bool
+function notify_mail(string $to, string $subject, string $body, string $fromName = MAIL_FROM_NAME): bool
 {
     if (!filter_var($to, FILTER_VALIDATE_EMAIL)) {
         return false;
@@ -86,7 +86,7 @@ function notify_mail(string $to, string $subject, string $body): bool
     }
 
     $encodedSubject = '=?UTF-8?B?' . base64_encode($subject) . '?=';
-    $encodedFrom = '=?UTF-8?B?' . base64_encode(MAIL_FROM_NAME) . '?=';
+    $encodedFrom = '=?UTF-8?B?' . base64_encode($fromName) . '?=';
     $headers = [
         'From: ' . $encodedFrom . ' <' . $from . '>',
         'To: <' . $to . '>',
@@ -233,7 +233,7 @@ function notify_ticket_event(int $ticketId, int $actorId, string $event, string 
         $lines[] = $openLabel . $url;
         $lines[] = '';
         $lines[] = 'Du erhältst diese E-Mail, weil du bei „' . $ticketTitle . '“ beteiligt bist.';
-        notify_mail($email, $subject, implode("\n", $lines));
+        notify_mail_later($email, $subject, implode("\n", $lines));
     }
 }
 
@@ -296,8 +296,14 @@ function notify_mention_users(int $ticketId, int $actorId, array $mentionIds, st
         $lines[] = $openLabel . $url;
         $lines[] = '';
         $lines[] = 'Du erhältst diese E-Mail, weil du dort erwähnt wurdest.';
-        notify_mail($email, 'Erwähnung: ' . $ticketTitle, implode("\n", $lines));
+        notify_mail_later($email, 'Erwähnung: ' . $ticketTitle, implode("\n", $lines));
     }
+}
+
+/** Nach der Antwort senden; wer wissen muss, ob es geklappt hat, nimmt notify_mail(). */
+function notify_mail_later(string $to, string $subject, string $body): void
+{
+    after_response(static fn(): bool => notify_mail($to, $subject, $body));
 }
 
 function notify_email_valid(?string $email): bool
@@ -323,6 +329,6 @@ function notify_admins_new_user(array $newUser): void
             $body .= "\n" . 'E-Mail: ' . $newUser['email'];
         }
         $body .= "\n\nFreischalten: " . $usersUrl . "\n";
-        notify_mail($email, 'Neue Registrierung: ' . $newUser['username'], $body);
+        notify_mail_later($email, 'Neue Registrierung: ' . $newUser['username'], $body);
     }
 }

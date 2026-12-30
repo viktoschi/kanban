@@ -22,6 +22,7 @@ function automation_triggers(): array
         'priority' => 'Priorität geändert',
         'labels' => 'Labels geändert',
         'comment' => 'Kommentar geschrieben',
+        'reply' => 'Anfragende haben geantwortet',
         'checklist_complete' => 'Checkliste ganz abgehakt',
         'due_soon' => 'Frist in N Tagen (täglich)',
         'overdue' => 'Frist überschritten (täglich)',
@@ -80,7 +81,7 @@ function automation_enqueue(int $ticketId, ?int $userId, string $kind, ?string $
         return;
     }
     $trigger = match (true) {
-        $kind === 'created' => 'created',
+        $kind === 'created' && $field !== 'copy' => 'created', // Kopien bringen alles mit, was Regeln beim Anlegen ergänzen
         $kind === 'update' && $field === 'bucket' => 'moved',
         $kind === 'update' && $field === 'assignee' => 'assigned',
         $kind === 'update' && $field === 'priority' => 'priority',
@@ -97,6 +98,10 @@ function automation_enqueue(int $ticketId, ?int $userId, string $kind, ?string $
         register_shutdown_function('automation_flush');
     }
     $GLOBALS['KANBAN_AUTOMATION_QUEUE'][] = ['ticket_id' => $ticketId, 'user_id' => $userId, 'trigger' => $trigger];
+    if ($kind === 'comment' && $field === 'in') {
+        // eine Nachricht von außen ist beides
+        $GLOBALS['KANBAN_AUTOMATION_QUEUE'][] = ['ticket_id' => $ticketId, 'user_id' => null, 'trigger' => 'reply'];
+    }
 }
 
 /** Gesammelte Ereignisse abarbeiten. Fehler einer Regel halten nichts anderes auf. */
@@ -279,7 +284,7 @@ function automation_test(array $rule, int $ticketId, ?int $actorId): array
             $done[] = '(Regel endet hier)';
         }
     } catch (Throwable $e) {
-        $done[] = 'Fehler: ' . ($e instanceof InvalidArgumentException ? $e->getMessage() : 'interner Fehler');
+        $done[] = 'Fehler: ' . ($e instanceof InvalidArgumentException ? $e->getMessage() : server_error($e, 'Automatik-Probelauf')[0]);
     } finally {
         $pdo->rollBack();
         $GLOBALS['KANBAN_AUTOMATION_RUNNING'] = false;
@@ -347,15 +352,13 @@ function automation_try(array $rule, int $ticketId, ?int $actorId): string
         $pdo->commit();
     } catch (Throwable $e) {
         $pdo->rollBack();
-        $error = $e instanceof InvalidArgumentException ? $e->getMessage() : 'interner Fehler';
+        $error = $e instanceof InvalidArgumentException ? $e->getMessage() : server_error($e, 'Automatik ' . (int)$rule['id'])[0];
         $done = [];
         $GLOBALS['KANBAN_AUTOMATION_MAILS'] = [];
         $GLOBALS['KANBAN_AUTOMATION_HOOKS'] = [];
         $GLOBALS['KANBAN_AUTOMATION_AI'] = [];
     }
-    // Nach dem Commit: erst protokollieren, Webhooks und E-Mails erst nach der Antwort verschicken.
-    // Grund: Während eines langsamen Versands können andere Anfragen schreiben; danach dürfte diese
-    // Verbindung (veralteter Lesestand) nicht mehr schreiben.
+    // Nach dem Commit: erst protokollieren, Webhooks und E-Mails nach der Antwort verschicken
     $hooks = $GLOBALS['KANBAN_AUTOMATION_HOOKS'] ?? [];
     $mails = $GLOBALS['KANBAN_AUTOMATION_MAILS'] ?? [];
     $aiJobs = $GLOBALS['KANBAN_AUTOMATION_AI'] ?? [];
@@ -370,11 +373,7 @@ function automation_try(array $rule, int $ticketId, ?int $actorId): string
     }
     automation_record($rule, $ticketId, $error, implode('; ', $done));
     if ($error === null && ($hooks || $mails || $aiJobs)) {
-        if (!isset($GLOBALS['KANBAN_AUTOMATION_DEFERRED'])) {
-            $GLOBALS['KANBAN_AUTOMATION_DEFERRED'] = [];
-            register_shutdown_function('automation_send_deferred');
-        }
-        $GLOBALS['KANBAN_AUTOMATION_DEFERRED'][] = ['rule' => $rule, 'ticket_id' => $ticketId, 'hooks' => $hooks, 'mails' => $mails, 'ai' => $aiJobs];
+        after_response(static fn() => automation_send($rule, $ticketId, $hooks, $mails, $aiJobs));
     }
     return $error !== null ? 'Fehler: ' . $error : ($done ? implode('; ', $done) : 'keine Änderung nötig');
 }
@@ -395,7 +394,7 @@ function automation_record(array $rule, ?int $ticketId, ?string $error, string $
             ticket_event_log($ticketId, null, 'automation', null, (string)$rule['name'], $done);
         }
     } catch (Throwable $e) {
-        error_log('Kanban-Automatik ' . (int)$rule['id'] . ': ' . $e->getMessage());
+        server_error($e, 'Automatik ' . (int)$rule['id']);
     }
 }
 
@@ -501,7 +500,7 @@ function automation_ticket(int $id): ?array
 {
     $st = db()->prepare('SELECT t.*, b.name AS bucket_name, u.display_name AS assignee_name, p.short_code
         FROM tickets t JOIN buckets b ON b.id = t.bucket_id LEFT JOIN users u ON u.id = t.assignee_id JOIN projects p ON p.id = t.project_id
-        WHERE t.id = ?');
+        WHERE t.id = ? AND t.deleted_at IS NULL');
     $st->execute([$id]);
     return $st->fetch() ?: null;
 }
@@ -782,9 +781,6 @@ function automation_apply(array $a, array $t, ?int $actorId, array $rule): ?stri
             return $sent ? 'benachrichtigt (' . $sent . ')' : null;
 
         case 'email':
-            if (!function_exists('notify_mail')) {
-                require_once __DIR__ . '/notify.php';
-            }
             $who = (string)($a['who'] ?? 'assignee');
             $addresses = [];
             $userIds = match ($who) {
@@ -888,9 +884,6 @@ function automation_apply(array $a, array $t, ?int $actorId, array $rule): ?stri
             $url = (string)($a['url'] ?? '');
             if (!automation_url_allowed($url)) {
                 throw new InvalidArgumentException('Webhook-Adresse ist nicht erlaubt.');
-            }
-            if (!function_exists('notify_app_url')) {
-                require_once __DIR__ . '/notify.php';
             }
             $GLOBALS['KANBAN_AUTOMATION_HOOKS'][] = ['url' => $url, 'payload' => [
                 'rule' => (string)$rule['name'],
@@ -1360,83 +1353,51 @@ function automation_ai_complete(string $prompt): array
     return ['ok' => true, 'text' => mb_substr($text, 0, 5000)];
 }
 
-/** Eigene, frische Verbindung für Schreibzugriffe nach langsamen Aufrufen. */
-function automation_fresh_db(): PDO
+/** Webhooks, E-Mails und KI-Kommentare einer Regel senden, Ergebnis in ihr Protokoll. Läuft nach der Antwort. */
+function automation_send(array $rule, int $ticketId, array $hooks, array $mails, array $aiJobs): void
 {
-    $pdo = new PDO('sqlite:' . DB_FILE, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-    $pdo->exec('PRAGMA busy_timeout = 5000');
-    $pdo->exec('PRAGMA foreign_keys = ON');
-    return $pdo;
-}
-
-/** Webhooks und E-Mails nach der Antwort senden, Ergebnis ins Protokoll der Regel. */
-function automation_send_deferred(): void
-{
-    $jobs = $GLOBALS['KANBAN_AUTOMATION_DEFERRED'] ?? [];
-    $GLOBALS['KANBAN_AUTOMATION_DEFERRED'] = [];
-    if (!$jobs) {
-        return;
+    $pdo = db();
+    $notes = [];
+    $failedAny = false;
+    foreach ($hooks as $hook) {
+        $code = automation_webhook_send($hook['url'], $hook['payload']);
+        $ok = $code >= 200 && $code < 300;
+        $failedAny = $failedAny || !$ok;
+        $notes[] = 'Webhook ' . ($ok ? 'ok (' . $code . ')' : 'fehlgeschlagen' . ($code ? ' (' . $code . ')' : ''));
     }
-    if (function_exists('fastcgi_finish_request')) {
-        @fastcgi_finish_request(); // Antwort ist beim Browser, der Rest läuft im Hintergrund
-    }
-    if (!function_exists('notify_mail')) {
-        require_once __DIR__ . '/notify.php';
-    }
-    foreach ($jobs as $job) {
-        $notes = [];
-        $failedAny = false;
-        foreach ($job['hooks'] as $hook) {
-            $code = automation_webhook_send($hook['url'], $hook['payload']);
-            $ok = $code >= 200 && $code < 300;
-            $failedAny = $failedAny || !$ok;
-            $notes[] = 'Webhook ' . ($ok ? 'ok (' . $code . ')' : 'fehlgeschlagen' . ($code ? ' (' . $code . ')' : ''));
+    $failed = 0;
+    foreach ($mails as $mail) {
+        if (!notify_mail($mail['to'], $mail['subject'], $mail['body'])) {
+            $failed++;
         }
-        $failed = 0;
-        foreach ($job['mails'] as $mail) {
-            if (!notify_mail($mail['to'], $mail['subject'], $mail['body'])) {
-                $failed++;
-            }
-        }
-        if ($failed > 0) {
+    }
+    if ($failed > 0) {
+        $failedAny = true;
+        $notes[] = $failed . ' E-Mail' . ($failed === 1 ? '' : 's') . ' nicht zugestellt';
+    }
+    foreach ($aiJobs as $aiJob) {
+        $ai = automation_ai_complete((string)$aiJob['prompt']);
+        if (empty($ai['ok'])) {
             $failedAny = true;
-            $notes[] = $failed . ' E-Mail' . ($failed === 1 ? '' : 's') . ' nicht zugestellt';
-        }
-        foreach ($job['ai'] ?? [] as $aiJob) {
-            $ai = automation_ai_complete((string)$aiJob['prompt']);
-            if (empty($ai['ok'])) {
-                $failedAny = true;
-                $notes[] = 'KI fehlgeschlagen: ' . (string)($ai['error'] ?? 'unbekannt');
-                continue;
-            }
-            try {
-                $freshAi = automation_fresh_db();
-                $nowAi = date('Y-m-d H:i:s');
-                $freshAi->prepare('INSERT INTO comments (ticket_id, user_id, text, created_at, automated) VALUES (?, NULL, ?, ?, 1)')
-                    ->execute([(int)$aiJob['ticket_id'], mb_substr((string)$ai['text'], 0, 5000), $nowAi]);
-                $freshAi->prepare('UPDATE tickets SET updated_at = ? WHERE id = ?')->execute([$nowAi, (int)$aiJob['ticket_id']]);
-                $notes[] = 'KI-Kommentar geschrieben';
-            } catch (Throwable $e) {
-                $failedAny = true;
-                $notes[] = 'KI-Kommentar nicht gespeichert: ' . $e->getMessage();
-            }
-        }
-        if (!$notes) {
+            $notes[] = 'KI fehlgeschlagen: ' . (string)($ai['error'] ?? 'unbekannt');
             continue;
         }
-        try {
-            $fresh = automation_fresh_db();
-            $now = date('Y-m-d H:i:s');
-            $fresh->prepare('INSERT INTO automation_log (rule_id, project_id, ticket_id, ok, message, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-                ->execute([(int)$job['rule']['id'], (int)$job['rule']['project_id'], (int)$job['ticket_id'], $failedAny ? 0 : 1, implode('; ', $notes), $now]);
-            if ($failedAny) {
-                $fresh->prepare('UPDATE automation_rules SET last_error = ? WHERE id = ?')->execute([mb_substr(implode('; ', $notes), 0, 300), (int)$job['rule']['id']]);
-            }
-            $fresh->prepare('INSERT INTO ticket_events (ticket_id, user_id, kind, field, old_value, new_value, created_at, automated) VALUES (?, NULL, ?, NULL, ?, ?, ?, 1)')
-                ->execute([(int)$job['ticket_id'], 'automation', (string)$job['rule']['name'], implode('; ', $notes), $now]);
-        } catch (Throwable $e) {
-            error_log('Kanban-Automatik Versand: ' . $e->getMessage());
-        }
+        $now = date('Y-m-d H:i:s');
+        $pdo->prepare('INSERT INTO comments (ticket_id, user_id, text, created_at, automated) VALUES (?, NULL, ?, ?, 1)')
+            ->execute([(int)$aiJob['ticket_id'], mb_substr((string)$ai['text'], 0, 5000), $now]);
+        $pdo->prepare('UPDATE tickets SET updated_at = ? WHERE id = ?')->execute([$now, (int)$aiJob['ticket_id']]);
+        $notes[] = 'KI-Kommentar geschrieben';
     }
+    if (!$notes) {
+        return;
+    }
+    $now = date('Y-m-d H:i:s');
+    $pdo->prepare('INSERT INTO automation_log (rule_id, project_id, ticket_id, ok, message, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+        ->execute([(int)$rule['id'], (int)$rule['project_id'], $ticketId, $failedAny ? 0 : 1, implode('; ', $notes), $now]);
+    if ($failedAny) {
+        $pdo->prepare('UPDATE automation_rules SET last_error = ? WHERE id = ?')->execute([mb_substr(implode('; ', $notes), 0, 300), (int)$rule['id']]);
+    }
+    $pdo->prepare('INSERT INTO ticket_events (ticket_id, user_id, kind, field, old_value, new_value, created_at, automated) VALUES (?, NULL, ?, NULL, ?, ?, ?, 1)')
+        ->execute([$ticketId, 'automation', (string)$rule['name'], implode('; ', $notes), $now]);
 }
 

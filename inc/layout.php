@@ -11,7 +11,7 @@ const PROJECT_PAGES = [
     'tags' => ['Tags', 'tag', true],
     'relations' => ['Beziehungen', 'graph', true],
     'poker' => ['Poker', 'poker', true],
-    'archive' => ['Archiv', 'archive', true],
+    'archive' => ['Archiv und Papierkorb', 'archive', true],
     'settings' => ['Einstellungen', 'settings', true],
 ];
 
@@ -186,7 +186,7 @@ function layout_top(string $title, string $active, array $user, array $head = []
 <link rel="stylesheet" href="assets/style.css?v=<?= h(APP_VERSION) ?>">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%235b5fc7'/%3E%3Ctext x='16' y='22' font-size='18' font-family='Segoe UI,Arial' font-weight='700' fill='white' text-anchor='middle'%3EK%3C/text%3E%3C/svg%3E">
 </head>
-<body data-view="<?= h($active) ?>"<?= in_array($active, ['home', 'notifications', 'search', 'calendar'], true) ? ' data-live-page="soft"' : '' ?>>
+<body data-view="<?= h($active) ?>"<?= in_array($active, ['home', 'notifications', 'search', 'calendar', 'archive'], true) ? ' data-live-page="soft"' : '' ?>>
 <div class="app">
   <aside class="sidebar">
     <a class="brand" href="index.php"><span class="brand-mark">K</span><strong>Kanban</strong></a>
@@ -198,8 +198,12 @@ function layout_top(string $title, string $active, array $user, array $head = []
       <?php foreach ($projects as $item): $id = (int)$item['id']; ?>
         <a class="nav-item nav-project<?= $isProjectPage && $id === $projectId ? ' active" aria-current="page' : '' ?>" href="<?= h(project_url('board', [], $id)) ?>" title="<?= h($item['name'] . ' · ' . $item['short_code']) ?>"><span class="project-dot" style="--c:<?= h($item['color']) ?>"></span><span><?= h($item['name']) ?></span><?= nav_number('nav-count', 'project-' . $id, $counts['projects'][$id]) ?></a>
       <?php endforeach; ?>
-      <div class="nav-label">Gemeinsam</div>
-      <a class="<?= $navClass('wiki') ?>" href="index.php?view=wiki"><?= icon('wiki') ?><span>Wiki</span></a>
+      <?php if (folio_configured() || is_admin($user)): ?>
+        <div class="nav-label">Gemeinsam</div>
+      <?php endif; ?>
+      <?php if (folio_configured()): ?>
+        <a class="<?= $navClass('wiki') ?>" href="index.php?view=wiki"><?= icon('wiki') ?><span>Wiki</span></a>
+      <?php endif; ?>
       <?php if (is_admin($user)): ?>
         <a class="<?= $navClass('users') ?>" href="index.php?view=users"><?= icon('users') ?><span>Benutzer</span><?= pending_users_badge($user) ?></a>
       <?php endif; ?>
@@ -287,7 +291,9 @@ function layout_bottom(): void
       <?php endif; ?>
       <p class="sheet-label">Allgemein</p>
       <a class="sheet-item<?= $view === 'projects' ? ' active' : '' ?>" href="index.php?view=projects"><?= icon('folder') ?><span>Projekte</span></a>
-      <a class="sheet-item<?= $view === 'wiki' ? ' active' : '' ?>" href="index.php?view=wiki"><?= icon('wiki') ?><span>Wiki</span></a>
+      <?php if (folio_configured()): ?>
+        <a class="sheet-item<?= $view === 'wiki' ? ' active' : '' ?>" href="index.php?view=wiki"><?= icon('wiki') ?><span>Wiki</span></a>
+      <?php endif; ?>
       <?php if (is_admin($user)): ?>
         <a class="sheet-item<?= $view === 'users' ? ' active' : '' ?>" href="index.php?view=users"><?= icon('users') ?><span>Benutzer</span><?= pending_users_badge($user) ?></a>
       <?php endif; ?>

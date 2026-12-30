@@ -429,7 +429,10 @@ $cellTitles = [
   <?php if ($bulkMoveProjects): ?>
   <button type="button" class="btn small ghost" id="bulkMoveOpen"><?= icon('folder') ?> Verschieben</button>
   <?php endif; ?>
-  <button type="button" class="btn small ghost" id="bulkDeleteOpen"><?= icon('archive') ?> Archivieren</button>
+  <button type="button" class="btn small ghost" id="bulkArchive"><?= icon('archive') ?> Archivieren</button>
+  <?php if (is_project_admin($user, current_project_id())): ?>
+  <button type="button" class="icon-btn danger-text" id="bulkDelete" title="Löschen" aria-label="Löschen"><?= icon('trash') ?></button>
+  <?php endif; ?>
   <button type="button" class="icon-btn" id="bulkClear" title="Auswahl aufheben"><?= icon('x') ?></button>
 </div>
 

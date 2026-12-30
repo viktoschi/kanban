@@ -1,10 +1,12 @@
 <?php
 declare(strict_types=1);
 
-function db(): PDO
+require_once __DIR__ . '/connection.php';
+
+function db(): Db
 {
     static $pdo = null;
-    if ($pdo instanceof PDO) {
+    if ($pdo instanceof Db) {
         return $pdo;
     }
     if (!is_dir(DATA_DIR) || !is_writable(DATA_DIR)) {
@@ -13,28 +15,34 @@ function db(): PDO
         exit('Der Datenordner ist nicht beschreibbar: ' . DATA_DIR);
     }
     try {
-        // PHP 8.4+: treiberspezifische Klasse Pdo\Sqlite (createCollation ohne veraltete Methode)
-        $pdoClass = class_exists('Pdo\\Sqlite') ? 'Pdo\\Sqlite' : 'PDO';
-        $pdo = new $pdoClass('sqlite:' . DB_FILE, null, null, [
-            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-        ]);
+        $pdo = new Db(DB_FILE);
     } catch (PDOException $e) {
+        error_log('Kanban, Datenbank öffnen: ' . $e->getMessage());
         http_response_code(500);
         header('Content-Type: text/plain; charset=utf-8');
         exit('Die Datenbank konnte nicht geöffnet werden. Ist die PHP-Erweiterung pdo_sqlite aktiv?');
     }
-    $pdo->exec('PRAGMA foreign_keys = ON');
-    $pdo->exec('PRAGMA journal_mode = WAL');
-    $pdo->exec('PRAGMA busy_timeout = 5000');
     db_register_collation($pdo);
     // Einrichtung nur nach einem Update oder bei neuer Datenbank, nicht bei jedem Aufruf
     $stampFile = DATA_DIR . '/schema.stamp';
     $stamp = APP_VERSION . '|' . (string)@filemtime(__FILE__) . '|' . (string)@fileinode(DB_FILE);
-    if (!is_file($stampFile) || @file_get_contents($stampFile) !== $stamp
-        || (int)$pdo->query('PRAGMA user_version')->fetchColumn() < 14) {
-        init_schema($pdo);
-        @file_put_contents($stampFile, $stamp, LOCK_EX);
+    $ready = static fn(): bool => @file_get_contents($stampFile) === $stamp && (int)$pdo->query('PRAGMA user_version')->fetchColumn() >= 14;
+    if (!$ready()) {
+        // Nach einem Update kommen oft mehrere Aufrufe zugleich: Einer baut um, die anderen warten so lange
+        $lock = @fopen(DATA_DIR . '/schema.lock', 'c');
+        if ($lock) {
+            flock($lock, LOCK_EX);
+        }
+        try {
+            if (!$ready()) {
+                init_schema($pdo);
+                @file_put_contents($stampFile, $stamp, LOCK_EX);
+            }
+        } finally {
+            if ($lock) {
+                fclose($lock);
+            }
+        }
     }
     return $pdo;
 }
@@ -438,8 +446,6 @@ SQL);
     )');
     ensure_column($pdo, 'automation_rules', 'match_mode', "TEXT NOT NULL DEFAULT 'all'");
     ensure_column($pdo, 'automation_rules', 'last_slot', 'TEXT');
-    ensure_column($pdo, 'automation_rules', 'hook_window', 'INTEGER NOT NULL DEFAULT 0');
-    ensure_column($pdo, 'automation_rules', 'hook_count', 'INTEGER NOT NULL DEFAULT 0');
     $pdo->exec('CREATE TABLE IF NOT EXISTS automation_log (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         rule_id INTEGER NOT NULL REFERENCES automation_rules(id) ON DELETE CASCADE,
@@ -473,9 +479,7 @@ SQL);
         expires_at TEXT,
         last_used_at TEXT,
         last_used_ip TEXT,
-        revoked_at TEXT,
-        rate_window INTEGER NOT NULL DEFAULT 0,
-        rate_count INTEGER NOT NULL DEFAULT 0
+        revoked_at TEXT
     )');
     $pdo->exec('CREATE INDEX IF NOT EXISTS idx_api_tokens_user ON api_tokens(user_id)');
     ensure_column($pdo, 'tickets', 'archived_at', 'TEXT');
@@ -547,6 +551,33 @@ SQL);
     )');
     ensure_column($pdo, 'tickets', 'requester_name', "TEXT NOT NULL DEFAULT ''");
     ensure_column($pdo, 'tickets', 'requester_email', "TEXT NOT NULL DEFAULT ''");
+    ensure_column($pdo, 'form_posts', 'ticket_id', 'INTEGER');
+    ensure_column($pdo, 'form_posts', 'bytes', 'INTEGER NOT NULL DEFAULT 0');
+    // Gespräch mit Anfragenden (inc/request.php); channel: '' intern, 'out' an sie, 'in' von ihnen
+    $pdo->exec("CREATE TABLE IF NOT EXISTS ticket_requests (
+        ticket_id INTEGER PRIMARY KEY REFERENCES tickets(id) ON DELETE CASCADE,
+        token TEXT NOT NULL UNIQUE,
+        title TEXT NOT NULL,
+        text TEXT NOT NULL DEFAULT '',
+        done_sent_at TEXT
+    )");
+    ensure_column($pdo, 'comments', 'channel', "TEXT NOT NULL DEFAULT ''");
+    ensure_column($pdo, 'ticket_files', 'channel', "TEXT NOT NULL DEFAULT ''");
+    ensure_column($pdo, 'project_forms', 'done_mail', 'INTEGER NOT NULL DEFAULT 1');
+    // Anfragen von vor 1.59 bekommen ihre Seite nachträglich: mit dem ersten Titel; was schon erledigt ist, löst keine E-Mail mehr aus
+    $oldRequests = $pdo->query("SELECT t.id, b.is_done, COALESCE((SELECT e.old_value FROM ticket_events e
+                WHERE e.ticket_id = t.id AND e.kind = 'update' AND e.field = 'title' ORDER BY e.id LIMIT 1), t.title) AS title
+            FROM tickets t JOIN buckets b ON b.id = t.bucket_id
+            WHERE t.requester_name <> '' AND NOT EXISTS (SELECT 1 FROM ticket_requests r WHERE r.ticket_id = t.id)")->fetchAll();
+    $addRequest = $pdo->prepare('INSERT INTO ticket_requests (ticket_id, token, title, done_sent_at) VALUES (?, ?, ?, ?)');
+    foreach ($oldRequests as $row) {
+        $addRequest->execute([$row['id'], bin2hex(random_bytes(16)), $row['title'], (int)$row['is_done'] === 1 ? date('Y-m-d H:i:s') : null]);
+    }
+    // Papierkorb (inc/trash.php); deleted_children: IDs der Aufgaben, die ein gelöschtes Epic hatte
+    ensure_column($pdo, 'tickets', 'deleted_at', 'TEXT');
+    ensure_column($pdo, 'tickets', 'deleted_by', 'INTEGER REFERENCES users(id) ON DELETE SET NULL');
+    ensure_column($pdo, 'tickets', 'deleted_children', "TEXT NOT NULL DEFAULT ''");
+    $pdo->exec('CREATE INDEX IF NOT EXISTS idx_tickets_deleted ON tickets(deleted_at) WHERE deleted_at IS NOT NULL');
     // „Automatik“ eigens merken: user_id wird auch leer, wenn ein Konto gelöscht wird
     $newEventFlag = ensure_column($pdo, 'ticket_events', 'automated', 'INTEGER NOT NULL DEFAULT 0');
     $newCommentFlag = ensure_column($pdo, 'comments', 'automated', 'INTEGER NOT NULL DEFAULT 0');

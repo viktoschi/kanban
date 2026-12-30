@@ -8,7 +8,6 @@ require __DIR__ . '/inc/day.php';
 require __DIR__ . '/inc/jql.php';
 require __DIR__ . '/inc/auth.php';
 require __DIR__ . '/inc/layout.php';
-require __DIR__ . '/inc/notify.php';
 require __DIR__ . '/inc/folio.php';
 require __DIR__ . '/inc/totp.php';
 require __DIR__ . '/inc/security.php';
@@ -121,14 +120,13 @@ if (!current_user()) {
     }
 
     if (isset($_GET['cancel'])) {
-        twofa_clear_pending();
-        redirect('index.php?view=login');
+        twofa_restart();
     }
 
     if ($view === '2fa') {
         $pendingUser = twofa_pending('2fa');
         if (!$pendingUser) {
-            redirect('index.php?view=login');
+            twofa_restart();
         }
         if ((int)$pendingUser['totp_enabled'] !== 1) {
             redirect('index.php?view=2fa_setup');
@@ -138,7 +136,7 @@ if (!current_user()) {
             csrf_check();
             $error = twofa_verify_submit($pendingUser, (string)($_POST['code'] ?? ''));
             if ($error === null) {
-                redirect('index.php?view=home');
+                twofa_done();
             }
         }
         require __DIR__ . '/inc/views/2fa.php';
@@ -148,11 +146,11 @@ if (!current_user()) {
     if ($view === '2fa_setup') {
         $pendingUser = twofa_pending('setup');
         if (!$pendingUser) {
-            redirect('index.php?view=login');
+            twofa_restart();
         }
         if ((int)$pendingUser['totp_enabled'] === 1) {
             twofa_finish($pendingUser);
-            redirect('index.php?view=home');
+            twofa_done();
         }
         $setupSecret = (string)($_SESSION['pending_setup_secret'] ?? '');
         if ($setupSecret === '') {
@@ -223,6 +221,10 @@ if ($ticketParam !== '') {
         redirect('index.php');
     }
     $_SESSION['project_id'] = (int)$linkedTicket['project_id'];
+    if (ticket_in_trash((int)$linkedTicket['id'])) {
+        flash('ok', ticket_key((int)$linkedTicket['id'], (int)$linkedTicket['project_id']) . ' liegt im Papierkorb und lässt sich hier zurückholen.');
+        redirect(project_url('archive', ['filter' => 'trash'], (int)$linkedTicket['project_id']));
+    }
     $_GET['ticket'] = (string)$linkedTicket['id'];
     $view = 'board';
 } elseif ($projectParam !== '') {
@@ -265,7 +267,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($form === '2fa_recovery_done') {
         csrf_check();
         unset($_SESSION['new_recovery_codes']);
-        redirect('index.php?view=home');
+        twofa_done();
     }
     if ($form === '2fa_reset_user') {
         if (!is_admin($user)) {
@@ -324,20 +326,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         csrf_check();
         $_SESSION['jql'][current_project_id()] = jql_decode((string)($_POST['jql'] ?? ''));
         redirect(project_url('search', ['mode' => 'advanced']));
-    }
-    if ($form === 'project.create') {
-        csrf_check();
-        $name = trim((string)($_POST['name'] ?? ''));
-        $color = (string)($_POST['color'] ?? '#6264a7');
-        $shortCode = trim((string)($_POST['short_code'] ?? ''));
-        try {
-            $newProjectId = project_create($name, $color, $shortCode, (int)$user['id']);
-            flash('ok', 'Projekt „' . $name . '“ angelegt.');
-            redirect(project_url('board', [], $newProjectId));
-        } catch (InvalidArgumentException $e) {
-            flash('error', $e->getMessage());
-            redirect('index.php?view=projects');
-        }
     }
     if ($form === 'project.update') {
         csrf_check();
@@ -418,9 +406,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         throw new InvalidArgumentException('Nur der aktive Sprint kann abgeschlossen werden.');
                     }
                     db()->prepare("UPDATE sprints SET status = 'done', completed_at = ? WHERE id = ?")->execute([date('Y-m-d H:i:s'), $sprintId]);
-                    $moved = db()->prepare('UPDATE tickets SET sprint_id = NULL WHERE sprint_id = ? AND project_id = ? AND bucket_id IN (SELECT id FROM buckets WHERE project_id = ? AND is_done = 0)');
-                    $moved->execute([$sprintId, $sprintProjectId, $sprintProjectId]);
-                    flash('ok', 'Sprint „' . $sprint['name'] . '“ abgeschlossen; ' . $moved->rowCount() . ' offene Aufgaben zurück im Backlog.');
+                    $stillOpen = 'sprint_id = ? AND project_id = ? AND bucket_id IN (SELECT id FROM buckets WHERE project_id = ? AND is_done = 0)';
+                    $st = db()->prepare('SELECT COUNT(*) FROM tickets WHERE archived_at IS NULL AND ' . $stillOpen);
+                    $st->execute([$sprintId, $sprintProjectId, $sprintProjectId]);
+                    $openCount = (int)$st->fetchColumn();
+                    db()->prepare('UPDATE tickets SET sprint_id = NULL WHERE ' . $stillOpen)->execute([$sprintId, $sprintProjectId, $sprintProjectId]);
+                    flash('ok', 'Sprint „' . $sprint['name'] . '“ abgeschlossen; ' . $openCount . ' offene Aufgaben zurück im Backlog.');
                 } elseif ($form === 'sprint.delete') {
                     if ($sprint['status'] === 'active') {
                         throw new InvalidArgumentException('Der aktive Sprint kann nicht gelöscht werden – erst abschließen.');
@@ -572,12 +563,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 if ($view === 'login' || $view === 'setup' || $view === 'register') {
-    redirect('index.php');
+    redirect(login_next_url(login_next())); // schon angemeldet, etwa in einem anderen Tab
 }
 if (!in_array($view, ['home', 'board', 'projects', 'calendar', 'poker', 'users', 'profile', 'tags', 'relations', 'notifications', 'search', 'searches', 'settings', '2fa_recovery', 'archive', 'reports', 'wiki', 'backlog'], true)) {
     $view = 'home';
 }
-if ($view === 'users' && !is_admin($user)) {
+if (($view === 'users' && !is_admin($user)) || ($view === 'wiki' && !folio_configured())) {
     redirect('index.php');
 }
 // Projektseiten nennen ihr Projekt in jeder Adresse, die sie aus $_GET zusammensetzen
@@ -745,9 +736,9 @@ if ($view === 'board') {
             (SELECT sk.png FROM sketches sk WHERE sk.ticket_id = t.id AND sk.png IS NOT NULL ORDER BY sk.updated_at DESC, sk.id DESC LIMIT 1) AS sketch_png,
             (SELECT COUNT(*) FROM tickets c WHERE c.epic_id = t.id AND c.archived_at IS NULL) AS child_count,
             (SELECT COUNT(*) FROM tickets c JOIN buckets cb ON cb.id = c.bucket_id WHERE c.epic_id = t.id AND c.archived_at IS NULL AND cb.is_done = 1) AS child_done,
-            (SELECT COUNT(*) FROM ticket_dependencies d JOIN tickets dt ON dt.id = d.depends_on_id JOIN buckets db ON db.id = dt.bucket_id WHERE d.ticket_id = t.id AND dt.project_id = t.project_id AND db.is_done = 0) AS blockers_open,
-            (SELECT COUNT(*) FROM ticket_dependencies d WHERE d.ticket_id = t.id AND EXISTS (SELECT 1 FROM tickets dt WHERE dt.id = d.depends_on_id AND dt.project_id = t.project_id)) AS dep_out,
-            (SELECT COUNT(*) FROM ticket_dependencies d WHERE d.depends_on_id = t.id AND EXISTS (SELECT 1 FROM tickets st WHERE st.id = d.ticket_id AND st.project_id = t.project_id)) AS dep_in,
+            (SELECT COUNT(*) FROM ticket_dependencies d JOIN tickets dt ON dt.id = d.depends_on_id JOIN buckets db ON db.id = dt.bucket_id WHERE d.ticket_id = t.id AND dt.project_id = t.project_id AND dt.archived_at IS NULL AND db.is_done = 0) AS blockers_open,
+            (SELECT COUNT(*) FROM ticket_dependencies d WHERE d.ticket_id = t.id AND EXISTS (SELECT 1 FROM tickets dt WHERE dt.id = d.depends_on_id AND dt.project_id = t.project_id AND dt.archived_at IS NULL)) AS dep_out,
+            (SELECT COUNT(*) FROM ticket_dependencies d WHERE d.depends_on_id = t.id AND EXISTS (SELECT 1 FROM tickets st WHERE st.id = d.ticket_id AND st.project_id = t.project_id AND st.archived_at IS NULL)) AS dep_in,
             rt.rating_count, rt.abstain_count, rt.avg_impact, rt.avg_value, rt.avg_criticality, rt.avg_risk
         FROM tickets t
         JOIN buckets b ON b.id = t.bucket_id
@@ -1081,7 +1072,7 @@ if ($view === 'reports') {
         $ph = implode(',', array_fill(0, count($doneNames), '?'));
         $st = db()->prepare('SELECT e.ticket_id, e.created_at FROM ticket_events e
             JOIN tickets t ON t.id = e.ticket_id
-            WHERE t.project_id = ? AND t.is_epic = 0 AND e.kind = \'update\' AND e.field = \'bucket\' AND e.new_value IN (' . $ph . ')
+            WHERE t.project_id = ? AND t.is_epic = 0 AND t.deleted_at IS NULL AND e.kind = \'update\' AND e.field = \'bucket\' AND e.new_value IN (' . $ph . ')
             ORDER BY e.id');
         $st->execute(array_merge([$reportProjectId], $doneNames));
         foreach ($st->fetchAll() as $ev) {
@@ -1090,7 +1081,7 @@ if ($view === 'reports') {
         }
     }
     $st = db()->prepare('SELECT t.id, t.title, t.bucket_id, t.assignee_id, t.due_date, t.created_at, t.updated_at, t.archived_at
-        FROM tickets t WHERE t.project_id = ? AND t.is_epic = 0');
+        FROM tickets t WHERE t.project_id = ? AND t.is_epic = 0 AND t.deleted_at IS NULL');
     $st->execute([$reportProjectId]);
     $reportTickets = $st->fetchAll();
 
@@ -1183,18 +1174,11 @@ if ($view === 'reports') {
     ];
 }
 
-$archiveRows = [];
 if ($view === 'archive') {
-    $st = db()->prepare('SELECT t.id, t.project_id, t.title, t.is_epic, t.issue_type, t.archived_at, t.created_by,
-            b.name AS bucket_name, b.color AS bucket_color,
-            u.display_name AS archived_by_name
-        FROM tickets t
-        JOIN buckets b ON b.id = t.bucket_id
-        LEFT JOIN users u ON u.id = t.archived_by
-        WHERE t.project_id = ? AND t.archived_at IS NOT NULL
-        ORDER BY t.archived_at DESC, t.id DESC');
-    $st->execute([current_project_id()]);
-    $archiveRows = $st->fetchAll();
+    trash_clean();
+    $inTrash = ($_GET['filter'] ?? '') === 'trash';
+    $trashRows = put_away_tickets(current_project_id(), true);
+    $awayRows = $inTrash ? $trashRows : put_away_tickets(current_project_id(), false);
 }
 
 if ($view === 'notifications') {
@@ -1400,14 +1384,14 @@ if ($view === 'search') {
                 (SELECT COUNT(*) FROM ticket_files tf WHERE tf.ticket_id = t.id) AS file_count,
                 (SELECT COUNT(*) FROM ticket_dependencies td
                     JOIN tickets dt ON dt.id = td.depends_on_id
-                    WHERE td.ticket_id = t.id AND dt.project_id = t.project_id)
+                    WHERE td.ticket_id = t.id AND dt.project_id = t.project_id AND dt.archived_at IS NULL)
                 + (SELECT COUNT(*) FROM ticket_dependencies td
                     JOIN tickets st ON st.id = td.ticket_id
-                    WHERE td.depends_on_id = t.id AND st.project_id = t.project_id) AS relation_count,
+                    WHERE td.depends_on_id = t.id AND st.project_id = t.project_id AND st.archived_at IS NULL) AS relation_count,
                 (SELECT COUNT(*) FROM ticket_dependencies td
                     JOIN tickets dt ON dt.id = td.depends_on_id
                     JOIN buckets db ON db.id = dt.bucket_id
-                    WHERE td.ticket_id = t.id AND dt.project_id = t.project_id AND db.is_done = 0) AS blockers_open';
+                    WHERE td.ticket_id = t.id AND dt.project_id = t.project_id AND dt.archived_at IS NULL AND db.is_done = 0) AS blockers_open';
 
     if (($_GET['export'] ?? '') === 'csv' && $jqlError === '') {
         $allColumns = search_columns();

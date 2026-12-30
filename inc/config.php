@@ -9,7 +9,7 @@ $_GET = array_filter($_GET, 'is_string');
 $_POST = array_filter($_POST, 'is_string');
 
 const APP_NAME = 'Kanban';
-const APP_VERSION = '1.58.0';
+const APP_VERSION = '1.59.0';
 const MAIL_FROM_NAME = 'Kanban';
 const SMTP_HOST = '127.0.0.1';
 const SMTP_PORT = 25;
@@ -129,3 +129,18 @@ header('Referrer-Policy: same-origin');
 header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 header('Pragma: no-cache');
 header('Expires: 0');
+
+// Unerwarteter Fehler: ins Protokoll, und statt einer weißen Seite ein Satz, was man tun kann
+if (PHP_SAPI !== 'cli') {
+    set_exception_handler(static function (Throwable $e): void {
+        [$errorText, $status] = server_error($e, basename((string)$_SERVER['SCRIPT_NAME']));
+        if (headers_sent()) {
+            return;
+        }
+        while (ob_get_level() > 0) {
+            ob_end_clean(); // was von der Seite schon da war
+        }
+        http_response_code($status);
+        require __DIR__ . '/views/error.php';
+    });
+}

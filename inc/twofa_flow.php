@@ -32,10 +32,26 @@ function twofa_pending(string $kind): ?array
     return $user;
 }
 
+/** Zurück zur Anmeldung: abgebrochen oder abgelaufen, das Ziel bleibt */
+function twofa_restart(): never
+{
+    twofa_clear_pending();
+    redirect(login_page_url(push_b64u_encode((string)($_SESSION['login_next'] ?? ''))));
+}
+
+/** Angemeldet: weiter zu der Seite, die eigentlich geöffnet werden sollte */
+function twofa_done(): never
+{
+    $url = (string)($_SESSION['login_next'] ?? 'index.php?view=home');
+    unset($_SESSION['login_next']);
+    redirect($url);
+}
+
 function twofa_begin(array $user): void
 {
     twofa_clear_pending();
     session_regenerate_id(true);
+    $_SESSION['login_next'] = login_next_url(login_next());
     if ((int)$user['totp_enabled'] === 1) {
         $_SESSION['pending_2fa_uid'] = (int)$user['id'];
         $_SESSION['pending_2fa_at'] = time();

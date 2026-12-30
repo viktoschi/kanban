@@ -91,7 +91,7 @@ function repeat_next(string $rule, string $from, string $today): array
 /** Die Aufgabe, die beim Erledigen dieser entstanden ist */
 function repeat_follower(int $ticketId): ?array
 {
-    $st = db()->prepare('SELECT id, project_id, due_date, repeat_rule FROM tickets WHERE repeat_from_id = ? ORDER BY id DESC LIMIT 1');
+    $st = db()->prepare('SELECT id, project_id, due_date, repeat_rule FROM tickets WHERE repeat_from_id = ? AND deleted_at IS NULL ORDER BY id DESC LIMIT 1');
     $st->execute([$ticketId]);
     $next = $st->fetch();
     return $next ? $next + ['key' => ticket_key((int)$next['id'], (int)$next['project_id'])] : null;
@@ -120,21 +120,19 @@ function repeat_flush(): void
     // Die Kopie bringt schon alles mit: Regeln für „Aufgabe angelegt“ laufen für sie nicht
     $running = $GLOBALS['KANBAN_AUTOMATION_RUNNING'] ?? false;
     $GLOBALS['KANBAN_AUTOMATION_RUNNING'] = true;
-    $st = db()->prepare('SELECT t.*, b.is_done,
-            (SELECT id FROM users WHERE id = t.assignee_id AND is_active = 1) AS active_assignee_id,
-            (SELECT e.id FROM tickets e WHERE e.id = t.epic_id AND e.archived_at IS NULL) AS open_epic_id
-        FROM tickets t JOIN buckets b ON b.id = t.bucket_id WHERE t.id = ? AND t.archived_at IS NULL');
     foreach ($queue as $ticketId => $userId) {
         try {
-            $st->execute([$ticketId]);
-            $ticket = $st->fetch();
-            if ($ticket && (int)$ticket['is_done'] === 1 && $ticket['repeat_rule'] !== '') {
+            $ticket = ticket_to_copy($ticketId);
+            if ($ticket === null || $ticket['archived_at'] !== null) {
+                continue;
+            }
+            if ((int)$ticket['is_done'] === 1 && $ticket['repeat_rule'] !== '') {
                 repeat_create($ticket, $userId);
-            } elseif ($ticket && (int)$ticket['is_done'] === 0 && $ticket['repeat_rule'] === '') {
+            } elseif ((int)$ticket['is_done'] === 0 && $ticket['repeat_rule'] === '') {
                 repeat_take_back($ticketId);
             }
         } catch (Throwable $e) {
-            error_log('Kanban-Wiederholung, Aufgabe ' . $ticketId . ': ' . $e->getMessage());
+            server_error($e, 'Wiederholung, Aufgabe ' . $ticketId);
         }
     }
     $GLOBALS['KANBAN_AUTOMATION_RUNNING'] = $running;
@@ -165,18 +163,11 @@ function repeat_create(array $ticket, ?int $userId): void
             $pdo->rollBack();
             return;
         }
-        $newId = ticket_insert($projectId, $bucketId, [
-            'title' => $ticket['title'], 'description' => $ticket['description'], 'summary' => $ticket['summary'],
-            'priority' => $ticket['priority'], 'issue_type' => $ticket['issue_type'], 'created_by' => $ticket['created_by'],
-            'assignee_id' => $ticket['active_assignee_id'], 'epic_id' => $ticket['open_epic_id'],
-            'due_date' => $newDue, 'start_date' => $newStart,
+        $newId = ticket_copy_insert($ticket, $bucketId, [
+            'created_by' => $ticket['created_by'], 'due_date' => $newDue, 'start_date' => $newStart,
             'repeat_rule' => $rule, 'repeat_bucket_id' => $ticket['repeat_bucket_id'], 'repeat_from_id' => $id,
         ]);
-        $now = date('Y-m-d H:i:s');
-        $pdo->prepare('INSERT INTO ticket_labels (ticket_id, label_id) SELECT ?, label_id FROM ticket_labels WHERE ticket_id = ?')->execute([$newId, $id]);
-        $pdo->prepare('INSERT INTO ticket_watchers (ticket_id, user_id, created_at) SELECT ?, user_id, ? FROM ticket_watchers WHERE ticket_id = ?')->execute([$newId, $now, $id]);
-        $pdo->prepare('INSERT INTO checklist_items (ticket_id, text, position, created_at) SELECT ?, text, position, ? FROM checklist_items WHERE ticket_id = ? ORDER BY position, id')->execute([$newId, $now, $id]);
-        $pdo->prepare('INSERT INTO ticket_wiki_links (ticket_id, url, title, created_by, created_at) SELECT ?, url, title, created_by, ? FROM ticket_wiki_links WHERE ticket_id = ? ORDER BY id')->execute([$newId, $now, $id]);
+        $pdo->prepare('INSERT INTO ticket_watchers (ticket_id, user_id, created_at) SELECT ?, user_id, ? FROM ticket_watchers WHERE ticket_id = ?')->execute([$newId, date('Y-m-d H:i:s'), $id]);
         $pdo->commit();
     } catch (Throwable $e) {
         $pdo->rollBack();

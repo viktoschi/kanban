@@ -42,7 +42,7 @@ if ((int)($t['dep_in'] ?? 0) > 0) {
 }
 $cardKeyTitle = $cardKey . ($cardLinks ? ' – Verknüpfungen: ' . implode(', ', $cardLinks) : '');
 ?>
-<article class="card<?= $cardIsEpic ? ' card-epic' : '' ?>" draggable="true" tabindex="0" aria-label="<?= h($cardKey . ' ' . $t['title']) ?>" data-id="<?= $cardId ?>" data-key="<?= h($cardKey) ?>" data-bucket="<?= (int)$t['bucket_id'] ?>" data-who="<?= (int)($t['assignee_id'] ?? 0) ?>" data-epic="<?= (int)($t['epic_id'] ?? 0) ?>" data-prio="<?= h($t['priority']) ?>" data-due="<?= h((string)($t['due_date'] ?? '')) ?>" data-cl-total="<?= $cardClTotal ?>" data-cl-done="<?= $cardClDone ?>">
+<article class="card<?= $cardIsEpic ? ' card-epic' : '' ?>" draggable="true" tabindex="0" aria-label="<?= h($cardKey . ' ' . $t['title']) ?>" data-id="<?= $cardId ?>" data-key="<?= h($cardKey) ?>" data-bucket="<?= (int)$t['bucket_id'] ?>" data-who="<?= (int)($t['assignee_id'] ?? 0) ?>" data-epic="<?= (int)($t['epic_id'] ?? 0) ?>" data-by="<?= (int)$t['created_by'] ?>" data-prio="<?= h($t['priority']) ?>" data-due="<?= h((string)($t['due_date'] ?? '')) ?>" data-cl-total="<?= $cardClTotal ?>" data-cl-done="<?= $cardClDone ?>">
   <div class="card-head">
     <?php if ($t['priority'] !== 'normal'): ?>
       <span class="prio" style="--p:<?= h($cardPrio['color']) ?>" title="Priorität: <?= h($cardPrio['label']) ?>"><?= h($cardPrio['icon']) ?></span>

@@ -39,6 +39,12 @@ function image_optimize(string $path, string $mime): array
         if (!$info || $info[0] < 1 || $info[1] < 1 || $info[0] * $info[1] > 50000000) {
             return $result; // unlesbar oder absurd groß (Speicher schonen)
         }
+        // 4 Byte je Bildpunkt, beim Drehen liegt das Bild zweimal da: Reicht der Speicher nicht, bräche PHP sonst mittendrin ab
+        $need = memory_get_usage() + $info[0] * $info[1] * 8 + (64 << 20);
+        $limit = ini_bytes('memory_limit');
+        if ($limit > 0 && $limit < $need && (@ini_set('memory_limit', (string)$need) === false || ini_bytes('memory_limit') < $need)) {
+            return $result;
+        }
         $img = @imagecreatefromstring((string)file_get_contents($path));
         if (!$img) {
             return $result;

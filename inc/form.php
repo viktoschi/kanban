@@ -3,8 +3,10 @@ declare(strict_types=1);
 
 /**
  * Formular für Anfragen ohne Konto. Ein Projekt hat höchstens eins, erreichbar nur über seinen geheimen Link (form.php?f=…).
- * Aus jeder Anfrage wird eine Aufgabe; wer gefragt hat, steht in requester_name und requester_email.
+ * Aus jeder Anfrage wird eine Aufgabe; wer gefragt hat, steht in requester_name und requester_email. Wie es danach weitergeht: request.php.
  */
+
+const FORM_DAY_MB = 200; // so viel nimmt ein Projekt am Tag an Dateien an
 
 const FORM_FIELDS = [
     'title' => ['Worum geht es?', 150],
@@ -54,12 +56,12 @@ function project_form_save(int $projectId, array $in): string
         throw new InvalidArgumentException('Der Text darüber ist zu lang, höchstens 2000 Zeichen.');
     }
     // Spalte, Person und Label nur aus diesem Projekt; alles andere wird leer
-    $pdo->prepare('UPDATE project_forms SET title = ?, intro = ?, need_email = ?,
+    $pdo->prepare('UPDATE project_forms SET title = ?, intro = ?, need_email = ?, done_mail = ?,
             bucket_id = (SELECT id FROM buckets WHERE id = ? AND project_id = project_forms.project_id),
             label_id = (SELECT id FROM labels WHERE id = ? AND project_id = project_forms.project_id),
             assignee_id = ?
         WHERE project_id = ?')->execute([
-            $title, $intro, isset($in['need_email']) ? 1 : 0, (int)($in['bucket_id'] ?? 0), (int)($in['label_id'] ?? 0),
+            $title, $intro, isset($in['need_email']) ? 1 : 0, isset($in['done_mail']) ? 1 : 0, (int)($in['bucket_id'] ?? 0), (int)($in['label_id'] ?? 0),
             form_assignee((int)($in['assignee_id'] ?? 0), $projectId), $projectId,
         ]);
     return 'Formular gespeichert.';
@@ -77,17 +79,24 @@ function form_values(array $in): array
 {
     $values = [];
     foreach (array_keys(FORM_FIELDS) as $key) {
-        $value = str_replace(["\r\n", "\r", "\t", ']('], ["\n", "\n", ' ', '] ('], mb_scrub($in[$key] ?? ''));
+        $value = str_replace(["\r\n", "\r", "\t"], ["\n", "\n", ' '], mb_scrub($in[$key] ?? ''));
         $value = (string)preg_replace('/[^\P{Cc}\n]|[\x{202A}-\x{202E}\x{2066}-\x{2069}]/u', '', $value);
+        $value = str_replace('](', '] (', $value); // erst jetzt, sonst hielte ein Steuerzeichen dazwischen den Link zusammen
         $values[$key] = trim($key === 'text' ? $value : (string)preg_replace('/\s+/u', ' ', $value));
     }
     return $values;
 }
 
-/** Was an der Anfrage nicht stimmt, oder null. $in: website (Falle für Programme), t (wann das Formular aufging), n (Einmal-Kennung) */
+/** Sieht nach einem Programm aus? website ist eine Falle, t sagt, wann die Seite aufging, n ist die Einmal-Kennung. */
+function form_suspicious(array $in): bool
+{
+    return ($in['website'] ?? '') !== '' || time() - (int)($in['t'] ?? 0) < 3 || !preg_match('/^[a-f0-9]{16}$/D', $in['n'] ?? '');
+}
+
+/** Was an der Anfrage nicht stimmt, oder null. $in wie bei form_suspicious() */
 function form_error(array $form, array $values, array $in): ?string
 {
-    if (($in['website'] ?? '') !== '' || time() - (int)($in['t'] ?? 0) < 3 || !preg_match('/^[a-f0-9]{16}$/D', $in['n'] ?? '')) {
+    if (form_suspicious($in)) {
         return 'Das hat nicht geklappt. Bitte noch einmal auf „Absenden“ klicken.';
     }
     foreach (FORM_FIELDS as $key => [$label, $max]) {
@@ -98,7 +107,7 @@ function form_error(array $form, array $values, array $in): ?string
             return '„' . $label . '“ ist zu lang, höchstens ' . $max . ' Zeichen.';
         }
     }
-    if ($values['email'] !== '' && !filter_var($values['email'], FILTER_VALIDATE_EMAIL, FILTER_FLAG_EMAIL_UNICODE)) {
+    if ($values['email'] !== '' && !notify_email_valid($values['email'])) {
         return 'Die E-Mail-Adresse stimmt so nicht.';
     }
     return null;
@@ -115,33 +124,56 @@ function form_network(string $ip): string
 }
 
 /**
- * Anfrage als Aufgabe ablegen und ihre id zurückgeben. Dieselbe Einmal-Kennung noch einmal (Doppelklick, neu geladen): null.
- * @throws InvalidArgumentException wenn gerade zu viele Anfragen kommen
+ * Grenzen für alles, was ohne Konto kommt. Gehört mit form_remember() in eine Transaktion.
+ * @return bool false, wenn genau diese Einmal-Kennung schon da war (Doppelklick, neu geladen)
+ * @throws InvalidArgumentException wenn gerade zu viel kommt
  */
-function form_submit(array $form, array $values, string $nonce, string $ip): ?int
+function form_admit(int $projectId, string $nonce, string $ip, array $files): bool
+{
+    form_posts_clean(); // schreibt zuerst: Zwei gleichzeitige Anfragen laufen ab hier nacheinander
+    $network = form_network($ip);
+    $st = db()->prepare('SELECT COUNT(*) AS day, COALESCE(SUM(bytes), 0) AS bytes, COALESCE(SUM(network = ?), 0) AS own_day,
+            COALESCE(SUM(network = ? AND created_at > ?), 0) AS own_now, COALESCE(SUM(nonce = ?), 0) AS again
+        FROM form_posts WHERE project_id = ?');
+    $st->execute([$network, $network, time() - 600, $nonce, $projectId]);
+    $count = array_map('intval', $st->fetch());
+    if ($count['again'] > 0) {
+        return false;
+    }
+    if ($count['own_now'] >= 20 || $count['own_day'] >= 100) {
+        throw new InvalidArgumentException('Von diesem Anschluss kamen gerade sehr viele Anfragen. Bitte später noch einmal versuchen.');
+    }
+    if ($count['day'] >= 300) {
+        throw new InvalidArgumentException('Heute sind schon sehr viele Anfragen eingegangen. Bitte morgen noch einmal versuchen.');
+    }
+    if ($files && $count['bytes'] + array_sum(array_column($files, 'size')) > FORM_DAY_MB << 20) {
+        throw new InvalidArgumentException('Heute sind schon sehr viele Dateien eingegangen. Bitte ohne Dateien senden oder morgen noch einmal versuchen.');
+    }
+    return true;
+}
+
+function form_remember(int $projectId, int $ticketId, string $nonce, string $ip, array $files): void
+{
+    db()->prepare('INSERT INTO form_posts (nonce, project_id, network, ticket_key, ticket_id, bytes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        ->execute([$nonce, $projectId, form_network($ip), ticket_key($ticketId, $projectId), $ticketId, array_sum(array_column($files, 'size')), time()]);
+}
+
+/**
+ * Anfrage als Aufgabe ablegen und ihre id zurückgeben. Dieselbe Einmal-Kennung noch einmal: null.
+ * $files: aus uploads(), geprüft mit request_files_problem()
+ * @throws InvalidArgumentException wenn gerade zu viel kommt
+ */
+function form_submit(array $form, array $values, string $nonce, string $ip, array $files = []): ?int
 {
     $pdo = db();
     $projectId = (int)$form['project_id'];
-    $network = form_network($ip);
     $assigneeId = form_assignee((int)$form['assignee_id'], $projectId);
 
     $pdo->beginTransaction();
     try {
-        form_posts_clean(); // schreibt zuerst: Zwei gleichzeitige Anfragen laufen ab hier nacheinander
-        $st = $pdo->prepare('SELECT COUNT(*) AS day, COALESCE(SUM(network = ?), 0) AS own_day,
-                COALESCE(SUM(network = ? AND created_at > ?), 0) AS own_now, COALESCE(SUM(nonce = ?), 0) AS again
-            FROM form_posts WHERE project_id = ?');
-        $st->execute([$network, $network, time() - 600, $nonce, $projectId]);
-        $count = $st->fetch();
-        if ((int)$count['again'] > 0) {
+        if (!form_admit($projectId, $nonce, $ip, $files)) {
             $pdo->commit();
             return null;
-        }
-        if ((int)$count['own_now'] >= 20 || (int)$count['own_day'] >= 100) {
-            throw new InvalidArgumentException('Von diesem Anschluss kamen gerade sehr viele Anfragen. Bitte später noch einmal versuchen.');
-        }
-        if ((int)$count['day'] >= 300) {
-            throw new InvalidArgumentException('Heute sind schon sehr viele Anfragen eingegangen. Bitte morgen noch einmal versuchen.');
         }
         $ticketId = ticket_insert($projectId, open_bucket($projectId, (int)$form['bucket_id']), [
             'title' => $values['title'],
@@ -153,8 +185,9 @@ function form_submit(array $form, array $values, string $nonce, string $ip): ?in
         if ($form['label_id'] !== null) {
             $pdo->prepare('INSERT INTO ticket_labels (ticket_id, label_id) VALUES (?, ?)')->execute([$ticketId, (int)$form['label_id']]);
         }
-        $pdo->prepare('INSERT INTO form_posts (nonce, project_id, network, ticket_key, created_at) VALUES (?, ?, ?, ?, ?)')
-            ->execute([$nonce, $projectId, $network, ticket_key($ticketId, $projectId), time()]);
+        $pdo->prepare('INSERT INTO ticket_requests (ticket_id, token, title, text) VALUES (?, ?, ?, ?)')
+            ->execute([$ticketId, bin2hex(random_bytes(16)), $values['title'], $values['text']]);
+        form_remember($projectId, $ticketId, $nonce, $ip, $files);
         $pdo->commit();
     } catch (Throwable $e) {
         $pdo->rollBack();
@@ -165,6 +198,11 @@ function form_submit(array $form, array $values, string $nonce, string $ip): ?in
         add_watcher($ticketId, $assigneeId);
     }
     ticket_event_log($ticketId, null, 'created', 'form', null, $values['name']);
+    if ($files) {
+        $text = request_files_store($ticketId, $values['text'], $files);
+        $pdo->prepare('UPDATE tickets SET summary = ? WHERE id = ?')->execute([$text, $ticketId]);
+        $pdo->prepare('UPDATE ticket_requests SET text = ? WHERE ticket_id = ?')->execute([$text, $ticketId]);
+    }
     run_follow_ups();
     return $ticketId;
 }
@@ -175,12 +213,12 @@ function form_posts_clean(): void
     db()->prepare('DELETE FROM form_posts WHERE created_at < ?')->execute([time() - 86400]);
 }
 
-/** Nummer der Aufgabe zu einer abgeschickten Anfrage, für die Seite danach */
-function form_receipt(array $form, string $nonce): ?string
+/** Die gerade abgeschickte Anfrage, für die Seite danach */
+function form_receipt(array $form, string $nonce): ?array
 {
-    $st = db()->prepare('SELECT ticket_key FROM form_posts WHERE nonce = ? AND project_id = ?');
+    $st = db()->prepare('SELECT ticket_id FROM form_posts WHERE nonce = ? AND project_id = ?');
     $st->execute([$nonce, (int)$form['project_id']]);
-    return $st->fetchColumn() ?: null;
+    return ticket_request((int)$st->fetchColumn());
 }
 
 /** Meldung an die zuständige Person, sonst an die Projekt-Admins und ohne solche an die System-Admins */
@@ -190,35 +228,15 @@ function form_notify(array $form, int $ticketId): void
     if (!$ticket || $ticket['archived_at'] !== null) {
         return; // eine Regel hat sie schon weggelegt
     }
-    $projectId = (int)$ticket['project_id'];
-    if ($ticket['assignee_id'] !== null) {
-        if ((int)$ticket['assignee_id'] !== (int)$form['assignee_id']) {
-            return; // eine Regel hat sie vergeben und der Person das schon gemeldet
-        }
-        $people = [(int)$ticket['assignee_id']];
-    } else {
-        $people = db()->prepare("SELECT u.id FROM users u JOIN project_members m ON m.user_id = u.id
-            WHERE m.project_id = ? AND m.role = 'admin' AND u.is_active = 1");
-        $people->execute([$projectId]);
-        $people = $people->fetchAll(PDO::FETCH_COLUMN)
-            ?: db()->query('SELECT id FROM users WHERE is_admin = 1 AND is_active = 1')->fetchAll(PDO::FETCH_COLUMN);
+    if ($ticket['assignee_id'] !== null && (int)$ticket['assignee_id'] !== (int)$form['assignee_id']) {
+        return; // eine Regel hat sie vergeben und der Person das schon gemeldet
     }
-
     $from = $ticket['requester_name'] . ($ticket['requester_email'] !== '' ? ' (' . $ticket['requester_email'] . ')' : '');
-    foreach ($people as $userId) {
-        notification_add((int)$userId, $ticketId, null, 'request', 'Neue Anfrage von ' . $ticket['requester_name'] . ': „' . $ticket['title'] . '“');
-        $person = get_user_by_id((int)$userId);
-        if ((int)$person['notify_email'] === 1 && notify_email_valid($person['email'])) {
-            notify_mail($person['email'], 'Neue Anfrage: ' . $ticket['title'], implode("\n", [
-                'Hallo ' . $person['display_name'] . ',',
-                '',
-                $from . ' hat das Formular „' . $form['title'] . '“ ausgefüllt.',
-                '',
-                $ticket['title'],
-                ...($ticket['summary'] !== '' ? ['', $ticket['summary']] : []),
-                '',
-                'Aufgabe öffnen: ' . ticket_url($ticketId, $projectId, true),
-            ]));
-        }
-    }
+    request_tell(
+        $ticket['assignee_id'] !== null ? [$ticket['assignee_id']] : request_admins((int)$ticket['project_id']),
+        $ticket,
+        'Neue Anfrage von ' . $ticket['requester_name'] . ': „' . $ticket['title'] . '“',
+        'Neue Anfrage: ' . $ticket['title'],
+        rtrim($from . ' hat das Formular „' . $form['title'] . "“ ausgefüllt.\n\n" . $ticket['title'] . "\n\n" . markdown_mail($ticket['summary']))
+    );
 }

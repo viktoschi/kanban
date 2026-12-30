@@ -56,11 +56,11 @@ foreach ($users as $u) {
               <?php endif; ?>
               <button type="button" class="btn small ghost" data-action="edit-user" data-id="<?= (int)$u['id'] ?>">Bearbeiten</button>
               <?php if ((int)($u['totp_enabled'] ?? 0) === 1): ?>
-                <form method="post" action="index.php?view=users" class="inline-form" data-confirm="2FA für dieses Konto zurücksetzen? Der Benutzer muss sie beim nächsten Login neu einrichten.">
+                <form method="post" action="index.php?view=users" class="inline-form" data-confirm="<?= h($u['display_name']) ?> muss die Zwei-Faktor-Anmeldung dann beim nächsten Anmelden neu einrichten.">
                   <input type="hidden" name="form" value="2fa_reset_user">
                   <input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>">
                   <input type="hidden" name="_csrf" value="<?= h(csrf_token()) ?>">
-                  <button type="submit" class="btn small ghost">2FA reset</button>
+                  <button type="submit" class="btn small ghost">2FA zurücksetzen</button>
                 </form>
               <?php endif; ?>
               <?php if ($canDelete): ?>

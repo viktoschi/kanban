@@ -13,7 +13,7 @@ $noteDayLabel = static function (string $date): string {
 };
 ?>
 <div class="inbox" data-panel-page data-part="inbox">
-  <div class="inbox-bar">
+  <div class="chip-bar">
     <a class="chip<?= $onlyUnread ? '' : ' active' ?>" href="index.php?view=notifications">Alle</a>
     <a class="chip<?= $onlyUnread ? ' active' : '' ?>" href="index.php?view=notifications&amp;filter=unread">Ungelesen <?= nav_number('chip-count', 'unread', $unreadNotes) ?></a>
     <span class="grow"></span>
@@ -24,6 +24,6 @@ $noteDayLabel = static function (string $date): string {
     <ul class="notes"><?php foreach ($notes as $note) { require __DIR__ . '/_note.php'; } ?></ul>
   <?php endforeach; ?>
   <?php if (!$notifications): ?>
-    <p class="inbox-empty"><?= $onlyUnread ? 'Alles gelesen.' : 'Noch nichts da. Hier steht, wenn dich jemand mit @name erwähnt, dir etwas zuweist oder eine Aufgabe ändert, die du beobachtest.' ?></p>
+    <p class="page-empty"><?= $onlyUnread ? 'Alles gelesen.' : 'Noch nichts da. Hier steht, wenn dich jemand mit @name erwähnt, dir etwas zuweist oder eine Aufgabe ändert, die du beobachtest.' ?></p>
   <?php endif; ?>
 </div>

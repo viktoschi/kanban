@@ -34,11 +34,37 @@ function is_admin(?array $user): bool
     return $user !== null && (int)$user['is_admin'] === 1;
 }
 
+/**
+ * Seite, die jemand ohne Anmeldung öffnen wollte, etwa die Aufgabe aus einer E-Mail. Verpackt wie bei jql_decode(),
+ * denn sie wandert durch das Anmeldeformular: Jeder Tab behält so sein eigenes Ziel.
+ */
+function login_next(): string
+{
+    $next = $_POST['next'] ?? $_GET['next'] ?? null;
+    if (is_string($next)) {
+        return $next;
+    }
+    $isLogin = in_array($_GET['view'] ?? '', ['login', 'register', 'setup', '2fa', '2fa_setup', '2fa_recovery'], true);
+    return $_GET && !$isLogin ? push_b64u_encode(basename((string)$_SERVER['SCRIPT_NAME']) . '?' . http_build_query($_GET)) : '';
+}
+
+/** Nur eigene Seiten, nie eine fremde Adresse */
+function login_next_url(string $next): string
+{
+    $url = (string)base64_decode(strtr($next, '-_', '+/'));
+    return preg_match('/^(index|ticket|file|draw)\.php\?[!-~]{1,4000}$/D', $url) ? $url : 'index.php?view=home';
+}
+
+function login_page_url(string $next): string
+{
+    return 'index.php?view=login' . ($next !== '' ? '&next=' . rawurlencode($next) : '');
+}
+
 function require_login(): array
 {
     $user = current_user();
     if (!$user) {
-        redirect('index.php?view=login');
+        redirect(login_page_url(login_next()));
     }
     if ((int)($user['totp_enabled'] ?? 0) !== 1) {
         // Bestehende Sitzungen ohne 2FA beenden; beim nächsten Login wird die Einrichtung erzwungen.
@@ -48,7 +74,7 @@ function require_login(): array
             setcookie(session_name(), '', time() - 42000, $params['path'], $params['domain'], $params['secure'], $params['httponly']);
         }
         session_destroy();
-        redirect('index.php?view=login&2fa=required');
+        redirect(login_page_url(login_next()) . '&2fa=required');
     }
     return $user;
 }

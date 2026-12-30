@@ -35,7 +35,7 @@ function markdown_ticket_ref(string $key): ?string
         return null;
     }
     $st = db()->prepare('SELECT t.title, t.archived_at, b.name AS bucket_name, b.color AS bucket_color, b.is_done
-        FROM tickets t JOIN buckets b ON b.id = t.bucket_id WHERE t.id = ?');
+        FROM tickets t JOIN buckets b ON b.id = t.bucket_id WHERE t.id = ? AND t.deleted_at IS NULL');
     $st->execute([$ticket['id']]);
     $row = $st->fetch();
     if (!$row) {
@@ -99,7 +99,7 @@ function markdown_inline(string $text): string
 
     $text = preg_replace_callback('/\[([^\]]+)\]\(([^)\s\x1A]+)\)/', static function (array $m) use ($hold, $emphasis): string {
         $url = html_entity_decode($m[2], ENT_QUOTES, 'UTF-8');
-        if (!preg_match('#^(https?://|mailto:|/|\#)#i', $url)) {
+        if (!preg_match('#^(https?://|mailto:|/|\#|file\.php\?id=\d+$)#i', $url)) {
             return $m[1];
         }
         return $hold('<a href="' . markdown_escape($url) . '" target="_blank" rel="noopener">' . $emphasis($m[1]) . '</a>');
@@ -331,6 +331,15 @@ function markdown_render(string $text, int $depth = 0): string
     }
 
     return implode("\n", $html);
+}
+
+/** Markdown zum Lesen in einer E-Mail: Dateien nur als Hinweis, bei Links steht die Adresse dahinter */
+function markdown_mail(string $text): string
+{
+    $text = preg_replace('/!\[([^\]]*)\]\(file\.php\?id=\d+\)/', '[Bild: $1]', $text);
+    $text = preg_replace('/\[([^\]]+)\]\(file\.php\?id=\d+\)/', '[Datei: $1]', $text);
+    $text = preg_replace('/\[([^\]]+)\]\(([^)\s]+)\)/', '$1 ($2)', $text);
+    return preg_replace('/\*\*(.+?)\*\*/', '$1', $text);
 }
 
 function markdown_plain(string $text): string

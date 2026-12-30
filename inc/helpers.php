@@ -3,9 +3,14 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/markdown.php';
 require_once __DIR__ . '/push.php';
+require_once __DIR__ . '/notify.php';
 require_once __DIR__ . '/images.php';
+require_once __DIR__ . '/files.php';
 require_once __DIR__ . '/automation.php';
 require_once __DIR__ . '/repeat.php';
+require_once __DIR__ . '/copy.php';
+require_once __DIR__ . '/trash.php';
+require_once __DIR__ . '/request.php';
 
 function h($value): string
 {
@@ -44,6 +49,85 @@ function run_follow_ups(): array
     $repeated = $GLOBALS['KANBAN_REPEATED'] ?? [];
     $GLOBALS['KANBAN_REPEATED'] = [];
     return $repeated ? ['repeated' => $repeated] : [];
+}
+
+/**
+ * Erst antworten, dann erledigen: Push und E-Mails halten so weder die Person auf noch eine offene Transaktion,
+ * auf die alle anderen warten.
+ */
+function after_response(callable $job): void
+{
+    if (empty($GLOBALS['KANBAN_LATER'])) {
+        register_shutdown_function('run_later');
+    }
+    $GLOBALS['KANBAN_LATER'][] = $job;
+}
+
+function run_later(): void
+{
+    if (empty($GLOBALS['KANBAN_LATER'])) {
+        return;
+    }
+    if (db()->inTransaction()) {
+        db()->rollBack(); // mittendrin abgebrochen: Davon gilt nichts
+    }
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        session_write_close(); // sonst wartet der nächste Aufruf derselben Person
+    }
+    if (function_exists('fastcgi_finish_request')) {
+        fastcgi_finish_request();
+    }
+    while ($job = array_shift($GLOBALS['KANBAN_LATER'])) {
+        try {
+            $job();
+        } catch (Throwable $e) {
+            server_error($e, 'nach der Antwort');
+        }
+    }
+}
+
+/**
+ * Fehler ins Protokoll schreiben. Zurück kommen der Satz für die Person und der HTTP-Status.
+ * @return array{0: string, 1: int}
+ */
+function server_error(Throwable $e, string $where): array
+{
+    [$file, $line] = [$e->getFile(), $e->getLine()];
+    foreach ($e->getTrace() as $frame) {
+        if (basename($file) !== 'connection.php') {
+            break; // gesucht ist die Stelle, die abfragt, nicht die Verbindung
+        }
+        [$file, $line] = [$frame['file'] ?? $file, $frame['line'] ?? $line];
+    }
+    error_log('Kanban, ' . preg_replace('/[^\w.: „“-]+/u', '', $where) . ': ' . $e->getMessage() . ' (' . basename($file) . ':' . $line . ')');
+    return $e instanceof PDOException && (int)($e->errorInfo[1] ?? 0) === 5 // SQLITE_BUSY
+        ? ['Gerade speichern zu viele gleichzeitig. Bitte versuche es gleich noch einmal.', 503]
+        : ['Das hat auf dem Server nicht geklappt. Bitte versuche es noch einmal.', 500];
+}
+
+/**
+ * Der wievielte Aufruf in dieser Minute? Gezählt wird in einer kleinen Datei: In der Datenbank würden sich viele
+ * Aufrufe zugleich beim Speichern aufhalten.
+ */
+function calls_this_minute(string $name): int
+{
+    $dir = DATA_DIR . '/rate';
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0700, true);
+    }
+    $file = @fopen($dir . '/' . $name, 'c+');
+    if (!$file) {
+        return 1;
+    }
+    flock($file, LOCK_EX);
+    [$minute, $count] = explode(' ', (string)fgets($file)) + ['', '0'];
+    $now = (string)intdiv(time(), 60);
+    $count = $minute === $now ? (int)$count + 1 : 1;
+    rewind($file);
+    ftruncate($file, 0);
+    fwrite($file, $now . ' ' . $count);
+    fclose($file); // gibt auch die Sperre frei
+    return $count;
 }
 
 function redirect(string $url): void
@@ -1016,6 +1100,7 @@ function saved_searches_all(): array
     return $cache;
 }
 
+/** Eine Aufgabe, solange sie nicht im Papierkorb liegt */
 function get_ticket(int $id, ?int $projectId = null): ?array
 {
     $sql = 'SELECT t.*, u.display_name AS assignee_name, u.color AS assignee_color,
@@ -1024,7 +1109,7 @@ function get_ticket(int $id, ?int $projectId = null): ?array
         LEFT JOIN users u ON u.id = t.assignee_id
         LEFT JOIN users c ON c.id = t.created_by
         LEFT JOIN tickets ep ON ep.id = t.epic_id
-        WHERE t.id = ?';
+        WHERE t.id = ? AND t.deleted_at IS NULL';
     $params = [$id];
     if ($projectId !== null) {
         $sql .= ' AND t.project_id = ?';
@@ -1149,8 +1234,9 @@ function ticket_checklist(int $ticketId): array
 
 function ticket_comments(int $ticketId): array
 {
-    $st = db()->prepare('SELECT c.*, u.display_name, u.color
+    $st = db()->prepare('SELECT c.*, u.display_name, u.color, t.requester_name
         FROM comments c
+        JOIN tickets t ON t.id = c.ticket_id
         LEFT JOIN users u ON u.id = c.user_id
         WHERE c.ticket_id = ?
         ORDER BY c.created_at, c.id');
@@ -1387,7 +1473,7 @@ function ticket_event_text(array $e): string
             if ($e['field'] === 'form') {
                 return 'Anfrage von ' . $new;
             }
-            return $noun . ' erstellt' . ($new !== '' ? ', Wiederholung von ' . $new : '');
+            return $noun . ' erstellt' . ($new !== '' ? ($e['field'] === 'copy' ? ', Kopie von ' : ', Wiederholung von ') . $new : '');
         case 'update':
             switch ((string)$e['field']) {
                 case 'title':
@@ -1439,7 +1525,13 @@ function ticket_event_text(array $e): string
         case 'checklist_delete':
             return 'Checklistenpunkt entfernt: „' . $new . '“';
         case 'comment':
-            return 'Kommentar: „' . $new . '“';
+            return match ($e['field']) {
+                'in' => 'Nachricht: „' . $new . '“',
+                'out' => 'Nachricht an ' . $old . ': „' . $new . '“',
+                default => 'Kommentar: „' . $new . '“',
+            };
+        case 'request_done':
+            return $e['field'] === 'failed' ? 'E-Mail an ' . $new . ', dass es erledigt ist, ging nicht raus' : 'E-Mail an ' . $new . ': Anfrage erledigt';
         case 'comment_delete':
             return 'Kommentar gelöscht';
         case 'comment_edit':
@@ -1456,15 +1548,22 @@ function ticket_event_text(array $e): string
             return $noun . ' archiviert';
         case 'restored':
             return $noun . ' aus dem Archiv geholt';
+        case 'deleted':
+            return $noun . ' gelöscht';
+        case 'undeleted':
+            return $noun . ' aus dem Papierkorb geholt';
     }
     return 'Änderung';
 }
 
-/** Name zu einem Kommentar oder Verlaufseintrag; ohne Person: Formular, Automatik oder gelöschtes Konto. */
+/** Name zu Kommentar, Datei oder Verlaufseintrag; ohne Person: Anfragende, Formular, Automatik oder gelöschtes Konto. */
 function author_label(array $row): string
 {
     if ($row['user_id'] !== null) {
         return (string)($row['display_name'] ?? 'Gelöschter Nutzer');
+    }
+    if (($row['channel'] ?? $row['field'] ?? '') === 'in') {
+        return (string)$row['requester_name'];
     }
     if (($row['field'] ?? '') === 'form') {
         return 'Formular';
@@ -1475,7 +1574,7 @@ function author_label(array $row): string
 function ticket_events_list(int $ticketId, int $limit = 120): array
 {
     $limit = max(1, min(500, $limit));
-    $st = db()->prepare('SELECT e.*, u.display_name, u.color, t.is_epic FROM ticket_events e LEFT JOIN users u ON u.id = e.user_id LEFT JOIN tickets t ON t.id = e.ticket_id WHERE e.ticket_id = ? ORDER BY e.id DESC LIMIT ' . $limit);
+    $st = db()->prepare('SELECT e.*, u.display_name, u.color, t.is_epic, t.requester_name FROM ticket_events e LEFT JOIN users u ON u.id = e.user_id LEFT JOIN tickets t ON t.id = e.ticket_id WHERE e.ticket_id = ? ORDER BY e.id DESC LIMIT ' . $limit);
     $st->execute([$ticketId]);
     $out = [];
     foreach ($st->fetchAll() as $row) {
@@ -1506,26 +1605,20 @@ function notification_add(int $userId, ?int $ticketId, ?int $actorId, string $ki
     }
     $st = db()->prepare('INSERT INTO notifications (user_id, ticket_id, actor_id, kind, text, is_read, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)');
     $st->execute([$userId, $ticketId, $actorId, $kind, $text, date('Y-m-d H:i:s')]);
-    // Push an die Geräte des Empfängers (Fehler dürfen nichts anderes aufhalten)
-    try {
-        $noteId = (int)db()->lastInsertId();
-        $pushUrl = $ticketId !== null ? 'index.php?view=board&ticket=' . $ticketId . '&note=' . $noteId : 'index.php?view=notifications';
-        push_notify_user($userId, 'Kanban', $text, $pushUrl, 'note-' . ($ticketId ?? $noteId));
-    } catch (Throwable $e) {
-        // still: E-Mail und Briefkasten funktionieren weiter
-    }
+    push_later((int)db()->lastInsertId());
 }
 
 function notifications_unread_count(int $userId): int
 {
-    $st = db()->prepare('SELECT COUNT(*) FROM notifications WHERE user_id = ? AND is_read = 0');
+    $st = db()->prepare('SELECT COUNT(*) FROM notifications n WHERE n.user_id = ? AND n.is_read = 0 AND ' . NOTES_NOT_IN_TRASH);
     $st->execute([$userId]);
     return (int)$st->fetchColumn();
 }
 
 function ticket_files(int $ticketId): array
 {
-    $st = db()->prepare('SELECT f.*, u.display_name, u.color FROM ticket_files f LEFT JOIN users u ON u.id = f.user_id WHERE f.ticket_id = ? ORDER BY f.id DESC');
+    $st = db()->prepare('SELECT f.*, u.display_name, u.color, t.requester_name FROM ticket_files f
+        JOIN tickets t ON t.id = f.ticket_id LEFT JOIN users u ON u.id = f.user_id WHERE f.ticket_id = ? ORDER BY f.id DESC');
     $st->execute([$ticketId]);
     return $st->fetchAll();
 }
@@ -1567,7 +1660,7 @@ function search_auto_ticket_columns(): array
         'updated_at', 'is_epic', 'epic_id', 'ticket_number', 'issue_type', 'parent_id',
         'score', 'checklist', 'comments', 'files', 'relations', 'labels',
         'status', 'assignee', 'due', 'epic', 'type', 'board', 'archived_at', 'archived_by',
-        'repeat_rule', 'requester_name', 'requester_email',
+        'repeat_rule', 'requester_name', 'requester_email', 'deleted_at', 'deleted_by', 'deleted_children',
     ];
     try {
         $columns = db()->query('PRAGMA table_info(tickets)')->fetchAll();

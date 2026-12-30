@@ -17,7 +17,6 @@ require __DIR__ . '/inc/db.php';
 require __DIR__ . '/inc/helpers.php';
 require __DIR__ . '/inc/jql.php';
 require __DIR__ . '/inc/auth.php';
-require __DIR__ . '/inc/notify.php';
 require __DIR__ . '/inc/security.php';
 
 header('Content-Type: application/json; charset=utf-8');
@@ -30,6 +29,11 @@ function hook_out(int $status, array $data): never
     echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     exit;
 }
+
+set_exception_handler(static function (Throwable $e): void {
+    [$errorText, $status] = server_error($e, 'hook.php');
+    hook_out($status, ['ok' => false, 'error' => $errorText]);
+});
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     header('Allow: POST');
@@ -51,14 +55,10 @@ if (!$row || ($trigger['type'] ?? '') !== 'incoming' || !preg_match('/^[a-f0-9]{
     login_throttle_record('#hook', $ip, false);
     hook_out(401, ['ok' => false, 'error' => 'Regel oder Schlüssel ungültig.']);
 }
-// höchstens 30 Aufrufe je Minute und Regel
-$minute = intdiv(time(), 60);
-$count = (int)$row['hook_window'] === $minute ? (int)$row['hook_count'] + 1 : 1;
-if ($count > 30) {
+if (calls_this_minute('hook-' . $ruleId) > 30) {
     header('Retry-After: 60');
     hook_out(429, ['ok' => false, 'error' => 'Höchstens 30 Aufrufe pro Minute.']);
 }
-db()->prepare('UPDATE automation_rules SET hook_window = ?, hook_count = ? WHERE id = ?')->execute([$minute, $count, $ruleId]);
 
 $raw = file_get_contents('php://input', false, null, 0, 65537);
 $body = json_decode($raw === false ? '' : $raw, true);

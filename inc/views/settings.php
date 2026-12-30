@@ -37,7 +37,7 @@ $projectCount = projects_total_count();
         <label class="field">Farbe
           <input type="color" name="color" value="<?= h($project['color']) ?>" class="color-input">
         </label>
-        <?php if (is_admin($user)): ?>
+        <?php if (is_admin($user) && folio_configured()): ?>
         <label class="field">Folio-Bereich <span class="hint">Wiki-Suche; alle Mitglieder dieses Projekts sehen dessen Seiten</span>
           <input name="folio_space" value="<?= h($project['folio_space'] ?? '') ?>" maxlength="80" pattern="[A-Za-z0-9._\-]*" placeholder="<?= FOLIO_SPACE !== '' ? h(FOLIO_SPACE) . ' (Vorgabe)' : 'z. B. team' ?>" autocomplete="off" spellcheck="false">
         </label>
@@ -155,7 +155,7 @@ $projectCount = projects_total_count();
     ?>
     <section class="card-panel settings-section" id="formular">
       <h2><?= icon('comment') ?> Formular für Anfragen</h2>
-      <p class="muted">Leute ohne Konto füllen es über einen geheimen Link aus. Jede Anfrage wird eine Aufgabe in diesem Projekt.</p>
+      <p class="muted">Leute ohne Konto füllen es über einen geheimen Link aus. Jede Anfrage wird eine Aufgabe in diesem Projekt, und wer gefragt hat, bekommt eine eigene Seite mit Stand und Antworten.</p>
       <?php if (!$requestForm || (int)$requestForm['is_active'] === 0): ?>
         <form method="post" action="<?= $requestAction ?>">
           <?= $requestHidden ?>
@@ -203,13 +203,14 @@ $projectCount = projects_total_count();
           </div>
           <p class="hint">Ohne Bearbeiter bekommen die Projekt-Admins die Meldung.</p>
           <label class="check"><input type="checkbox" name="need_email" value="1" <?= (int)$requestForm['need_email'] === 1 ? 'checked' : '' ?>> <span>E-Mail-Adresse verlangen</span></label>
+          <label class="check"><input type="checkbox" name="done_mail" value="1" <?= (int)$requestForm['done_mail'] === 1 ? 'checked' : '' ?>> <span>E-Mail an die Anfragenden, wenn ihre Aufgabe erledigt ist</span></label>
           <div class="profile-actions">
             <button type="submit" name="do" value="save" class="btn small primary">Speichern</button>
             <button type="submit" form="formNewLink" name="do" value="link" class="btn small ghost">Neuer Link</button>
             <button type="submit" name="do" value="off" class="btn small ghost" formnovalidate>Ausschalten</button>
           </div>
         </form>
-        <form method="post" action="<?= $requestAction ?>" id="formNewLink" data-confirm="Neuen Link erzeugen? Der alte geht danach nicht mehr."><?= $requestHidden ?></form>
+        <form method="post" action="<?= $requestAction ?>" id="formNewLink" data-confirm="Der alte Link geht danach nicht mehr."><?= $requestHidden ?></form>
       <?php endif; ?>
     </section>
 
@@ -308,7 +309,7 @@ $projectCount = projects_total_count();
         <h2><?= icon('trash') ?> Projekt löschen</h2>
         <p class="hint">Entfernt alle Aufgaben, Spalten, Labels, Filter und gespeicherten Suchen dieses Projekts. Das kann nicht rückgängig gemacht werden.</p>
         <?php if ($projectCount > 1): ?>
-          <form method="post" action="<?= h(project_url('settings')) ?>" class="project-delete-form" data-project-name="<?= h($project['name']) ?>">
+          <form method="post" action="<?= h(project_url('settings')) ?>" data-confirm="„<?= h($project['name']) ?>“ mit allen Aufgaben, Dateien, Spalten, Labels und Suchen löschen? Das lässt sich nicht rückgängig machen.">
             <input type="hidden" name="form" value="project.delete">
             <input type="hidden" name="_csrf" value="<?= h(csrf_token()) ?>">
             <input type="hidden" name="id" value="<?= $projectId ?>">

@@ -32,8 +32,11 @@ Details im Abschnitt „Sicherheit“ unten.
   Strg+B, Strg+I, und Enter setzt eine Liste fort
 - **Wiederholungen**: täglich, Montag bis Freitag, wöchentlich, monatlich, jährlich oder in eigenem Abstand. Ist eine
   Aufgabe erledigt, entsteht die nächste mit neuem Datum und frischer Checkliste
-- **Formular für Anfragen**: Leute ohne Konto füllen es über einen geheimen Link aus, jede Anfrage wird eine Aufgabe.
-  Projekt-Admins schalten es in den Einstellungen ein und legen Spalte, Bearbeiter und Label fest
+- **Formular für Anfragen**: Leute ohne Konto füllen es über einen geheimen Link aus, auch mit Dateien, und jede Anfrage
+  wird eine Aufgabe. Projekt-Admins schalten es in den Einstellungen ein und legen Spalte, Bearbeiter und Label fest
+- **Anfragenden antworten** direkt aus der Aufgabe: Ein Kommentar bleibt „Intern“ oder geht „An <Name>“. Er kommt per
+  E-Mail an und steht auf der Seite der Anfrage, dort können die Anfragenden zurückschreiben. Ist die Aufgabe erledigt,
+  bekommen sie Bescheid (abschaltbar)
 - **Board-Filter** global für alle Benutzer: eigene Filter mit Name und **JQL** anlegen,
   bearbeiten und löschen; Standardfilter „Meine Aufgaben“ und „Offene Aufgaben“;
   mehrere Filter lassen sich kombinieren; der JQL-Editor vervollständigt Felder,
@@ -46,14 +49,17 @@ Details im Abschnitt „Sicherheit“ unten.
   dazu Score, Checkliste, Kommentare, Dateien und Verknüpfungen
 - **Direkt in der Liste ändern**: ein Klick auf Status, Person, Priorität, Datum, Labels, Epic oder Wiederholung öffnet
   die Auswahl, der Stift den Titel, jeweils mit „Rückgängig“; Pfeiltasten springen von Feld zu Feld. Angehakte Aufgaben
-  lassen sich **gesammelt bearbeiten**, in ein anderes Projekt verschieben oder archivieren
+  lassen sich **gesammelt bearbeiten**, in ein anderes Projekt verschieben, archivieren oder löschen
+- **Papierkorb**: Gelöschte Aufgaben bleiben 30 Tage mit Kommentaren und Dateien erhalten und lassen sich zurückholen
+  („Mehr“ › „Archiv und Papierkorb“), direkt nach dem Löschen auch mit „Rückgängig“
+- **Duplizieren** über das ⋯-Menü der Karte oder Aufgabe: mit Beschreibung, Checkliste, Labels, Dateien und Zeichnungen
 - **Gespeicherte Suchen** global für alle Benutzer: Name, JQL, Ersteller und Datum,
   anlegen und öffnen in der Liste unter „Gespeichert“, löschen dort unter „Verwalten“
 - **Aufgabentypen** Aufgabe und Story (grünes Lesezeichen auf der Karte), Epic wird beim Anlegen als Typ gewählt;
   Teilschritte laufen über die Checkliste; JQL: `type = story`, `type IN (task, story)`
 - **Aufgabe als Leiste**: ab 1100 px Breite öffnet sie rechts neben Board, „Mein Tag“ oder Briefkasten, die Seite bleibt
   bedienbar; über das ⋯-Menü lässt sie sich auf ein Fenster umstellen
-- **Aufgabenfenster** schlicht: Beobachten, Link und ⋯-Menü (Poker, Archivieren) im Kopf; Kurzbeschreibung und
+- **Aufgabenfenster** schlicht: Beobachten, Link und ⋯-Menü (Duplizieren, Archivieren, Löschen) im Kopf; Kurzbeschreibung und
   Beschreibung speichern ohne Extra-Knopf; Checkliste mit Enter; Kommentare, Anhänge, Verknüpfungen und Verlauf als Reiter;
   rechts eine Eigenschaftsliste (Status, Bearbeiter, Priorität, Typ, Epic, Start, Fällig, Wiederholen, Labels)
 - **Epics** als eigener Kartentyp (Kronen-Symbol): Aufgaben bündeln, Status,
@@ -78,7 +84,8 @@ Details im Abschnitt „Sicherheit“ unten.
   mit direktem Link zur Aufgabe
 - **Briefkasten** mit Zähler: Erwähnungen, Kommentare und Änderungen an beobachteten Aufgaben gesammelt an einem Ort.
   Gelesen ist ein Eintrag erst, wenn man ihn abhakt oder seine Aufgabe öffnet; er lässt sich wieder auf ungelesen setzen
-- Dateianhänge an der Aufgabe (Bilder, PDFs, beliebige Dateien bis 5 MB)
+- Dateianhänge an der Aufgabe (beliebige Dateien bis 5 MB, Fotos bis 15 MB, die der Server verkleinert); mit der
+  Büroklammer über dem Textfeld stehen sie gleich im Text
 - Verlauf pro Aufgabe: wer hat was geändert (Titel, Status, Zuweisung, Checkliste, Kommentare, Dateien)
 - **Kalender** mit Balken von Start bis Frist: ziehen verschiebt die Aufgabe, an den Enden ziehen verlängert sie (am Handy
   lange drücken), das + an einem Tag legt eine an; daneben Überfälliges und die nächsten 7 Tage
@@ -94,7 +101,9 @@ Details im Abschnitt „Sicherheit“ unten.
 ## Voraussetzungen
 
 - PHP 8.1 oder neuer (getestet mit PHP 8.6; einige Funktionen ab PHP 8.5 mit Rückfall)
-- PHP-Erweiterungen: PDO SQLite, mbstring
+- PHP-Erweiterungen: PDO SQLite, mbstring, fileinfo; für das Verkleinern der Fotos gd
+- Die PHP-Grenzen für Dateien stehen in `.user.ini`; PHP-FPM und CGI lesen sie von selbst, bei mod_php gehören die Zeilen
+  in die `php.ini`
 - Schreibrechte für den Datenordner
 
 ## Installation (cPanel / FTP)
@@ -107,6 +116,14 @@ Details im Abschnitt „Sicherheit“ unten.
    setzen oder den Ordner `data/` im App-Verzeichnis beschreibbar machen.
 3. Die App im Browser aufrufen (z. B. `https://<deine-domain>/kanban/`) und das Admin-Konto anlegen.
 4. Weitere Benutzer legt der Admin unter „Benutzer“ an.
+5. Einen Cronjob alle 10 Minuten einrichten, der PHP-Pfad hängt vom Hoster ab:
+
+   ```
+   */10 * * * * /usr/local/bin/ea-php86 /home/<cpanel-user>/public_html/kanban/cron.php >/dev/null 2>&1
+   ```
+
+   Er startet die Automatiken nach der Uhr, meldet Anfragenden ihre erledigten Aufgaben und leert den Papierkorb nach 30 Tagen.
+   Ohne ihn läuft alles andere trotzdem.
 
 ## Konfiguration (optional)
 
@@ -126,6 +143,9 @@ return [
     'folio_space' => '…',                             // optional: gemeinsamer Folio-Bereich für alle Projekte ohne eigenen
 ];
 ```
+
+Solange `folio_url` und `folio_token` fehlen, gibt es kein Wiki: Der Menüpunkt fehlt, und der Reiter in der Aufgabe heißt
+„Weblinks“ und sammelt Adressen.
 
 Die Wiki-Suche läuft für alle mit demselben Folio-Token. Deshalb sucht sie nur in dem Bereich, den der
 System-Admin in den Projekt-Einstellungen einträgt (sonst in `folio_space`). Wer Zugriff auf das Projekt hat,
@@ -160,7 +180,9 @@ Versand prüfen.
 Anhänge landen außerhalb des Webroots unter `kanban-data/files/<ticket-id>/`
 und werden nur über `file.php?id=…` nach dem Login ausgeliefert. Bilder und
 PDFs öffnen im Browser, alles andere wird als Download angeboten. Maximal
-5 MB pro Datei. Löschen dürfen die hochladende Person und Admins.
+5 MB pro Datei, bei Fotos 15 MB. Löschen dürfen die hochladende Person und Admins.
+Anfragende sehen auf der Seite ihrer Anfrage nur ihre eigenen Dateien und die,
+die in einer Antwort an sie stehen.
 
 ## Verlauf
 
@@ -190,8 +212,14 @@ https://<deine-domain>/kanban/form.php?f=<32 Hexzeichen>
 ```
 
 Wer den Link hat, kann eine Anfrage schicken, sieht aber nichts vom Projekt. „Neuer Link“ macht den alten ungültig,
-„Ausschalten“ schließt das Formular. Es setzt keine Cookies und lässt je Anschluss höchstens 20 Anfragen in 10 Minuten
-und 100 am Tag zu, je Formular 300 am Tag. Meldung und E-Mail bekommt die zuständige Person, sonst die Projekt-Admins.
+„Ausschalten“ schließt das Formular. Es setzt keine Cookies und lässt je Anschluss höchstens 20 Nachrichten in 10 Minuten
+und 100 am Tag zu, je Projekt 300 und zusammen 200 MB Dateien am Tag. Meldung und E-Mail bekommt die zuständige Person,
+sonst die Projekt-Admins.
+
+Zu jeder Anfrage gehört eine eigene Seite mit geheimem Link (`form.php?a=<32 Hexzeichen>`). Er steht in jeder E-Mail an
+die Anfragenden. Auf der Seite stehen ihre Anfrage, ob sie noch offen ist und die Nachrichten in beide Richtungen; was
+sonst an der Aufgabe passiert, bleibt im Projekt. Mitschicken lassen sich bis zu 5 Dateien auf einmal: Bilder, PDF, Text und
+Dateien aus Word, Excel und PowerPoint. Antworten auf die E-Mails selbst kommen nicht an, das steht auch darin.
 
 ## Poker / Weighted Scoring
 

@@ -41,6 +41,7 @@
   <form method="post" action="index.php?view=login" class="stack">
     <input type="hidden" name="form" value="login">
     <input type="hidden" name="_csrf" value="<?= h(csrf_token()) ?>">
+    <input type="hidden" name="next" value="<?= h(login_next()) ?>">
     <label class="field">Benutzername
       <input name="username" required autofocus autocomplete="username" value="<?= h($_POST['username'] ?? '') ?>">
     </label>

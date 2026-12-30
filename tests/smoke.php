@@ -35,6 +35,9 @@ function check(string $what, bool $ok): void
         exit(1);
     }
 }
+$limits = parse_ini_file(dirname(__DIR__) . '/.user.ini');
+check('.user.ini lässt die erlaubten Dateien durch', (int)$limits['upload_max_filesize'] > PHOTO_MAX_MB
+    && (int)$limits['post_max_size'] > PHOTO_MAX_MB * REQUEST_MAX_FILES);
 function call(string $action, array $input, array $user): array
 {
     $GLOBALS['KANBAN_TOKEN_USER'] = $user;
@@ -73,6 +76,15 @@ if (($argv[1] ?? '') === 'downgrade') {
     foreach (['repeat_rule', 'repeat_bucket_id', 'repeat_from_id', 'requester_name', 'requester_email'] as $column) {
         $old->exec("ALTER TABLE tickets DROP COLUMN $column");
     }
+    // … und wie vor 1.59
+    $old->exec('DROP TABLE ticket_requests');
+    $old->exec("DELETE FROM comments WHERE channel = 'in'");
+    $old->exec('ALTER TABLE comments DROP COLUMN channel');
+    $old->exec('ALTER TABLE ticket_files DROP COLUMN channel');
+    $old->exec('DROP INDEX idx_tickets_deleted');
+    foreach (['deleted_at', 'deleted_by', 'deleted_children'] as $column) {
+        $old->exec("ALTER TABLE tickets DROP COLUMN $column");
+    }
     $foreign = (int)$old->query("SELECT id FROM sprints LIMIT 1")->fetchColumn();
     $old->exec("UPDATE tickets SET sprint_id = $foreign WHERE project_id <> (SELECT project_id FROM sprints WHERE id = $foreign)");
     // im Test entsteht alles in derselben Sekunde; der Umbau unterscheidet aber nach der Zeit
@@ -90,6 +102,9 @@ if (($argv[1] ?? '') === 'upgrade') {
     check('Umbau: Wiederholung ergänzt', (int)value("SELECT COUNT(*) FROM tickets WHERE repeat_rule = '' AND repeat_from_id IS NULL") === (int)value('SELECT COUNT(*) FROM tickets'));
     check('Umbau: Formular ergänzt', project_form(1) === null && project_form_save(1, ['do' => 'on']) !== '' && project_form(1)['title'] === value('SELECT name FROM projects WHERE id = 1')
         && (int)value("SELECT COUNT(*) FROM tickets WHERE requester_name = '' AND requester_email = ''") === (int)value('SELECT COUNT(*) FROM tickets'));
+    $id = (int)value('SELECT MIN(id) FROM tickets WHERE archived_at IS NULL');
+    check('Umbau: alle Kommentare sind intern', (int)value("SELECT COUNT(*) FROM comments WHERE channel <> ''") === 0 && (int)value('SELECT COUNT(*) FROM ticket_requests') === 0 && (int)project_form(1)['done_mail'] === 1);
+    check('Umbau: Papierkorb ergänzt', trash_put([$id], 1) === 1 && ticket_in_trash($id) && trash_restore([$id], 1) === 1 && !ticket_in_trash($id));
     check('Umbau: fremde Sprints entfernt', (int)value('SELECT COUNT(*) FROM tickets t JOIN sprints s ON s.id = t.sprint_id WHERE s.project_id <> t.project_id') === 0);
     echo "$checks Prüfungen bestanden\n";
     exit;
@@ -106,6 +121,47 @@ $p1 = project_create('Eins', '#6264a7', 'EINS', (int)$anna['id']);
 $p2 = project_create('Zwei', '#6264a7', 'ZWEI', (int)$anna['id']);
 $GLOBALS['KANBAN_PROJECT'] = $p1;
 $bucket = (int)value('SELECT id FROM buckets WHERE project_id = ? ORDER BY position LIMIT 1', [$p1]);
+
+// Gleichzeitig: Jemand anderes speichert, während hier eine Abfrage offen ist
+$second = new Db(DB_FILE);
+$open = db()->prepare('SELECT id FROM users ORDER BY id');
+foreach (['einfach', 'in einer Transaktion'] as $i => $how) {
+    $open->execute();
+    $open->fetch();
+    $second->exec("UPDATE users SET color = '#00000$i'");
+    $i === 0 || db()->beginTransaction();
+    db()->prepare('UPDATE users SET color = ? WHERE id = ?')->execute(['#11111' . $i, $anna['id']]);
+    $i === 0 || db()->commit();
+    check('Speichern trotz offener Abfrage, ' . $how, value('SELECT color FROM users WHERE id = ?', [$anna['id']]) === '#11111' . $i);
+}
+try {
+    $open->fetch();
+    check('halb gelesene Abfrage meldet sich', false);
+} catch (LogicException) {
+    check('halb gelesene Abfrage meldet sich', !db()->inTransaction());
+}
+ini_set('error_log', DATA_DIR . '/errors.log');
+$second->beginTransaction();
+db()->exec('PRAGMA busy_timeout = 1');
+try {
+    db()->exec("UPDATE users SET color = '#222222'");
+    check('zu lange gesperrt', false);
+} catch (PDOException $e) {
+    check('zu lange gesperrt', server_error($e, 'Test') === ['Gerade speichern zu viele gleichzeitig. Bitte versuche es gleich noch einmal.', 503]
+        && preg_match('/Kanban, Test: .*locked \(smoke\.php:\d+\)/', (string)file_get_contents(DATA_DIR . '/errors.log')) === 1);
+}
+$second->rollBack();
+db()->exec('PRAGMA busy_timeout = ' . DB_WAIT_SECONDS * 1000);
+$second = null;
+check('Aufrufe je Minute', [calls_this_minute('a'), calls_this_minute('a'), calls_this_minute('b')] === [1, 2, 1] || (int)date('s') < 2);
+$later = [];
+after_response(static function () use (&$later): void {
+    $later[] = 'erst';
+    after_response(static function () use (&$later): void {
+        $later[] = 'dann';
+    });
+});
+check('nach der Antwort, auch was dabei dazukommt', $later === [] && run_later() === null && $later === ['erst', 'dann']);
 
 // Sprint
 $plain = call('ticket.create', ['bucket_id' => $bucket, 'title' => 'ohne Sprint'], $anna);
@@ -411,15 +467,15 @@ $form = project_form($p1);
 
 // Formular ohne Konto: abschicken
 $nonce = static fn (int $i): string => sprintf('%016x', $i);
-$send = static function (array $in, string $nonce, string $ip = '198.51.100.7') use (&$form): int|string|null {
+$send = static function (array $in, string $nonce, string $ip = '198.51.100.7', array $files = []) use (&$form): int|string|null {
     $values = form_values($in);
     try {
-        return form_error($form, $values, $in + ['t' => (string)(time() - 10), 'n' => $nonce]) ?? form_submit($form, $values, $nonce, $ip);
+        return form_error($form, $values, $in + ['t' => (string)(time() - 10), 'n' => $nonce]) ?? form_submit($form, $values, $nonce, $ip, $files);
     } catch (InvalidArgumentException $e) {
         return $e->getMessage();
     }
 };
-$ask = ['title' => " Drucker  im\r\nFlur ", 'text' => "Papierstau\r\n\r\n[Bank](https://a.example)\x00\xff \u{202E}exe", 'name' => 'Mia Muster', 'email' => 'mia@example.org'];
+$ask = ['title' => " Drucker  im\r\nFlur ", 'text' => "Papierstau\r\n\r\n[Bank]\x00(https://a.example)\xff \u{202E}exe", 'name' => 'Mia Muster', 'email' => 'mia@example.org'];
 $asked = $send($ask, $nonce(1));
 $task = $row($asked);
 check('Anfrage wird Aufgabe', [$task['title'], $task['requester_name'], $task['requester_email'], $task['created_by'], (int)$task['bucket_id'], (int)$task['assignee_id'], (int)$task['sprint_id'], $task['priority'], $task['issue_type']]
@@ -432,7 +488,7 @@ check('Verlauf nennt die Herkunft', [$first['display_name'], $first['text']] ===
 check('Regeln für neue Aufgaben laufen', isset(array_column(comments_of($asked, $anna), 'id', 'text')['Hallo ' . ticket_key($asked, $p1)]));
 $tickets = (int)value('SELECT COUNT(*) FROM tickets');
 check('doppelt abgeschickt bleibt eine', $send($ask, $nonce(1)) === null && (int)value('SELECT COUNT(*) FROM tickets') === $tickets);
-check('Nummer für die Dankeseite', form_receipt($form, $nonce(1)) === ticket_key($asked, $p1) && form_receipt($form, $nonce(2)) === null);
+check('Nummer für die Dankeseite', request_key(form_receipt($form, $nonce(1))) === ticket_key($asked, $p1) && form_receipt($form, $nonce(2)) === null);
 
 foreach ([
     'Falle ausgefüllt' => [['website' => 'x'], 'geklappt'], 'zu schnell' => [['t' => (string)time()], 'geklappt'], 'falsche Kennung' => [['n' => 'x'], 'geklappt'],
@@ -523,7 +579,210 @@ $send($ask, $nonce(1));
 project_delete($gone);
 check('Projekt weg, Formular weg', project_form($gone) === null && (int)value('SELECT COUNT(*) FROM form_posts WHERE project_id = ?', [$gone]) === 0 && db()->query('PRAGMA foreign_key_check')->fetchAll() === []);
 
+// Gespräch mit Anfragenden: ihre Dateien
+$form = project_form($p1);
+db()->exec('DELETE FROM form_posts');
+$file = static function (string $name, string $content): array {
+    file_put_contents($path = tempnam(DATA_DIR, 'up'), $content);
+    return ['name' => $name, 'tmp_name' => $path, 'size' => strlen($content), 'error' => UPLOAD_ERR_OK];
+};
+$ip = '192.0.2.9';
+imagepng(imagecreatetruecolor(40, 30), DATA_DIR . '/bild.png');
+$talk = $send(['email' => ''] + $ask, $nonce(20), $ip, [$file('plan[1].pdf', "%PDF-1.4\n"), $file('foto.png', file_get_contents(DATA_DIR . '/bild.png'))]);
+$request = ticket_request($talk);
+[$photo, $plan] = ticket_files($talk);
+check('Dateien stehen unter dem Text', $request['text'] === "Papierstau\n\n[Bank] (https://a.example)? exe\n\n[plan(1).pdf](file.php?id={$plan['id']})\n\n![{$photo['name']}](file.php?id={$photo['id']})"
+    && $row($talk)['summary'] === $request['text'] && $request['title'] === 'Drucker im Flur' && [author_label($plan), $plan['channel']] === ['Mia Muster', 'in']);
+check('auf ihrer Seite ohne Konto zu öffnen', str_contains(request_html($request, $request['text']), 'src="form.php?a=' . $request['token'] . '&amp;file=' . $photo['id'] . '"')
+    && request_file($request, (int)$photo['id'])['id'] === $photo['id'] && request_file(ticket_request($asked), (int)$photo['id']) === null);
+check('Seite nur mit dem ganzen Link', request_by_token($request['token'])['ticket_id'] === $talk && request_by_token('') === null && request_by_token(substr($request['token'], 1)) === null && strlen($request['token']) === 32);
+check('zu viele oder fremde Dateien', str_contains((string)request_files_problem(array_fill(0, 6, $file('a.pdf', 'x'))), 'höchstens 5') && str_contains((string)request_files_problem([$file('a.php', 'x')]), 'Diese Art') && request_files_problem([]) === null);
+db()->exec('UPDATE form_posts SET bytes = ' . (FORM_DAY_MB << 20));
+check('Dateien haben eine Tagesgrenze', str_contains((string)$send($ask, $nonce(21), $ip, [$file('a.pdf', 'x')]), 'sehr viele Dateien') && is_int($send($ask, $nonce(21), $ip)));
+
+// Gespräch mit Anfragenden: was intern bleibt
+call('ticket.update', ['id' => $talk, 'title' => 'Mia nervt wieder', 'summary' => 'geheim', 'assignee_id' => null], $anna);
+call('comment.add', ['ticket_id' => $talk, 'text' => 'nur für uns'], $anna);
+$secret = file_store($talk, (int)$anna['id'], $file('intern.txt', 'x')['tmp_name'], 'intern.txt')['id'];
+$same = ticket_request($talk);
+check('Titel, Text und Kommentare bleiben intern', [$same['title'], $same['text']] === [$request['title'], $request['text']] && request_messages($talk) === []);
+
+// Gespräch mit Anfragenden: Antwort von außen
+$rule = ['name' => 'Antwort', 'trigger' => ['type' => 'reply'], 'conditions' => [], 'actions' => [['type' => 'checklist', 'items' => 'Antwort lesen']]];
+check('Regel für Antworten', call('automation.save', $rule, $anna)['ok']);
+db()->exec('DELETE FROM notifications');
+check('Antwort kommt an', request_reply($request, "Geht wieder nicht [hier](file.php?id=$secret)", $nonce(23), $ip) && !request_reply($request, 'noch einmal', $nonce(23), $ip));
+run_follow_ups();
+$got = comments_of($talk, $anna);
+$last = end($got);
+check('mit Namen und als Nachricht von außen', [$last['display_name'], $last['channel'], $last['channel_label'], $last['user_id']] === ['Mia Muster', 'in', 'von außen', null] && array_count_values(array_column($got, 'channel')) === ['' => 2, 'in' => 1]);
+check('Regel lief', in_array('Antwort lesen', array_column(ticket_checklist($talk), 'text'), true));
+check('sie kommt so nicht an interne Dateien', request_file($request, $secret) === null);
+$seen = call('live.poll', ['ticket_id' => $talk], $anna);
+check('offene Aufgabe meldet sie sofort', $seen['ticket']['news'] === 'Mia Muster hat gerade geschrieben.' && call('ticket.get', ['id' => $talk], $anna)['events'][0]['text'] !== '');
+$heard = static function (string $text) use ($talk): array {
+    db()->exec('DELETE FROM notifications');
+    request_reply_notify($talk, $text);
+    return db()->query('SELECT user_id, text FROM notifications ORDER BY user_id')->fetchAll(PDO::FETCH_KEY_PAIR);
+};
+db()->prepare('DELETE FROM ticket_watchers WHERE ticket_id = ?')->execute([$talk]);
+check('ohne Bearbeiter erfahren es die Admins', $heard('x') === [(int)$anna['id'] => 'Mia Muster hat auf „Mia nervt wieder“ geantwortet.']);
+db()->prepare('UPDATE tickets SET assignee_id = ? WHERE id = ?')->execute([$cleo['id'], $talk]);
+check('sonst der Bearbeiter', array_keys($heard('x')) === [(int)$cleo['id']]);
+
+// Gespräch mit Anfragenden: Antwort nach außen
+$out = static fn (string $text, array $user, ?int $id = null): array => call('comment.add', ['ticket_id' => $id ?? $talk, 'text' => $text, 'channel' => 'out'], $user);
+check('Datei einer anderen Aufgabe geht nicht raus', str_contains((string)$out('[x](file.php?id=999999)', $cleo)['error'], 'anderen Aufgabe') && count(request_messages($talk)) === 1);
+$offer = file_store($talk, (int)$cleo['id'], $file('angebot.txt', 'x')['tmp_name'], 'angebot.txt')['id'];
+$answer = $out("Bitte **neu starten**, siehe [angebot.txt](file.php?id=$offer)", $cleo)['comment'];
+check('Antwort steht auf der Seite', [$answer['channel'], $answer['channel_label'], $answer['display_name']] === ['out', 'an Mia Muster', 'Cleo'] && array_column(request_messages($talk), 'channel') === ['in', 'out']);
+check('mit der Datei daran, sonst mit keiner', request_file(ticket_request($talk), $offer)['channel'] === 'out' && request_file(ticket_request($talk), $secret) === null);
+check('Verlauf nennt die Empfängerin', call('ticket.get', ['id' => $talk], $anna)['events'][0]['text'] === "Nachricht an Mia Muster: „Bitte **neu starten**, siehe [angebot.txt](file.php?id=$offer)“");
+check('verschickt ist verschickt', str_contains((string)call('comment.update', ['id' => $answer['id'], 'text' => 'anders'], $cleo)['error'], 'schon verschickt'));
+check('gelöscht: weg von der Seite, mit der Datei', call('comment.delete', ['id' => $answer['id']], $cleo)['ok'] && count(request_messages($talk)) === 1 && request_file(ticket_request($talk), $offer) === null);
+check('nur bei Anfragen', str_contains((string)$out('x', $anna, (int)value("SELECT MAX(id) FROM tickets WHERE requester_name = '' AND archived_at IS NULL AND project_id = ?", [$p1]))['error'], 'nicht über das Formular'));
+db()->prepare("UPDATE tickets SET requester_email = 'mia@example.org' WHERE id = ?")->execute([$talk]);
+$mailed = $out('per E-Mail', $cleo); // hier läuft meist kein Mailserver
+check('E-Mail und Seite, oder keins von beiden', $mailed['ok'] ? count(request_messages($talk)) === 2 : count(request_messages($talk)) === 1 && str_contains($mailed['error'], 'nichts gespeichert'));
+check('E-Mail ist lesbar', markdown_mail("**Neu:** ![foto](file.php?id=1) und [plan.pdf](file.php?id=2), siehe [Seite](https://a.example)") === 'Neu: [Bild: foto] und [Datei: plan.pdf], siehe Seite (https://a.example)');
+check('Link nur auf ganze Dateien', str_contains(markdown_render('[a](file.php?id=1)'), 'href="file.php?id=1"') && !str_contains(markdown_render('[a](file.php?id=1&x=2)'), 'href'));
+
+// Gespräch mit Anfragenden: erledigt
+$done = static function () use ($talk): array {
+    request_done_mails();
+    return [value('SELECT done_sent_at IS NOT NULL FROM ticket_requests WHERE ticket_id = ?', [$talk]), (int)value("SELECT COUNT(*) FROM ticket_events WHERE kind = 'request_done' AND ticket_id = ?", [$talk])];
+};
+$settle = static fn () => db()->prepare('UPDATE tickets SET updated_at = ? WHERE id = ?')->execute([date('Y-m-d H:i:s', time() - 700), $talk]);
+project_form_save($p1, $settings + ['done_mail' => '1']);
+check('noch offen', $done() === [0, 0] && (int)ticket_request($talk)['is_closed'] === 0);
+call('ticket.move', ['id' => $talk, 'bucket_id' => $doneBucket], $anna);
+check('gerade erledigt: noch kein Bescheid', $done() === [0, 0] && (int)ticket_request($talk)['is_closed'] === 1);
+$settle();
+check('nach zehn Minuten einmal Bescheid', $done() === [1, 1] && $done() === [1, 1] && str_contains(call('ticket.get', ['id' => $talk], $anna)['events'][0]['text'], 'E-Mail an Mia Muster'));
+call('ticket.move', ['id' => $talk, 'bucket_id' => $old[1]], $anna);
+check('wieder offen', $done() === [0, 1]);
+project_form_save($p1, $settings); // ohne done_mail: abgeschaltet
+call('ticket.move', ['id' => $talk, 'bucket_id' => $doneBucket], $anna);
+$settle();
+check('abgeschaltet: abgehakt ohne E-Mail', (int)project_form($p1)['done_mail'] === 0 && $done() === [1, 1]);
+
+// Gespräch mit Anfragenden: Papierkorb und Umbau
+trash_put([$talk], (int)$anna['id']);
+check('im Papierkorb gibt es die Seite nicht', request_by_token($request['token']) === null);
+trash_restore([$talk], (int)$anna['id']);
+check('zurückgeholt ist sie wieder da', request_by_token($request['token'])['title'] === 'Drucker im Flur');
+db()->exec('DELETE FROM ticket_requests');
+init_schema(db());
+$rebuilt = ticket_request($talk);
+check('Anfragen von früher bekommen eine Seite', $rebuilt['title'] === 'Drucker im Flur' && $rebuilt['text'] === '' && $rebuilt['token'] !== $request['token'] && $rebuilt['done_sent_at'] !== null
+    && (int)value('SELECT COUNT(*) FROM ticket_requests') === (int)value("SELECT COUNT(*) FROM tickets WHERE requester_name <> ''") && $done()[1] === 1);
+project_form_save($p1, $settings + ['done_mail' => '1']);
+
+// Papierkorb
+$GLOBALS['KANBAN_PROJECT'] = $p1;
+db()->exec('DELETE FROM automation_rules');
+$GLOBALS['KANBAN_AUTOMATION_RULES'] = [];
+$make = static fn (string $title, array $more = [], ?array $who = null): int => (int)call('ticket.create', $more + ['bucket_id' => $old[0], 'title' => $title], $who ?? $anna)['id'];
+$trash = static fn (): array => array_column(put_away_tickets($p1, true), 'id');
+$epic = $make('Umzug', ['is_epic' => 1]);
+[$box, $van] = [$make('Kartons packen', ['epic_id' => $epic]), $make('Wagen mieten', ['epic_id' => $epic])];
+call('dependency.add', ['ticket_id' => $van, 'depends_on_id' => $box], $anna);
+$point = call('checklist.add', ['ticket_id' => $box, 'text' => 'Klebeband'], $anna)['item']['id'];
+$note = call('comment.add', ['ticket_id' => $box, 'text' => 'Keller zuerst'], $cleo)['comment']['id'];
+db()->exec('DELETE FROM notifications');
+notification_add((int)$cleo['id'], $box, (int)$anna['id'], 'comment', 'Anna hat kommentiert');
+check('löschen darf nicht jeder', str_contains((string)call('ticket.delete', ['id' => $box], $cleo)['error'], 'angelegt hat') && !call('bulk.delete', ['ids' => [$box]], $cleo)['ok']);
+check('eigene schon', call('ticket.delete', ['id' => $make('von Cleo', [], $cleo)], $cleo)['ok']);
+$open = nav_counts($anna)['projects'][$p1];
+check('gelöscht liegt im Papierkorb', call('ticket.delete', ['id' => $box], $anna)['ok'] && in_array($box, $trash(), true) && !in_array($box, array_column(put_away_tickets($p1, false), 'id'), true) && nav_counts($anna)['projects'][$p1] === $open - 1);
+check('und ist sonst nirgends', $find('Kartons', $anna) === [] && call('ticket.get', ['id' => $box], $anna)['error'] === ticket_key($box, $p1) . ' liegt im Papierkorb.'
+    && call('ticket.get', ['id' => $van], $anna)['dependencies']['depends_on'] === [] && open_blockers($van) === 0 && !str_contains(markdown_render(ticket_key($box, $p1)), '<a '));
+check('Briefkasten schweigt so lange', notifications_unread_count((int)$cleo['id']) === 0 && $as($cleo, static fn (): array => my_notifications((int)$cleo['id'], 10)) === []);
+check('nichts lässt sich daran ändern', array_filter([
+    call('checklist.toggle', ['id' => $point, 'done' => true], $anna), call('comment.update', ['id' => $note, 'text' => 'x'], $cleo), call('comment.add', ['ticket_id' => $box, 'text' => 'x'], $anna),
+    call('ticket.move', ['id' => $box, 'bucket_id' => $old[1]], $anna), call('ticket.restore', ['id' => $box], $anna), call('bulk.archive', ['ids' => [$box, $van]], $anna),
+], static fn (array $answer): bool => $answer['ok']) === []);
+check('Zurückholen darf jeder im Projekt', call('trash.restore', ['id' => $box], $cleo) === ['ok' => true, 'archived' => false] && $row($box)['archived_at'] === null && (int)$row($box)['epic_id'] === $epic);
+check('alles wieder da', $find('Kartons', $anna) === [$box] && open_blockers($van) === 1 && isset(comments_of($box, $anna)[$note]) && notifications_unread_count((int)$cleo['id']) === 1
+    && array_slice(array_column(call('ticket.get', ['id' => $box], $anna)['events'], 'text'), 0, 2) === ['Aufgabe aus dem Papierkorb geholt', 'Aufgabe gelöscht']);
+
+db()->prepare("UPDATE tickets SET archived_at = '2026-01-01 10:00:00' WHERE id = ?")->execute([$van]);
+call('ticket.delete', ['id' => $van], $anna);
+check('aus dem Archiv gelöscht, ins Archiv zurück', call('trash.restore', ['id' => $van], $anna)['archived'] === true && $row($van)['archived_at'] === '2026-01-01 10:00:00');
+$second = $make('Zweiter Umzug', ['is_epic' => 1]);
+call('ticket.delete', ['id' => $epic], $anna);
+check('Epic gelöscht: Aufgaben bleiben ohne Epic', $row($box)['epic_id'] === null && $row($van)['epic_id'] === null && $row($box)['deleted_at'] === null);
+call('ticket.update', ['id' => $box, 'epic_id' => $second], $anna);
+call('trash.restore', ['id' => $epic], $anna);
+check('Epic zurück: mit den Aufgaben, die noch frei sind', (int)$row($van)['epic_id'] === $epic && (int)$row($box)['epic_id'] === $second);
+
+$extra = (int)call('bucket.create', ['name' => 'Kurzzeitig', 'color' => '#6264a7'], $anna)['id'];
+$last = $make('Letzte ihrer Spalte', ['bucket_id' => $extra]);
+call('ticket.delete', ['id' => $last], $anna);
+check('Spalte weg, Aufgabe noch im Papierkorb', call('bucket.delete', ['id' => $extra], $anna)['ok'] && call('trash.restore', ['id' => $last], $anna)['ok'] && (int)$row($last)['bucket_id'] === $old[0]);
+
+mkdir(file_storage_dir($last), 0775, true);
+file_put_contents(file_storage_dir($last) . '/a.bin', 'x');
+$dropped = call('bulk.delete', ['ids' => [$last, $box]], $anna);
+check('mehrere auf einmal', $dropped['deleted'] === 2 && array_diff([$last, $box], $trash()) === []);
+check('endgültig löschen darf nicht jeder', !call('trash.purge', ['id' => $last], $cleo)['ok'] && !call('trash.empty', [], $cleo)['ok'] && !call('trash.purge', ['id' => $van], $anna)['ok']);
+check('endgültig gelöscht, mit Dateien', call('trash.purge', ['id' => $last], $anna)['purged'] === 1 && $row($last) === [] && !is_dir(file_storage_dir($last)));
+db()->prepare('UPDATE tickets SET deleted_at = ? WHERE id = ?')->execute([date('Y-m-d H:i:s', strtotime('-29 days')), $box]);
+check('29 Tage bleibt sie', trash_clean() === 0);
+db()->prepare('UPDATE tickets SET deleted_at = ? WHERE id = ?')->execute([date('Y-m-d H:i:s', strtotime('-31 days')), $box]);
+check('nach 30 Tagen ist sie weg', trash_clean() === 1 && $row($box) === []);
+check('Papierkorb leeren', count($trash()) === 1 && call('trash.empty', [], $anna)['purged'] === 1 && $trash() === [] && !call('trash.restore', ['id' => 1], $anna)['ok']);
+
+// Duplizieren
+$png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+$model = $make('Vorlage', ['description' => 'Kurz', 'priority' => 'high', 'assignee_id' => (int)$cleo['id'], 'due_date' => $day(3), 'repeat' => '1w', 'epic_id' => $second]);
+$under = $make('darunter');
+mkdir(file_storage_dir($model), 0775, true);
+foreach (['eins', 'zwei'] as $name) {
+    file_put_contents(file_storage_dir($model) . "/$name.bin", $png . $name);
+    db()->prepare("INSERT INTO ticket_files (ticket_id, user_id, name, stored_name, mime, size, created_at) VALUES (?, ?, ?, ?, 'image/png', 70, ?)")->execute([$model, $cleo['id'], "$name.png", "$name.bin", $now]);
+    $picture = (int)db()->lastInsertId();
+}
+file_put_contents(image_thumb_path(file_storage_dir($model) . '/zwei.bin'), 'klein');
+call('ticket.update', ['id' => $model, 'summary' => "So geht es:\n\n![Bild](file.php?id=$picture)"], $anna);
+call('ticket.labels.set', ['ticket_id' => $model, 'label_ids' => [$label]], $anna);
+$point = call('checklist.add', ['ticket_id' => $model, 'text' => 'Punkt'], $anna)['item']['id'];
+call('checklist.toggle', ['id' => $point, 'done' => true], $anna);
+call('wiki.link.add', ['ticket_id' => $model, 'url' => 'https://example.org/a', 'title' => 'Seite'], $anna);
+call('sketch.save', ['ticket_id' => $model, 'name' => 'Plan', 'data' => '{"a":1}'], $anna);
+call('comment.add', ['ticket_id' => $model, 'text' => 'nur hier'], $anna);
+call('dependency.add', ['ticket_id' => $model, 'depends_on_id' => $under], $anna);
+db()->prepare("UPDATE tickets SET requester_name = 'Mia' WHERE id = ?")->execute([$model]);
+db()->exec('DELETE FROM notifications');
+$save('Neu', ['type' => 'created'], [['type' => 'checklist', 'items' => 'aus der Regel']]);
+$copied = call('ticket.copy', ['id' => $model], $anna);
+$copy = $row($copied['id']);
+check('Kopie mit allen Angaben', $copied['key'] === ticket_key($copied['id'], $p1) && [$copy['title'], $copy['description'], $copy['priority'], (int)$copy['assignee_id'], $copy['due_date'], (int)$copy['epic_id'], (int)$copy['created_by'], (int)$copy['sprint_id']]
+    === ['Vorlage (Kopie)', 'Kurz', 'high', (int)$cleo['id'], $day(3), $second, (int)$anna['id'], $sprint]);
+$got = call('ticket.get', ['id' => $copied['id']], $anna);
+check('mit Labels, offener Checkliste, Links und Zeichnung', array_column($got['labels'], 'id') === [$label] && array_map(static fn (array $i): array => [$i['text'], $i['done']], $got['checklist']) === [['Punkt', 0]]
+    && array_column($got['wiki_links'], 'url') === ['https://example.org/a'] && value('SELECT data FROM sketches WHERE ticket_id = ?', [$copied['id']]) === '{"a":1}');
+$files = ticket_files($copied['id']);
+check('Dateien sind eigene', array_column($files, 'name') === ['zwei.png', 'eins.png'] && !array_intersect(array_column($files, 'stored_name'), ['eins.bin', 'zwei.bin'])
+    && file_get_contents(file_storage_dir($copied['id']) . '/' . $files[1]['stored_name']) === $png . 'eins' && is_file(image_thumb_path(file_storage_dir($copied['id']) . '/' . $files[0]['stored_name'])));
+check('Bild im Text zeigt auf die eigene Datei', str_contains($copy['summary'], '(file.php?id=' . $files[0]['id'] . ')') && (int)$files[0]['id'] !== $picture);
+check('ohne Kommentare, Wiederholung, Abhängigkeiten und Anfragende', $got['comments'] === [] && $copy['repeat_rule'] === '' && $got['dependencies']['depends_on'] === [] && $copy['requester_name'] === '');
+check('Verlauf und Meldung', $got['events'][0]['text'] === 'Aufgabe erstellt, Kopie von ' . ticket_key($model, $p1) && (int)value('SELECT COUNT(*) FROM notifications WHERE user_id = ? AND ticket_id = ?', [$cleo['id'], $copied['id']]) === 1);
+$st = db()->prepare('SELECT id FROM tickets WHERE bucket_id = ? AND id IN (?, ?, ?) ORDER BY position, id');
+$st->execute([$old[0], $model, $under, $copied['id']]);
+check('gleich darunter', $st->fetchAll(PDO::FETCH_COLUMN) === [$model, $copied['id'], $under]);
+db()->exec('DELETE FROM automation_rules');
+$GLOBALS['KANBAN_AUTOMATION_RULES'] = [];
+call('ticket.update', ['id' => $model, 'title' => str_repeat('ä', 200), 'repeat' => ''], $anna);
+call('ticket.move', ['id' => $model, 'bucket_id' => $doneBucket], $anna);
+call('ticket.archive', ['id' => $model], $anna);
+$copy = $row((int)call('ticket.copy', ['id' => $model], $anna)['id']);
+check('aus dem Archiv kopiert: offen auf dem Board', mb_strlen($copy['title']) === 200 && str_ends_with($copy['title'], ' (Kopie)') && (int)$copy['bucket_id'] === $old[0] && $copy['archived_at'] === null);
+unlink(file_storage_dir($model) . '/eins.bin');
+check('eine verlorene Datei hält nichts auf', count(ticket_files((int)call('ticket.copy', ['id' => $model], $anna)['id'])) === 1 && glob(DATA_DIR . '/files/kopie-*') === []);
+check('Datenbank in Ordnung', db()->query('PRAGMA foreign_key_check')->fetchAll() === [] && value('PRAGMA integrity_check') === 'ok');
+
 // Liste zeigt keine Spalten aus dem Innenleben
-check('keine technischen Spalten in der Liste', !array_filter(array_keys(search_columns()), static fn (string $key): bool => (bool)preg_match('/archived|position|sprint_id|project_id|repeat_|requester_/', $key)));
+check('keine technischen Spalten in der Liste', !array_filter(array_keys(search_columns()), static fn (string $key): bool => (bool)preg_match('/archived|deleted|position|sprint_id|project_id|repeat_|requester_/', $key)));
 
 echo "$checks Prüfungen bestanden\n";
